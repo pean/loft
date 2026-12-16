@@ -47,7 +47,9 @@ func TestReplyAll(t *testing.T) {
 		d.Get("References") != "<start@corp.se> <q1@corp.se>" {
 		t.Errorf("threading headers: %v", d.Headers)
 	}
-	if !strings.Contains(d.Body, "On Tue 15 Dec 2026 18:40, Anna Svensson wrote:\n> Hi,\n>\n> see draft.\n>> earlier\n") {
+	// the quote line shows the original's time in the local timezone
+	when := time.Date(2026, 12, 15, 18, 40, 0, 0, time.FixedZone("CET", 3600)).Local().Format("Mon 2 Jan 2006 15:04")
+	if !strings.Contains(d.Body, "On "+when+", Anna Svensson wrote:\n> Hi,\n>\n> see draft.\n>> earlier\n") {
 		t.Errorf("quote:\n%s", d.Body)
 	}
 }
