@@ -1,5 +1,5 @@
-// Package querymap generates and reads aerc's notmuch query-map, which is
-// also the folder list of the folder block.
+// Package querymap generates and reads the folder list: named notmuch
+// queries, unified and per account.
 package querymap
 
 import (
@@ -35,12 +35,12 @@ func (f Folder) Short() string {
 	return f.Name
 }
 
-// Path of the map file aerc reads.
+// Path of the folder list ($LOFT_QUERYMAP overrides).
 func Path() string {
 	if p := os.Getenv("LOFT_QUERYMAP"); p != "" {
 		return p
 	}
-	return filepath.Join(paths.Home(), ".config", "aerc", "loft.map")
+	return filepath.Join(paths.Config(), "folders")
 }
 
 var unified = []Folder{
@@ -100,8 +100,8 @@ func Load() ([]Folder, error) {
 	return out, sc.Err()
 }
 
-// UnreadQuery is the notmuch query for the folder's unread count. Like aerc
-// with exclude-tags, it hides trash and spam unless the folder asks for them.
+// UnreadQuery is the notmuch query for the folder's unread count. It hides
+// trash and spam unless the folder asks for them.
 func (f Folder) UnreadQuery() string {
 	q := "(" + f.Query + ") and tag:unread"
 	if !strings.Contains(f.Query, "tag:trash") && !strings.Contains(f.Query, "tag:spam") {

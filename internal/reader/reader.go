@@ -21,7 +21,7 @@ const poll = 150 * time.Millisecond
 
 func Run(runDir string) error {
 	if rex.InRex() {
-		// lets `loft key` scroll this block from aerc
+		// lets the list scroll this block (Ctrl-e / Ctrl-y)
 		os.WriteFile(filepath.Join(runDir, "reader-block"), []byte(rex.Block()), 0o600)
 	}
 	next := filepath.Join(runDir, "next")
@@ -39,7 +39,7 @@ func Run(runDir string) error {
 			continue
 		}
 		if !idle {
-			fmt.Print("\x1b[2J\x1b[H\x1b[90m\n  loft reader\n  Select a message in aerc (j/k, Enter).\x1b[0m\n")
+			fmt.Print("\x1b[2J\x1b[H\x1b[90m\n  loft reader\n  Select a conversation in the list (j/k, Enter).\x1b[0m\n")
 			idle = true
 		}
 		time.Sleep(poll)

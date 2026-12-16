@@ -1,9 +1,7 @@
-// Package mailsend is aerc's `outgoing` command for a unified multi-account
-// setup: it reads the message, picks the lieer repository from From:, and
+// Package mailsend sends mail for a unified multi-account setup: it reads the message, picks the lieer repository from From:, and
 // hands the message to `gmi send -t`.
 //
-// Recipient arguments from aerc are ignored on purpose: the Gmail API only
-// supports -t mode (recipients are read from the headers).
+// The Gmail API only supports -t mode: recipients are read from the headers.
 package mailsend
 
 import (
@@ -39,6 +37,11 @@ func Send(stdin io.Reader, accts config.Accounts) error {
 	if err != nil {
 		return err
 	}
+	return SendRaw(raw, accts)
+}
+
+// SendRaw sends a complete message through the account matching its From:.
+func SendRaw(raw []byte, accts config.Accounts) error {
 	acc, err := Route(raw, accts)
 	if err != nil {
 		return err

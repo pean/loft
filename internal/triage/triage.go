@@ -1,54 +1,17 @@
-// Package triage holds the bits of snooze and move that need the message
-// itself or a picker; the plain tag changes live in aerc binds.
+// Package triage holds the label picker for "move".
 package triage
 
 import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io"
-	"mime"
-	"net/mail"
 	"os"
 	"os/exec"
 	"sort"
 	"strings"
-	"syscall"
-	"time"
 
 	"github.com/pean/loft/internal/snooze"
 )
-
-// Header reads Message-ID and Subject from a raw message.
-func Header(r io.Reader) (id, subject string, err error) {
-	m, err := mail.ReadMessage(r)
-	if err != nil {
-		return "", "", err
-	}
-	id = strings.Trim(strings.TrimSpace(m.Header.Get("Message-Id")), "<>")
-	if id == "" {
-		return "", "", errors.New("message has no Message-ID")
-	}
-	subject = m.Header.Get("Subject")
-	if d, err := new(mime.WordDecoder).DecodeHeader(subject); err == nil {
-		subject = d
-	}
-	return id, subject, nil
-}
-
-// Snooze records a snooze for the message on r.
-func Snooze(r io.Reader, when string, store snooze.Store, now time.Time) (snooze.Entry, error) {
-	until, err := snooze.Parse(when, now)
-	if err != nil {
-		return snooze.Entry{}, err
-	}
-	id, subj, err := Header(r)
-	if err != nil {
-		return snooze.Entry{}, err
-	}
-	e := snooze.Entry{MessageID: id, Until: until, Subject: subj}
-	return e, store.Add(e)
-}
 
 // systemTags are notmuch/lieer tags that aren't "folders" to move to.
 var systemTags = map[string]bool{
@@ -108,20 +71,8 @@ func PickLabel(labels []string) (string, error) {
 // MoveTags are the tag changes for "move to label": Gmail-style, the
 // message leaves the inbox and gets the label.
 func MoveTags(label string) ([]string, error) {
-	if label == "" || strings.ContainsAny(label, " \t\"'") {
-		return nil, fmt.Errorf("move: label %q not supported (no spaces or quotes yet)", label)
+	if strings.TrimSpace(label) == "" {
+		return nil, fmt.Errorf("move: empty label")
 	}
 	return []string{"-inbox", "+" + label}, nil
-}
-
-// Detach starts loft again in the background, outliving the current process,
-// so it can drive aerc after aerc's terminal tab for the picker has closed.
-func Detach(args ...string) error {
-	self, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	cmd := exec.Command(self, args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	return cmd.Start()
 }

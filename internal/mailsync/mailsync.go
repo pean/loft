@@ -55,7 +55,7 @@ func Once(accts config.Accounts, runDir string, snoozes snooze.Store) Result {
 
 	for _, a := range accts {
 		if err := gmiSync(a.Repo, logf); err != nil {
-			// notmuch can be briefly locked by aerc: retry once
+			// notmuch can be briefly locked by the list: retry once
 			time.Sleep(2 * time.Second)
 			if err := gmiSync(a.Repo, logf); err != nil {
 				res.Failed = append(res.Failed, a.Label)

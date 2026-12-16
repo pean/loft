@@ -35,6 +35,7 @@ const css = `
 .loft-att { border-top: 1px solid #888; margin-top: 1em; padding-top: .5em; }
 pre.loft-plain { white-space: pre-wrap; }
 .loft-quote { color: #888; }
+hr.loft-sep { margin: 2em 0; }
 `
 
 var (
@@ -49,13 +50,58 @@ var (
 	reUnsafeName = regexp.MustCompile(`[^\p{L}\p{N}._\- ]`)
 )
 
-// Render writes msg into a new directory under outRoot.
+// Render writes one message into a new directory under outRoot.
 func Render(msg *Message, outRoot string, opt Options) (Result, error) {
+	return RenderThread([]*Message{msg}, 0, outRoot, opt)
+}
+
+// RenderThread writes a conversation, oldest first, as one page. omitted is
+// the number of earlier messages left out (shown as a note at the top).
+func RenderThread(msgs []*Message, omitted int, outRoot string, opt Options) (Result, error) {
 	dir := filepath.Join(outRoot, fmt.Sprintf("msg-%d", time.Now().UnixNano()))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return Result{}, err
 	}
+	var body strings.Builder
+	blocked := 0
+	for i, msg := range msgs {
+		if i > 0 {
+			body.WriteString(`<hr class="loft-sep">`)
+		}
+		frag, n, err := renderOne(msg, dir, fmt.Sprintf("m%d-", i), opt)
+		if err != nil {
+			return Result{}, err
+		}
+		body.WriteString(frag)
+		blocked += n
+	}
 
+	title := ""
+	if len(msgs) > 0 {
+		title = msgs[0].DecodedHeader("Subject")
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, `<!DOCTYPE html><html><head><meta charset="utf-8"><title>%s</title><style>%s</style></head><body>`,
+		html.EscapeString(title), css)
+	if omitted > 0 {
+		fmt.Fprintf(&b, `<p class="loft-banner">%d earlier message(s) in this conversation not shown.</p>`, omitted)
+	}
+	if blocked > 0 {
+		fmt.Fprintf(&b, `<p class="loft-banner">%d remote resource(s) blocked. Press i in the list to load them.</p>`, blocked)
+	}
+	b.WriteString(body.String())
+	b.WriteString("</body></html>")
+
+	index := filepath.Join(dir, "index.html")
+	if err := os.WriteFile(index, []byte(b.String()), 0o600); err != nil {
+		return Result{}, err
+	}
+	return Result{Index: index, Blocked: blocked}, nil
+}
+
+// renderOne returns one message as an HTML fragment, writing its inline
+// images and attachments into dir with the given file prefix.
+func renderOne(msg *Message, dir, prefix string, opt Options) (string, int, error) {
 	bodyIdx := msg.BodyIndex()
 	hasBody := bodyIdx >= 0
 	var body Part
@@ -78,9 +124,9 @@ func Render(msg *Message, outRoot string, opt Options) (Result, error) {
 			continue // an alternative of the body (e.g. the plain part)
 		}
 		name := safeName(p.Filename, fmt.Sprintf("part-%d.%s", i, subtype(p.MediaType)))
-		file := fmt.Sprintf("%d-%s", i, name)
+		file := fmt.Sprintf("%s%d-%s", prefix, i, name)
 		if err := os.WriteFile(filepath.Join(dir, file), p.Data, 0o600); err != nil {
-			return Result{}, err
+			return "", 0, err
 		}
 		if p.CID != "" {
 			cids[p.CID] = file
@@ -115,12 +161,8 @@ func Render(msg *Message, outRoot string, opt Options) (Result, error) {
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, `<!DOCTYPE html><html><head><meta charset="utf-8"><title>%s</title><style>%s</style></head><body>`,
-		html.EscapeString(msg.DecodedHeader("Subject")), css)
+	b.WriteString(`<div class="loft-msg">`)
 	b.WriteString(headerBlock(msg, accountLabel(msg, opt.Accounts)))
-	if blocked > 0 {
-		fmt.Fprintf(&b, `<p class="loft-banner">%d remote resource(s) blocked. Press R in aerc to load them.</p>`, blocked)
-	}
 	b.WriteString(content)
 	if len(atts) > 0 {
 		b.WriteString(`<div class="loft-att">Attachments:<ul>`)
@@ -130,13 +172,8 @@ func Render(msg *Message, outRoot string, opt Options) (Result, error) {
 		}
 		b.WriteString("</ul></div>")
 	}
-	b.WriteString("</body></html>")
-
-	index := filepath.Join(dir, "index.html")
-	if err := os.WriteFile(index, []byte(b.String()), 0o600); err != nil {
-		return Result{}, err
-	}
-	return Result{Index: index, Blocked: blocked}, nil
+	b.WriteString("</div>")
+	return b.String(), blocked, nil
 }
 
 func blockRemote(s string) (string, int) {

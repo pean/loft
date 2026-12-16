@@ -86,9 +86,3 @@ func TestStoreCreatesStateDir(t *testing.T) {
 		t.Fatalf("first snooze on a fresh machine: %v", err)
 	}
 }
-
-func TestIDQuery(t *testing.T) {
-	if q := IDQuery(`a"b@x`); q != `id:"a""b@x"` {
-		t.Errorf("IDQuery = %s", q)
-	}
-}

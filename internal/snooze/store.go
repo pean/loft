@@ -8,11 +8,11 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
-	"strings"
 	"time"
+
+	"github.com/pean/loft/internal/notmuch"
 )
 
 // Tag marks snoozed messages in notmuch (and, via lieer, in Gmail).
@@ -96,6 +96,23 @@ func (s Store) Add(e Entry) error {
 	return s.save(m)
 }
 
+// Remove drops snoozes (undo).
+func (s Store) Remove(ids ...string) error {
+	unlock, err := s.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	m, err := s.load()
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		delete(m, id)
+	}
+	return s.save(m)
+}
+
 // List returns all snoozes, soonest first.
 func (s Store) List() ([]Entry, error) {
 	m, err := s.load()
@@ -139,12 +156,7 @@ func (s Store) Wake(now time.Time, tag func(messageID string) error) ([]Entry, e
 	return woke, s.save(m)
 }
 
-// NotmuchWake puts a message back in the inbox, unread.
+// NotmuchWake puts a snoozed conversation back in the inbox, unread.
 func NotmuchWake(messageID string) error {
-	return exec.Command("notmuch", "tag", "+inbox", "+unread", "-"+Tag, "--", IDQuery(messageID)).Run()
-}
-
-// IDQuery quotes a Message-ID for a notmuch id: search term.
-func IDQuery(messageID string) string {
-	return `id:"` + strings.ReplaceAll(messageID, `"`, `""`) + `"`
+	return notmuch.Tag(notmuch.IDQuery(messageID), "+inbox", "+unread", "-"+Tag)
 }

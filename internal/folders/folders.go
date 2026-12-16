@@ -1,6 +1,6 @@
 // Package folders is the left-hand block: unified and per-account folders
-// with unread counts. Enter switches aerc's message list (via aerc's IPC,
-// `aerc :cf <folder>`). The sync loop runs in the same process, so the Rex
+// with unread counts. Enter shows the folder in the list block (via
+// runDir/folder, which the list polls). The sync loop runs in the same process, so the Rex
 // badge lands on this block's tab and counts refresh right after a sync.
 //
 // Deliberately stdlib-only: raw mode via stty, plain ANSI drawing.
@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,11 +28,13 @@ import (
 	"github.com/pean/loft/internal/querymap"
 	"github.com/pean/loft/internal/rex"
 	"github.com/pean/loft/internal/snooze"
+	"github.com/pean/loft/internal/term"
 )
 
 type ui struct {
 	mu         sync.Mutex // guards terminal writes and the fields below
 	out        *os.File
+	runDir     string
 	folders    []querymap.Folder
 	counts     map[string]int
 	cursor     int
@@ -51,7 +54,7 @@ func Run(accts config.Accounts, runDir string, snoozes snooze.Store, interval ti
 	}
 	defer restore()
 
-	u := &ui{out: os.Stdout, folders: fs, counts: map[string]int{}, status: "syncing…"}
+	u := &ui{out: os.Stdout, runDir: runDir, folders: fs, counts: map[string]int{}, status: "syncing…"}
 	if len(fs) > 0 {
 		u.active = fs[0].Name
 	}
@@ -59,8 +62,7 @@ func Run(accts config.Accounts, runDir string, snoozes snooze.Store, interval ti
 	defer u.write("\x1b[?25h\x1b[?1049l")
 	u.resize()
 
-	keys := make(chan []byte)
-	go readKeys(keys)
+	kb := term.NewKeyboard()
 	winch := make(chan os.Signal, 1)
 	signal.Notify(winch, syscall.SIGWINCH)
 	quit := make(chan os.Signal, 1)
@@ -112,8 +114,11 @@ func Run(accts config.Accounts, runDir string, snoozes snooze.Store, interval ti
 	u.draw()
 	for {
 		select {
-		case k := <-keys:
-			switch u.key(string(k)) {
+		case k, ok := <-kb.C:
+			if !ok {
+				return nil
+			}
+			switch u.key(k) {
 			case actQuit:
 				return nil
 			case actReload:
@@ -165,8 +170,9 @@ func (u *ui) key(k string) action {
 		u.cursor = len(u.folders) - 1
 	case "\r", "\n", "l":
 		if u.cursor < len(u.folders) {
-			u.active = u.folders[u.cursor].Name
-			go exec.Command("aerc", ":cf", u.active).Run()
+			f := u.folders[u.cursor]
+			u.active = f.Name
+			Show(u.runDir, f)
 		}
 	case "r":
 		return actReload
@@ -276,15 +282,13 @@ func rawMode() (func(), error) {
 	}, nil
 }
 
-func readKeys(ch chan<- []byte) {
-	buf := make([]byte, 16)
-	for {
-		n, err := os.Stdin.Read(buf)
-		if err != nil {
-			return
-		}
-		ch <- append([]byte(nil), buf[:n]...)
+// Show tells the list block to switch to folder f.
+func Show(runDir string, f querymap.Folder) error {
+	tmp := filepath.Join(runDir, "folder.tmp")
+	if err := os.WriteFile(tmp, []byte(f.Name+"\n"+f.Query+"\n"), 0o600); err != nil {
+		return err
 	}
+	return os.Rename(tmp, filepath.Join(runDir, "folder"))
 }
 
 func poke(ch chan struct{}) {

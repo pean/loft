@@ -1,6 +1,6 @@
-// Package keys is the single source of truth for loft's key bindings.
-// The cheat sheet (`loft keys`, `?`) and contrib/aerc/binds.conf are both
-// generated from Table, so they can't drift apart.
+// Package keys is the single source of truth for loft's key bindings: the
+// cheat sheet (`loft keys`, `?`) is generated from Table, and a test checks
+// that every key the list block handles is in it.
 package keys
 
 import (
@@ -8,80 +8,58 @@ import (
 	"html"
 	"io"
 	"strings"
-
-	"github.com/pean/loft/internal/aerc"
 )
 
 type Bind struct {
 	Section string
-	Keys    string // as typed; for aerc binds also the binds.conf key
+	Keys    string
 	Desc    string
-	Aerc    string // aerc binds.conf value; "" = not an aerc bind we define
-	Context string // aerc section, e.g. "messages"; "" for non-aerc keys
 }
-
-func chain(tags ...string) string { return aerc.BindLine(aerc.AdvanceChain(tags)) }
-
-func snooze(when string) string {
-	return ":pipe -b -m loft mail snooze " + when + "<Enter>" + chain("-inbox", "+snoozed")
-}
-
-const view = ":pipe -b -m loft mail view<Enter>"
 
 // Table lists every key, in cheat-sheet order.
 var Table = []Bind{
-	// message list: navigation
-	{"Message list", "j", "next message, preview", ":next<Enter>" + view, "messages"},
-	{"Message list", "k", "previous message, preview", ":prev<Enter>" + view, "messages"},
-	{"Message list", "<Enter>", "preview and mark read", ":read<Enter>" + view, "messages"},
-	{"Message list", "s", "star / unstar", ":tag !flagged<Enter>", "messages"},
-	{"Message list", "u", "toggle unread", ":tag !unread<Enter>", "messages"},
-	{"Message list", "?", "this cheat sheet (in the reader)", ":exec loft keys --reader<Enter>", "messages"},
+	{"Move", "j / k", "next / previous conversation (previews it)"},
+	{"Move", "gg / G", "first / last"},
+	{"Move", "Ctrl-d / Ctrl-u", "half a page down / up"},
+	{"Move", "Ctrl-f / Ctrl-b", "a page down / up"},
 
-	// triage
-	{"Triage (moves on to the next message)", "a", "archive", chain("-inbox", "-unread"), "messages"},
-	{"Triage (moves on to the next message)", "d", "delete (Gmail trash)", chain("+trash", "-inbox", "-unread"), "messages"},
-	{"Triage (moves on to the next message)", "m", "move to label (fzf; type a new name to create one)", ":pipe -s -m loft mail move<Enter>", "messages"},
-	{"Triage (moves on to the next message)", "zt", "snooze until tomorrow 08:00", snooze("tomorrow"), "messages"},
-	{"Triage (moves on to the next message)", "ze", "snooze until evening 18:00", snooze("evening"), "messages"},
-	{"Triage (moves on to the next message)", "zw", "snooze until the weekend", snooze("weekend"), "messages"},
-	{"Triage (moves on to the next message)", "zn", "snooze until next week", snooze("next week"), "messages"},
-	{"Triage (moves on to the next message)", "zl", "snooze 3 hours", snooze("later"), "messages"},
-	{"Triage (moves on to the next message)", "zz", "snooze until… (mon, 2d, 18:00, 24/12)", ":prompt 'Snooze until: ' pipe -b -m loft mail snooze --advance<Enter>", "messages"},
+	{"Read", "Enter / l", "open: preview and mark read"},
+	{"Read", "Ctrl-e / Ctrl-y", "scroll the reader down / up"},
+	{"Read", "i", "load remote images"},
+	{"Read", "B", "open in your real browser"},
 
-	// reader, driven from the list
-	{"Reader", "R", "reload with remote images", ":pipe -b -m loft mail view --remote<Enter>", "messages"},
-	{"Reader", "B", "open in your real browser", ":pipe -b -m loft mail view --browser<Enter>", "messages"},
-	{"Reader", "<C-d>", "scroll reader down", ":exec loft key ctrl+d<Enter>", "messages"},
-	{"Reader", "<C-u>", "scroll reader up", ":exec loft key ctrl+u<Enter>", "messages"},
-	{"Reader", "O", "open in aerc's own viewer (attachments)", ":view<Enter>", "messages"},
+	{"Triage (moves on to the next conversation)", "a", "archive"},
+	{"Triage (moves on to the next conversation)", "d", "delete (Gmail trash)"},
+	{"Triage (moves on to the next conversation)", "m", "move to label (fzf; type a new name to create one)"},
+	{"Triage (moves on to the next conversation)", "zt / ze / zw", "snooze: tomorrow 08:00 / evening 18:00 / weekend"},
+	{"Triage (moves on to the next conversation)", "zn / zl", "snooze: next week / 3 hours"},
+	{"Triage (moves on to the next conversation)", "zz", "snooze until… (mon, 2d, 18:00, 24/12)"},
+	{"Triage (moves on to the next conversation)", "U", "undo the last triage"},
+	{"Triage (moves on to the next conversation)", "s / u", "star / toggle unread (stays put)"},
 
-	// compose
-	{"Compose", "M", "add HTML part from Markdown (review screen)", ":multipart text/html<Enter>", "compose::review"},
+	{"Select & search", "v / Space", "mark conversation (triage acts on all marked)"},
+	{"Select & search", "/", "search within the folder (notmuch query)"},
+	{"Select & search", "Esc", "clear search and marks"},
 
-	// aerc's own defaults worth knowing (not written to binds.conf)
-	{"aerc defaults (check your binds.conf)", "g / G", "first / last message", "", ""},
-	{"aerc defaults (check your binds.conf)", "/  n  N", "search, next / previous result", "", ""},
-	{"aerc defaults (check your binds.conf)", "v / V", "mark / visual mark (then triage them all)", "", ""},
-	{"aerc defaults (check your binds.conf)", "J / K", "next / previous folder", "", ""},
-	{"aerc defaults (check your binds.conf)", "C", "compose", "", ""},
-	{"aerc defaults (check your binds.conf)", "rr / Rr", "reply all / reply", "", ""},
-	{"aerc defaults (check your binds.conf)", ":", "command line", "", ""},
+	{"Write", "c", "new mail"},
+	{"Write", "r / R", "reply / reply all"},
+	{"Write", "y e h q", "after editing: send, edit again, html on/off, keep draft"},
 
-	// folder block
-	{"Folder block", "j / k", "move", "", ""},
-	{"Folder block", "g / G", "first / last folder", "", ""},
-	{"Folder block", "l / <Enter>", "open folder in aerc", "", ""},
-	{"Folder block", "s", "sync now", "", ""},
-	{"Folder block", "r", "reload folder list", "", ""},
-	{"Folder block", "?", "this cheat sheet (in the reader)", "", ""},
-	{"Folder block", "q", "quit", "", ""},
+	{"Other", "?", "this cheat sheet (in the reader)"},
+	{"Other", "q", "quit the block"},
 
-	// snooze times
-	{"Snooze times (zz)", "tomorrow  evening  weekend  next week  later", "presets", "", ""},
-	{"Snooze times (zz)", "mon … sun", "that weekday 08:00", "", ""},
-	{"Snooze times (zz)", "30m  2h  3d  1w", "from now", "", ""},
-	{"Snooze times (zz)", "18:00   24/12   2027-01-07 13:00", "time, day/month, date", "", ""},
+	{"Folder block", "j / k", "move"},
+	{"Folder block", "g / G", "first / last folder"},
+	{"Folder block", "l / Enter", "show the folder in the list"},
+	{"Folder block", "s", "sync now"},
+	{"Folder block", "r", "reload folder list"},
+	{"Folder block", "?", "this cheat sheet (in the reader)"},
+	{"Folder block", "q", "quit"},
+
+	{"Snooze times (zz)", "tomorrow  evening  weekend  next week  later", "presets"},
+	{"Snooze times (zz)", "mon … sun", "that weekday 08:00"},
+	{"Snooze times (zz)", "30m  2h  3d  1w", "from now"},
+	{"Snooze times (zz)", "18:00   24/12   2027-01-07 13:00", "time, day/month, date"},
 }
 
 func sections() ([]string, map[string][]Bind) {
@@ -94,12 +72,6 @@ func sections() ([]string, map[string][]Bind) {
 		by[b.Section] = append(by[b.Section], b)
 	}
 	return order, by
-}
-
-// display turns "<C-d>" into "Ctrl-d" and "<Enter>" into "Enter".
-func display(k string) string {
-	r := strings.NewReplacer("<C-", "Ctrl-", "<Enter>", "Enter", ">", "")
-	return r.Replace(k)
 }
 
 // Text writes the cheat sheet for a terminal.
@@ -116,11 +88,11 @@ func Text(w io.Writer, color bool) {
 		fmt.Fprintf(w, "%s%s%s\n", bold, s, reset)
 		width := 0
 		for _, b := range by[s] {
-			width = max(width, len([]rune(display(b.Keys))))
+			width = max(width, len([]rune(b.Keys)))
 		}
 		for _, b := range by[s] {
-			k := display(b.Keys)
-			fmt.Fprintf(w, "  %s%s%s  %s%s%s\n", bold, k, reset+strings.Repeat(" ", width-len([]rune(k))), dim, b.Desc, reset)
+			fmt.Fprintf(w, "  %s%s%s%s  %s%s%s\n", bold, b.Keys, reset,
+				strings.Repeat(" ", width-len([]rune(b.Keys))), dim, b.Desc, reset)
 		}
 	}
 }
@@ -135,42 +107,10 @@ func HTML() string {
 		fmt.Fprintf(&b, "<h2>%s</h2><table>", html.EscapeString(s))
 		for _, k := range by[s] {
 			fmt.Fprintf(&b, `<tr><td class="k">%s</td><td class="d">%s</td></tr>`,
-				html.EscapeString(display(k.Keys)), html.EscapeString(k.Desc))
+				html.EscapeString(k.Keys), html.EscapeString(k.Desc))
 		}
 		b.WriteString("</table>")
 	}
-	b.WriteString(`<p class="d">j/k in aerc brings the message back.</p></body></html>`)
-	return b.String()
-}
-
-// AercConf renders the aerc binds from Table (contrib/aerc/binds.conf).
-func AercConf() string {
-	var b strings.Builder
-	b.WriteString(`# loft key bindings for aerc. Generated by ` + "`loft keys --aerc`" + `: edit
-# internal/keys/keys.go, not this file.
-#
-# Merge into ~/.config/aerc/binds.conf. aerc installs its full default file
-# there on first run, so remove the default lines for these keys.
-#
-# Triage binds mark the current message, move to the next, then tag the
-# *marked* message, so auto-advance doesn't depend on aerc dropping it from
-# the list. Mark several messages first (v / V) to triage them in one go.
-`)
-	ctx := ""
-	sec := ""
-	for _, k := range Table {
-		if k.Aerc == "" {
-			continue
-		}
-		if k.Context != ctx {
-			fmt.Fprintf(&b, "\n[%s]\n", k.Context)
-			ctx, sec = k.Context, ""
-		}
-		if k.Section != sec {
-			fmt.Fprintf(&b, "\n# %s\n", k.Section)
-			sec = k.Section
-		}
-		fmt.Fprintf(&b, "# %s\n%s = %s\n", k.Desc, k.Keys, k.Aerc)
-	}
+	b.WriteString(`<p class="d">j / k in the list brings the conversation back.</p></body></html>`)
 	return b.String()
 }
