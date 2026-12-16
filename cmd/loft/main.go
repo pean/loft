@@ -6,10 +6,14 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
+	"github.com/pean/loft/internal/aerc"
 	"github.com/pean/loft/internal/config"
 	"github.com/pean/loft/internal/folders"
 	"github.com/pean/loft/internal/mailsend"
@@ -20,6 +24,8 @@ import (
 	"github.com/pean/loft/internal/querymap"
 	"github.com/pean/loft/internal/reader"
 	"github.com/pean/loft/internal/rex"
+	"github.com/pean/loft/internal/snooze"
+	"github.com/pean/loft/internal/triage"
 )
 
 var version = "dev" // set by goreleaser
@@ -36,6 +42,11 @@ Usage:
   loft mail reader          the reader block
   loft mail folders         the folder block (runs the sync loop)
   loft mail map             write aerc's query-map from the accounts file
+  loft mail snooze <when>   snooze the message on stdin (tomorrow, mon, 2d, 18:00, 24/12…)
+      --advance             then move on to the next message (for :prompt binds)
+  loft mail snoozed         list snoozed messages
+  loft mail move            pick a label (fzf), move the message there, move on
+  loft mail advance -- <tags…>  mark, next, tag, open next (drives aerc over IPC)
   loft sync                 sync all accounts once
   loft key <keys...>        send keys to the reader block (scroll from aerc)
   loft version
@@ -66,7 +77,7 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		res := mailsync.Once(accts, paths.Run())
+		res := mailsync.Once(accts, paths.Run(), snoozeStore())
 		fmt.Println(res.Summary())
 		if len(res.Failed) > 0 {
 			return errors.New("see " + paths.Run() + "/sync.log")
@@ -133,7 +144,60 @@ func mail(sub string, args []string) error {
 		if err != nil {
 			return err
 		}
-		return folders.Run(accts, paths.Run(), syncInterval())
+		return folders.Run(accts, paths.Run(), snoozeStore(), syncInterval())
+
+	case "snooze":
+		fl := flag.NewFlagSet("snooze", flag.ContinueOnError)
+		advance := fl.Bool("advance", false, "then mark, move to the next message and tag (for :prompt binds)")
+		if err := fl.Parse(args); err != nil {
+			return err
+		}
+		e, err := triage.Snooze(os.Stdin, strings.Join(fl.Args(), " "), snoozeStore(), time.Now())
+		if err != nil {
+			return err
+		}
+		fmt.Println("snoozed until", e.Until.Format("Mon 2 Jan 15:04"))
+		if *advance {
+			return aerc.Advance(snoozeTags)
+		}
+		return nil
+
+	case "snoozed":
+		list, err := snoozeStore().List()
+		if err != nil {
+			return err
+		}
+		for _, e := range list {
+			fmt.Printf("%s  %s\n", e.Until.Format("Mon 2 Jan 15:04"), e.Subject)
+		}
+		return nil
+
+	case "move":
+		io.Copy(io.Discard, os.Stdin) // the message itself isn't needed: aerc tags it
+		labels, err := triage.Labels()
+		if err != nil {
+			return err
+		}
+		label, err := triage.PickLabel(labels)
+		if err != nil || label == "" {
+			return err
+		}
+		tags, err := triage.MoveTags(label)
+		if err != nil {
+			return err
+		}
+		// aerc's terminal tab for the picker has to close before aerc takes
+		// commands again: advance from a detached process after a beat.
+		return triage.Detach(append([]string{"mail", "advance", "--delay", "300ms", "--"}, tags...)...)
+
+	case "advance":
+		fl := flag.NewFlagSet("advance", flag.ContinueOnError)
+		delay := fl.Duration("delay", 0, "wait before driving aerc")
+		if err := fl.Parse(args); err != nil {
+			return err
+		}
+		time.Sleep(*delay)
+		return aerc.Advance(fl.Args())
 
 	case "map":
 		accts, err := config.Load()
@@ -143,6 +207,9 @@ func mail(sub string, args []string) error {
 		root, err := notmuch.DatabasePath()
 		if err != nil {
 			return fmt.Errorf("notmuch database.path: %w", err)
+		}
+		if err := os.MkdirAll(filepath.Dir(querymap.Path()), 0o755); err != nil {
+			return err
 		}
 		if err := os.WriteFile(querymap.Path(), []byte(querymap.Generate(accts, root)), 0o644); err != nil {
 			return err
@@ -175,6 +242,12 @@ func layout() error {
 		return err
 	}
 	return mail("folders", nil)
+}
+
+var snoozeTags = []string{"-inbox", "+" + snooze.Tag}
+
+func snoozeStore() snooze.Store {
+	return snooze.Store{Path: filepath.Join(paths.State(), "snooze.json")}
 }
 
 func syncInterval() time.Duration {

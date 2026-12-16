@@ -80,9 +80,33 @@ Message list (aerc, see `contrib/aerc/binds.conf`):
 | `j` / `k` | next / previous, preview in reader |
 | `Enter` | preview and mark read |
 | `R` / `B` | reload with remote images / open in real browser |
-| `a` `d` `s` `u` | archive, trash, star, toggle unread |
+| `s` / `u` | star, toggle unread |
 | `Ctrl-d` / `Ctrl-u` | scroll the reader without moving focus |
 | `M` (review) | add an HTML part from your Markdown |
+
+### Triage
+
+Every triage action moves on to the next message and opens it. Mark several
+messages first (`v`, space) to triage them all at once.
+
+| key | action |
+|---|---|
+| `a` | archive (out of the inbox) |
+| `d` | delete (Gmail trash) |
+| `m` | move: fzf label picker, type a new name to create a label |
+| `zt` `ze` `zw` `zn` `zl` | snooze: tomorrow 08:00, evening 18:00, weekend, next week, in 3 hours |
+| `zz` | snooze until… `mon`, `2d`, `18:00`, `24/12`, `2027-01-07 13:00` |
+
+How auto-advance works: the bind marks the current message, moves to the
+next, then tags the *marked* message. It doesn't depend on whether aerc
+drops a tagged message from the list straight away.
+
+**Snooze** is loft's own: the Gmail API doesn't expose Gmail's snooze. A
+snoozed message leaves the inbox and gets the tag `snoozed`, which lieer
+syncs to Gmail as a label, so you can see it on your phone. loft remembers
+the time in `~/.local/state/loft/snooze.json`. The sync loop puts the
+message back in the inbox, unread, when it's due. `loft mail snoozed` lists
+what's waiting.
 
 Folder block: `j`/`k`, `Enter`/`l` open, `s` sync now, `r` reload the map, `q` quit.
 
@@ -96,6 +120,10 @@ Written without access to Rex or aerc. Check these on first run:
 4. `column-acct` uses aerc's `switch`/`case` template functions on `.Filename`.
 5. Two lieer repositories in one notmuch database: tag a message from account B, then run `gmi push --dry-run` in A. It should list nothing.
 6. Bcc with `gmi send -t`: lieer needs the `Bcc:` header kept. Test before relying on it.
+7. Triage chain: after `a`, the cursor should land on the message below and the archived one should leave the Inbox view.
+8. New labels (`snoozed`, or a new name typed in the move picker): check that `gmi push` creates them in Gmail. If not, create the label once in Gmail.
+9. `zz`: aerc's `:prompt` appends what you type as the last argument. A two-word answer like `next week` should arrive whole (loft joins the arguments either way).
+10. Labels with spaces can't be used with move yet (they'd need quoting over aerc IPC).
 
 ## Roadmap
 

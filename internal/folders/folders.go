@@ -23,6 +23,7 @@ import (
 	"github.com/pean/loft/internal/notmuch"
 	"github.com/pean/loft/internal/querymap"
 	"github.com/pean/loft/internal/rex"
+	"github.com/pean/loft/internal/snooze"
 )
 
 type ui struct {
@@ -36,7 +37,7 @@ type ui struct {
 	rows, cols int
 }
 
-func Run(accts config.Accounts, runDir string, interval time.Duration) error {
+func Run(accts config.Accounts, runDir string, snoozes snooze.Store, interval time.Duration) error {
 	fs, err := querymap.Load()
 	if err != nil {
 		return fmt.Errorf("folders: %w (run `loft mail map` first)", err)
@@ -87,7 +88,7 @@ func Run(accts config.Accounts, runDir string, interval time.Duration) error {
 	// sync loop: badge Rex, then refresh counts
 	go func() {
 		for {
-			res := mailsync.Once(accts, runDir)
+			res := mailsync.Once(accts, runDir, snoozes)
 			u.mu.Lock()
 			u.status = res.Summary()
 			switch {

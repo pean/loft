@@ -27,6 +27,15 @@ func Config() string {
 	return filepath.Join(Home(), ".config", "loft")
 }
 
+// State is ~/.local/state/loft (or $XDG_STATE_HOME/loft): data that must
+// survive reboots, like snoozes.
+func State() string {
+	if x := os.Getenv("XDG_STATE_HOME"); x != "" {
+		return filepath.Join(x, "loft")
+	}
+	return filepath.Join(Home(), ".local", "state", "loft")
+}
+
 func Home() string {
 	h, _ := os.UserHomeDir()
 	return h

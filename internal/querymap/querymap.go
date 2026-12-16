@@ -47,6 +47,7 @@ var unified = []Folder{
 	{"Inbox", "tag:inbox"},
 	{"Unread", "tag:inbox and tag:unread"},
 	{"Starred", "tag:flagged"},
+	{"Snoozed", "tag:snoozed"},
 	{"Sent", "tag:sent"},
 	{"Drafts", "tag:draft"},
 	{"All", "*"},

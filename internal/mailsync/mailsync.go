@@ -13,11 +13,13 @@ import (
 
 	"github.com/pean/loft/internal/config"
 	"github.com/pean/loft/internal/notmuch"
+	"github.com/pean/loft/internal/snooze"
 )
 
 const unreadQuery = "tag:inbox and tag:unread and not tag:trash and not tag:spam"
 
 type Result struct {
+	Woke    int // snoozed messages put back in the inbox
 	Unread  int
 	NewMail bool     // unread went up since the last sync
 	Failed  []string // labels of accounts whose sync failed
@@ -25,8 +27,10 @@ type Result struct {
 	At      time.Time
 }
 
-// Once syncs all accounts. runDir holds the lock, last unread count and log.
-func Once(accts config.Accounts, runDir string) Result {
+// Once wakes due snoozes, then syncs all accounts (so the wake-ups are pushed
+// to Gmail in the same round). runDir holds the lock, last unread count and
+// log.
+func Once(accts config.Accounts, runDir string, snoozes snooze.Store) Result {
 	res := Result{At: time.Now()}
 	lock := filepath.Join(runDir, "sync.lock")
 	if fi, err := os.Stat(lock); err == nil && time.Since(fi.ModTime()) > 15*time.Minute {
@@ -42,6 +46,12 @@ func Once(accts config.Accounts, runDir string) Result {
 	if logf != nil {
 		defer logf.Close()
 	}
+
+	woke, err := snoozes.Wake(time.Now(), snooze.NotmuchWake)
+	if err != nil && logf != nil {
+		fmt.Fprintf(logf, "--- snooze: %v\n", err)
+	}
+	res.Woke = len(woke)
 
 	for _, a := range accts {
 		if err := gmiSync(a.Repo, logf); err != nil {
@@ -80,5 +90,9 @@ func (r Result) Summary() string {
 	case len(r.Failed) > 0:
 		return "sync failed: " + strings.Join(r.Failed, ", ")
 	}
-	return "synced " + r.At.Format("15:04")
+	s := "synced " + r.At.Format("15:04")
+	if r.Woke > 0 {
+		s += fmt.Sprintf(" · %d woke", r.Woke)
+	}
+	return s
 }
