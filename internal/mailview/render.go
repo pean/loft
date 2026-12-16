@@ -250,6 +250,19 @@ func Prune(root string, keep int) {
 	}
 }
 
+// ShowPage puts a ready-made HTML page (e.g. the cheat sheet) in the reader.
+func ShowPage(root, page string) error {
+	dir := filepath.Join(root, fmt.Sprintf("msg-%d", time.Now().UnixNano()))
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	index := filepath.Join(dir, "index.html")
+	if err := os.WriteFile(index, []byte(page), 0o600); err != nil {
+		return err
+	}
+	return Handoff(root, index)
+}
+
 // Handoff tells the reader block to show index.
 func Handoff(root, index string) error {
 	tmp := filepath.Join(root, "next.tmp")

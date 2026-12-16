@@ -19,8 +19,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/pean/loft/internal/config"
+	"github.com/pean/loft/internal/keys"
 	"github.com/pean/loft/internal/mailsync"
+	"github.com/pean/loft/internal/mailview"
 	"github.com/pean/loft/internal/notmuch"
+	"github.com/pean/loft/internal/paths"
 	"github.com/pean/loft/internal/querymap"
 	"github.com/pean/loft/internal/rex"
 	"github.com/pean/loft/internal/snooze"
@@ -171,6 +174,8 @@ func (u *ui) key(k string) action {
 		return actSync
 	case "q":
 		return actQuit
+	case "?":
+		go mailview.ShowPage(paths.Run(), keys.HTML())
 	}
 	return actNone
 }

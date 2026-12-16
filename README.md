@@ -73,6 +73,13 @@ Splits start at 25/25/50. Drag them to taste: Rex snapshots keep the layout.
 
 ## Keys
 
+Press `?` in aerc or the folder block to show the cheat sheet in the reader,
+or run `loft keys` in any terminal.
+
+All bindings live in one table, `internal/keys/keys.go`. The cheat sheet and
+`contrib/aerc/binds.conf` are generated from it (`loft keys --aerc`), and a
+test fails if the shipped binds file is out of date.
+
 Message list (aerc, see `contrib/aerc/binds.conf`):
 
 | key | action |

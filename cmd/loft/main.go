@@ -16,6 +16,7 @@ import (
 	"github.com/pean/loft/internal/aerc"
 	"github.com/pean/loft/internal/config"
 	"github.com/pean/loft/internal/folders"
+	"github.com/pean/loft/internal/keys"
 	"github.com/pean/loft/internal/mailsend"
 	"github.com/pean/loft/internal/mailsync"
 	"github.com/pean/loft/internal/mailview"
@@ -48,6 +49,9 @@ Usage:
   loft mail move            pick a label (fzf), move the message there, move on
   loft mail advance -- <tags…>  mark, next, tag, open next (drives aerc over IPC)
   loft sync                 sync all accounts once
+  loft keys                 key cheat sheet (also: ? in aerc or the folder block)
+      --reader              show it in the reader block
+      --aerc                print the aerc binds.conf it's generated from
   loft key <keys...>        send keys to the reader block (scroll from aerc)
   loft version
 `
@@ -81,6 +85,23 @@ func run(args []string) error {
 		fmt.Println(res.Summary())
 		if len(res.Failed) > 0 {
 			return errors.New("see " + paths.Run() + "/sync.log")
+		}
+		return nil
+	case "keys":
+		fl := flag.NewFlagSet("keys", flag.ContinueOnError)
+		inReader := fl.Bool("reader", false, "show the cheat sheet in the reader block")
+		aercConf := fl.Bool("aerc", false, "print aerc binds.conf lines")
+		if err := fl.Parse(args[1:]); err != nil {
+			return err
+		}
+		switch {
+		case *aercConf:
+			fmt.Print(keys.AercConf())
+		case *inReader:
+			return mailview.ShowPage(paths.Run(), keys.HTML())
+		default:
+			fi, _ := os.Stdout.Stat()
+			keys.Text(os.Stdout, fi != nil && fi.Mode()&os.ModeCharDevice != 0)
 		}
 		return nil
 	case "key":
