@@ -7,15 +7,36 @@ on:
 
 jobs:
   test:
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+          cache: false # stdlib only: no go.sum to key a cache on
       - run: make vet
       - run: make test
       - run: make build
+      # loft is pure Go: catch platform-specific breakage without waiting
+      # for scarce macOS runners
+      - name: cross-compile
+        run: |
+          for target in darwin/arm64 darwin/amd64 freebsd/amd64; do
+            GOOS=${target%/*} GOARCH=${target#*/} go vet ./...
+            GOOS=${target%/*} GOARCH=${target#*/} go build -o /dev/null ./cmd/loft
+          done
+
+  # Real macOS run, when GitHub has a runner free. Never fails the build:
+  # hosted macOS runners are sometimes not available at all.
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: make test
