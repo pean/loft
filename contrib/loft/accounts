@@ -1,0 +1,7 @@
+# ~/.config/loft/accounts
+# One line per Google account:  address  lieer-repository  label
+# Shared by every loft command.
+# Each repository must live under notmuch's database.path (e.g. ~/.mail).
+
+peter@gmail.com      ~/.mail/personal   Personal
+peter@company.com    ~/.mail/work       Work

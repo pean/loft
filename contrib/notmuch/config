@@ -1,0 +1,19 @@
+# ~/.notmuch-config  (or $XDG_CONFIG_HOME/notmuch/default/config)
+# One database for all accounts -> unified inbox.
+
+[database]
+path=/Users/YOU/.mail
+
+[user]
+name=Your Name
+primary_email=peter@gmail.com
+other_email=peter@company.com
+
+[new]
+# lieer adds messages and sets tags itself; don't let `notmuch new` tag anything
+tags=
+# keep lieer's state files out of the index
+ignore=/.*[.](json|lock|bak)$/
+
+[maildir]
+synchronize_flags=false

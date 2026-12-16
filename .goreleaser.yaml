@@ -1,0 +1,28 @@
+version: 2
+project_name: loft
+
+builds:
+  - main: ./cmd/loft
+    env: [CGO_ENABLED=0]
+    goos: [darwin, linux, freebsd]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+
+archives:
+  - formats: [tar.gz]
+    files:
+      - LICENSE
+      - README.md
+      - contrib/**/*
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: github
+
+# Homebrew: once you have a tap repo (github.com/pean/homebrew-tap), add
+# GoReleaser's Homebrew section here so `brew install pean/tap/loft`
+# works. Check the current GoReleaser docs for the section name: it changed
+# in v2 (formulas -> casks).

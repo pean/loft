@@ -1,0 +1,185 @@
+// loft: a terminal home for mail (and later Slack and calendar), built
+// around Rex blocks.
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"strconv"
+	"time"
+
+	"github.com/pean/loft/internal/config"
+	"github.com/pean/loft/internal/folders"
+	"github.com/pean/loft/internal/mailsend"
+	"github.com/pean/loft/internal/mailsync"
+	"github.com/pean/loft/internal/mailview"
+	"github.com/pean/loft/internal/notmuch"
+	"github.com/pean/loft/internal/paths"
+	"github.com/pean/loft/internal/querymap"
+	"github.com/pean/loft/internal/reader"
+	"github.com/pean/loft/internal/rex"
+)
+
+var version = "dev" // set by goreleaser
+
+const usage = `loft - mail in Rex blocks
+
+Usage:
+  loft layout               build the mail window: folders | aerc | reader
+  loft mail view [flags]    render the message on stdin into the reader
+      --remote              load remote images and CSS
+      --browser             open in your real browser (rex open)
+      --print               only render, print the path
+  loft mail send            aerc's outgoing command (routes by From:)
+  loft mail reader          the reader block
+  loft mail folders         the folder block (runs the sync loop)
+  loft mail map             write aerc's query-map from the accounts file
+  loft sync                 sync all accounts once
+  loft key <keys...>        send keys to the reader block (scroll from aerc)
+  loft version
+`
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "loft:", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	if len(args) == 0 {
+		fmt.Print(usage)
+		return nil
+	}
+	switch args[0] {
+	case "mail":
+		if len(args) < 2 {
+			return errors.New("mail: want view, send, reader, folders or map")
+		}
+		return mail(args[1], args[2:])
+	case "layout":
+		return layout()
+	case "sync":
+		accts, err := config.Load()
+		if err != nil {
+			return err
+		}
+		res := mailsync.Once(accts, paths.Run())
+		fmt.Println(res.Summary())
+		if len(res.Failed) > 0 {
+			return errors.New("see " + paths.Run() + "/sync.log")
+		}
+		return nil
+	case "key":
+		b, err := os.ReadFile(paths.Run() + "/reader-block")
+		if err != nil {
+			return errors.New("no reader block registered")
+		}
+		return rex.SendKey(string(b), args[1:]...)
+	case "version", "--version", "-v":
+		fmt.Println("loft", version)
+		return nil
+	case "help", "--help", "-h":
+		fmt.Print(usage)
+		return nil
+	}
+	return fmt.Errorf("unknown command %q (try loft help)", args[0])
+}
+
+func mail(sub string, args []string) error {
+	switch sub {
+	case "view":
+		fl := flag.NewFlagSet("view", flag.ContinueOnError)
+		remote := fl.Bool("remote", false, "load remote content")
+		browser := fl.Bool("browser", false, "open in real browser")
+		print := fl.Bool("print", false, "print the rendered path only")
+		if err := fl.Parse(args); err != nil {
+			return err
+		}
+		accts, _ := config.Load() // labels are optional
+		msg, err := mailview.Parse(os.Stdin)
+		if err != nil {
+			return err
+		}
+		run := paths.Run()
+		res, err := mailview.Render(msg, run, mailview.Options{AllowRemote: *remote, Accounts: accts})
+		if err != nil {
+			return err
+		}
+		mailview.Prune(run, 20)
+		switch {
+		case *print:
+			fmt.Println(res.Index)
+			return nil
+		case *browser:
+			return rex.Open(res.Index)
+		}
+		return mailview.Handoff(run, res.Index)
+
+	case "send":
+		accts, err := config.Load()
+		if err != nil {
+			return err
+		}
+		return mailsend.Send(os.Stdin, accts)
+
+	case "reader":
+		return reader.Run(paths.Run())
+
+	case "folders":
+		accts, err := config.Load()
+		if err != nil {
+			return err
+		}
+		return folders.Run(accts, paths.Run(), syncInterval())
+
+	case "map":
+		accts, err := config.Load()
+		if err != nil {
+			return err
+		}
+		root, err := notmuch.DatabasePath()
+		if err != nil {
+			return fmt.Errorf("notmuch database.path: %w", err)
+		}
+		if err := os.WriteFile(querymap.Path(), []byte(querymap.Generate(accts, root)), 0o644); err != nil {
+			return err
+		}
+		fmt.Println("wrote", querymap.Path())
+		return nil
+	}
+	return fmt.Errorf("unknown mail command %q", sub)
+}
+
+// layout turns the current block into the folder block, with aerc and the
+// reader split off to the right: folders 25% | aerc 25% | reader 50%.
+func layout() error {
+	if !rex.InRex() {
+		return errors.New("layout: run this inside a Rex terminal block")
+	}
+	self := rex.Block()
+	readerBlock, err := rex.Split(self, "right")
+	if err != nil {
+		return err
+	}
+	listBlock, err := rex.Split(self, "right")
+	if err != nil {
+		return err
+	}
+	if err := rex.Send(listBlock, "aerc"); err != nil {
+		return err
+	}
+	if err := rex.Send(readerBlock, "loft mail reader"); err != nil {
+		return err
+	}
+	return mail("folders", nil)
+}
+
+func syncInterval() time.Duration {
+	if s, err := strconv.Atoi(os.Getenv("LOFT_SYNC_INTERVAL")); err == nil && s > 0 {
+		return time.Duration(s) * time.Second
+	}
+	return 2 * time.Minute
+}
