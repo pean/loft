@@ -17,22 +17,29 @@ func InRex() bool { return os.Getenv("REX_BLOCK") != "" }
 // Block is the id of the block we're running in.
 func Block() string { return os.Getenv("REX_BLOCK") }
 
-// Split splits a block and returns the new block's id.
+// Split splits a block, runs command in the new block through the user's
+// interactive shell (so PATH matches a normal tab) and returns its id.
 // dir is "right" or "below".
-func Split(block, dir string) (string, error) {
-	out, err := exec.Command("rex", "split", "-b", block, "--split="+dir, "--json").Output()
+func Split(block, dir string, command ...string) (string, error) {
+	args := []string{"split", "-b", block, "--split=" + dir, "--json", "--interactive", "--"}
+	out, err := exec.Command("rex", append(args, command...)...).Output()
 	if err != nil {
 		return "", fmt.Errorf("rex split: %w", err)
 	}
 	return blockID(out)
 }
 
-// blockID digs the new block's id out of `rex split --json`.
-// The exact JSON shape is unverified, so try the likely places.
+// blockID digs the new block's id out of `rex split --json`, which reports
+// {"block_ids":["block:…"],…}. Older shapes are kept as fallbacks.
 func blockID(raw []byte) (string, error) {
 	var v map[string]any
 	if err := json.Unmarshal(raw, &v); err != nil {
 		return "", fmt.Errorf("rex split: %w", err)
+	}
+	if ids, ok := v["block_ids"].([]any); ok && len(ids) > 0 {
+		if s, ok := ids[0].(string); ok {
+			return s, nil
+		}
 	}
 	if s, ok := v["block_id"].(string); ok {
 		return s, nil
@@ -46,11 +53,6 @@ func blockID(raw []byte) (string, error) {
 		return s, nil
 	}
 	return "", fmt.Errorf("rex split: no block id in %s", raw)
-}
-
-// Send types a command line into a block.
-func Send(block, text string) error {
-	return exec.Command("rex", "send", "-b", block, text).Run()
 }
 
 // SendKey sends key presses to a block.

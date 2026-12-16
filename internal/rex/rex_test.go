@@ -7,6 +7,7 @@ import (
 
 func TestBlockID(t *testing.T) {
 	for _, raw := range []string{
+		`{"anchor_id":"a","block_ids":["b1"],"split_ids":["s"],"revision":46}`,
 		`{"block_id":"b1"}`,
 		`{"block":{"id":"b1"},"session":"s"}`,
 		`{"id":"b1"}`,

@@ -201,18 +201,10 @@ func layout() error {
 		return errors.New("layout: run this inside a Rex terminal block")
 	}
 	self := rex.Block()
-	readerBlock, err := rex.Split(self, "right")
-	if err != nil {
+	if _, err := rex.Split(self, "right", "loft", "mail", "reader"); err != nil {
 		return err
 	}
-	listBlock, err := rex.Split(self, "right")
-	if err != nil {
-		return err
-	}
-	if err := rex.Send(listBlock, "loft mail list"); err != nil {
-		return err
-	}
-	if err := rex.Send(readerBlock, "loft mail reader"); err != nil {
+	if _, err := rex.Split(self, "right", "loft", "mail", "list"); err != nil {
 		return err
 	}
 	return mail("folders", nil)
