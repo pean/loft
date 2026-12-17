@@ -74,9 +74,11 @@ v = "Vinted"
 
 ### 3. Run
 
+[mise](https://mise.jdx.dev) installs node and rust and runs the tasks:
+
 ```fish
-npm install
-npm run tauri dev
+mise install
+mise run dev
 ```
 
 Each account shows **Sign in** in the sidebar. It opens Google's consent page
@@ -84,15 +86,15 @@ in your browser with that address filled in. loft checks that you signed in
 as the address in the config, then keeps the token in the Keychain. Remove an
 account from the config and reload, and its token is deleted.
 
-`npm run tauri build` makes `loft.app` under
+`mise run build` makes `loft.app` under
 `src-tauri/target/release/bundle/macos/`.
 
 ## Development
 
 ```fish
-npm test                  # vitest: UI with a mocked backend
-npm run typecheck
-cd src-tauri; cargo test; cargo clippy --all-targets
+mise run test    # typecheck, vitest (UI with a mocked backend), cargo test
+mise run lint    # cargo fmt --check, clippy
+mise tasks       # everything else
 ```
 
 CI runs all of it on Linux, since the code doesn't depend on macOS.
