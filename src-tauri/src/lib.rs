@@ -218,7 +218,10 @@ async fn modify(
     add: &[&str],
     remove: &[&str],
 ) -> Result<(), String> {
-    let (_, client) = state.snapshot()?;
+    let (config, client) = state.snapshot()?;
+    config
+        .account(account)
+        .ok_or_else(|| format!("{account} is not in the config"))?;
     let token = token_for(state, &client, account)
         .await
         .map_err(|p| p.message)?;
@@ -253,6 +256,7 @@ pub fn run() {
         tokens: Tokens::new(Box::new(auth::Keychain)),
         http: reqwest::Client::builder()
             .user_agent(concat!("loft/", env!("CARGO_PKG_VERSION")))
+            .https_only(true)
             .build()
             .expect("http client"),
     };

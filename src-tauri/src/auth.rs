@@ -198,9 +198,12 @@ pub async fn sign_in(
             let req = String::from_utf8_lossy(&buf[..n]).to_string();
             let line = req.lines().next().unwrap_or("").to_string();
             let params = parse_redirect(&line);
-            if !params.contains_key("code") && !params.contains_key("error") {
-                // a favicon request or similar: answer and keep waiting
-                let _ = sock.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n").await;
+            if params.get("state") != Some(&state) {
+                // a favicon request, or anything that isn't Google's reply to
+                // this sign-in: refuse it and keep waiting
+                let _ = sock
+                    .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")
+                    .await;
                 continue;
             }
             let body = if params.contains_key("code") {
@@ -221,9 +224,6 @@ pub async fn sign_in(
 
     if let Some(err) = params.get("error") {
         return Err(format!("Google refused sign-in: {err}"));
-    }
-    if params.get("state") != Some(&state) {
-        return Err("sign-in reply didn't match this request".into());
     }
     let code = params.get("code").ok_or("no code in sign-in reply")?;
 

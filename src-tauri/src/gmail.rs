@@ -255,6 +255,12 @@ pub async fn inbox(
     Ok(out)
 }
 
+/// Gmail ids are short hex strings. Anything else from the window is refused
+/// before it can become part of an API path.
+pub fn is_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
 /// Adds and removes labels on every message of a thread.
 pub async fn modify(
     http: &reqwest::Client,
@@ -263,6 +269,11 @@ pub async fn modify(
     add: &[&str],
     remove: &[&str],
 ) -> Result<(), ApiError> {
+    if !is_id(thread) {
+        return Err(ApiError::Other(format!(
+            "not a Gmail thread id: {thread:?}"
+        )));
+    }
     let r = http
         .post(format!("{API}/threads/{thread}/modify"))
         .bearer_auth(token)
@@ -276,6 +287,14 @@ pub async fn modify(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accepts_only_plain_ids() {
+        assert!(is_id("18c2f1a9b3e4d5f6"));
+        assert!(!is_id(""));
+        assert!(!is_id("../../messages/1/trash"));
+        assert!(!is_id("abc?x=1"));
+    }
 
     fn thread(json: &str) -> Thread {
         serde_json::from_str(json).unwrap()
