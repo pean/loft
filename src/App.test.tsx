@@ -484,13 +484,15 @@ describe("App", () => {
     expect(calls.filter(([c]) => c === "send_draft").length).toBe(1);
   });
 
-  it("each account has Drafts and Sent", async () => {
+  it("each account has Starred, Drafts and Sent", async () => {
     setup();
     fireEvent.click(await screen.findByRole("button", { name: "Drafts" }));
     await waitFor(() => expect(calls).toContainEqual(["label_threads", { account: "me@acme.example", label: "DRAFT" }]));
     expect(await screen.findByText(/Drafts · Acme/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Sent" }));
     await waitFor(() => expect(calls).toContainEqual(["label_threads", { account: "me@acme.example", label: "SENT" }]));
+    fireEvent.click(screen.getByRole("button", { name: "Starred" }));
+    await waitFor(() => expect(calls).toContainEqual(["label_threads", { account: "me@acme.example", label: "STARRED" }]));
   });
 
   it("Enter in Drafts opens the draft in the composer", async () => {

@@ -3,6 +3,7 @@ import { api } from "../api";
 
 /** Gmail's own mailboxes, per account, under its inbox. */
 const SPECIAL = [
+  { id: "STARRED", name: "Starred", icon: "star", color: "var(--yellow)" },
   { id: "DRAFT", name: "Drafts", icon: "pen", color: "var(--peach)" },
   { id: "SENT", name: "Sent", icon: "send", color: "var(--green)" },
 ] as const;
