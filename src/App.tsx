@@ -25,6 +25,8 @@ export function App() {
     queryKey: ["inbox"],
     queryFn: api.inbox,
     enabled: anySignedIn,
+    // the next poll is the retry: an instant one only spends Gmail quota
+    retry: false,
     refetchInterval: (view?.pollSeconds ?? 60) * 1000,
   });
 

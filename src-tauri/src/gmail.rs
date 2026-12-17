@@ -1,14 +1,17 @@
 //! The few Gmail API calls loft needs, and the mapping from Gmail's thread
 //! JSON to the rows the list shows.
 
+use std::collections::HashMap;
+
 use futures::stream::{self, StreamExt};
 use serde::{Deserialize, Serialize};
 
 const API: &str = "https://gmail.googleapis.com/gmail/v1/users/me";
 /// Conversations fetched per account for the inbox.
 pub const PAGE: usize = 50;
-/// Parallel thread fetches per account.
-const CONCURRENCY: usize = 8;
+/// Parallel thread fetches per account. Kept low: Gmail allows each account
+/// 6,000 quota units a minute, and threads.get costs 40.
+const CONCURRENCY: usize = 4;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -141,6 +144,8 @@ pub fn merge(mut threads: Vec<ThreadSummary>) -> Vec<ThreadSummary> {
 pub enum ApiError {
     /// 401: the access token was refused.
     Unauthorized,
+    /// 429, or 403 over quota: Gmail wants fewer calls for a while.
+    RateLimited,
     Other(String),
 }
 
@@ -148,6 +153,10 @@ impl std::fmt::Display for ApiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ApiError::Unauthorized => write!(f, "Gmail refused the sign-in"),
+            ApiError::RateLimited => write!(
+                f,
+                "Gmail asked loft to slow down. It tries again at the next poll."
+            ),
             ApiError::Other(e) => write!(f, "{e}"),
         }
     }
@@ -158,14 +167,31 @@ async fn check(resp: reqwest::Response) -> Result<reqwest::Response, ApiError> {
     if status == reqwest::StatusCode::UNAUTHORIZED {
         return Err(ApiError::Unauthorized);
     }
+    if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Err(ApiError::RateLimited);
+    }
     if !status.is_success() {
         let body = resp.text().await.unwrap_or_default();
+        if status == reqwest::StatusCode::FORBIDDEN && is_rate_limit(&body) {
+            return Err(ApiError::RateLimited);
+        }
         return Err(ApiError::Other(format!(
             "Gmail API {status}: {}",
             body.chars().take(200).collect::<String>()
         )));
     }
     Ok(resp)
+}
+
+fn is_rate_limit(body: &str) -> bool {
+    [
+        "rateLimitExceeded",
+        "userRateLimitExceeded",
+        "RATE_LIMIT_EXCEEDED",
+        "Quota exceeded",
+    ]
+    .iter()
+    .any(|m| body.contains(m))
 }
 
 #[derive(Deserialize)]
@@ -195,16 +221,44 @@ struct ThreadList {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct ThreadRef {
     id: String,
+    history_id: String,
 }
 
-/// The newest inbox conversations of one account.
+/// A thread's row as last fetched. Gmail bumps a thread's historyId on any
+/// change (new message, label, read state), so an unchanged id means the row
+/// is still right.
+#[derive(Clone)]
+pub struct Cached {
+    history_id: String,
+    summary: Option<ThreadSummary>,
+}
+
+/// One account's cache, by thread id.
+pub type Cache = HashMap<String, Cached>;
+
+/// The listed threads whose rows aren't in the cache at their current historyId.
+fn stale<'a>(listed: &'a [ThreadRef], cache: &Cache) -> Vec<&'a ThreadRef> {
+    listed
+        .iter()
+        .filter(|t| {
+            cache
+                .get(&t.id)
+                .is_none_or(|c| c.history_id != t.history_id)
+        })
+        .collect()
+}
+
+/// The newest inbox conversations of one account. Only threads that changed
+/// since `cache` was filled are fetched; returns the rows and the new cache.
 pub async fn inbox(
     http: &reqwest::Client,
     token: &str,
     account: &str,
-) -> Result<Vec<ThreadSummary>, ApiError> {
+    cache: &Cache,
+) -> Result<(Vec<ThreadSummary>, Cache), ApiError> {
     let r = http
         .get(format!("{API}/threads"))
         .query(&[("labelIds", "INBOX"), ("maxResults", &PAGE.to_string())])
@@ -218,41 +272,59 @@ pub async fn inbox(
         .await
         .map_err(|e| ApiError::Other(e.to_string()))?;
 
-    let results: Vec<Result<Option<ThreadSummary>, ApiError>> = stream::iter(list.threads)
-        .map(|t| async move {
-            let r = http
-                .get(format!("{API}/threads/{}", t.id))
-                .query(&[
-                    ("format", "metadata"),
-                    ("metadataHeaders", "From"),
-                    ("metadataHeaders", "Subject"),
-                    (
-                        "fields",
-                        "id,messages(labelIds,snippet,internalDate,payload/headers)",
-                    ),
-                ])
-                .bearer_auth(token)
-                .send()
-                .await
-                .map_err(|e| ApiError::Other(e.to_string()))?;
-            let thread: Thread = check(r)
-                .await?
-                .json()
-                .await
-                .map_err(|e| ApiError::Other(e.to_string()))?;
-            Ok(summarize(account, &thread))
-        })
-        .buffer_unordered(CONCURRENCY)
-        .collect()
-        .await;
+    let results: Vec<Result<(String, Cached), ApiError>> = stream::iter(
+        stale(&list.threads, cache)
+            .into_iter()
+            .map(|t| (t.id.clone(), t.history_id.clone()))
+            .collect::<Vec<_>>(),
+    )
+    .map(|(id, history_id)| async move {
+        let r = http
+            .get(format!("{API}/threads/{id}"))
+            .query(&[
+                ("format", "metadata"),
+                ("metadataHeaders", "From"),
+                ("metadataHeaders", "Subject"),
+                (
+                    "fields",
+                    "id,messages(labelIds,snippet,internalDate,payload/headers)",
+                ),
+            ])
+            .bearer_auth(token)
+            .send()
+            .await
+            .map_err(|e| ApiError::Other(e.to_string()))?;
+        let thread: Thread = check(r)
+            .await?
+            .json()
+            .await
+            .map_err(|e| ApiError::Other(e.to_string()))?;
+        Ok((
+            id,
+            Cached {
+                history_id,
+                summary: summarize(account, &thread),
+            },
+        ))
+    })
+    .buffer_unordered(CONCURRENCY)
+    .collect()
+    .await;
 
-    let mut out = Vec::new();
+    let mut fresh: Cache = HashMap::new();
     for r in results {
-        if let Some(s) = r? {
-            out.push(s);
+        let (id, c) = r?;
+        fresh.insert(id, c);
+    }
+    // keep only what's still in the inbox, so the cache can't grow
+    let mut next = Cache::new();
+    for t in &list.threads {
+        if let Some(c) = fresh.remove(&t.id).or_else(|| cache.get(&t.id).cloned()) {
+            next.insert(t.id.clone(), c);
         }
     }
-    Ok(out)
+    let rows = next.values().filter_map(|c| c.summary.clone()).collect();
+    Ok((rows, next))
 }
 
 /// Gmail ids are short hex strings. Anything else from the window is refused
@@ -287,6 +359,30 @@ pub async fn modify(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fetches_only_new_or_changed_threads() {
+        let r = |id: &str, h: &str| ThreadRef {
+            id: id.into(),
+            history_id: h.into(),
+        };
+        let listed = vec![r("a", "1"), r("b", "5"), r("c", "1")];
+        let mut cache = Cache::new();
+        for (id, h) in [("a", "1"), ("b", "4"), ("gone", "1")] {
+            cache.insert(
+                id.into(),
+                Cached {
+                    history_id: h.into(),
+                    summary: None,
+                },
+            );
+        }
+        let ids: Vec<&str> = stale(&listed, &cache)
+            .iter()
+            .map(|t| t.id.as_str())
+            .collect();
+        assert_eq!(ids, ["b", "c"]);
+    }
 
     #[test]
     fn accepts_only_plain_ids() {

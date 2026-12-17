@@ -2,8 +2,9 @@ mod auth;
 mod config;
 mod gmail;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::RwLock;
+use std::sync::{Mutex, RwLock};
 
 use serde::Serialize;
 use tauri::State;
@@ -23,6 +24,8 @@ struct AppState {
     loaded: RwLock<Result<Loaded, String>>,
     tokens: Tokens,
     http: reqwest::Client,
+    /// Inbox rows per account, so a poll fetches only changed threads.
+    cache: Mutex<HashMap<String, gmail::Cache>>,
 }
 
 impl AppState {
@@ -37,10 +40,20 @@ impl AppState {
             for a in &old.config.accounts {
                 if new.config.account(&a.email).is_none() {
                     self.tokens.forget(&a.email);
+                    self.cache.lock().unwrap().remove(&a.email);
                 }
             }
         }
         *current = loaded;
+    }
+
+    fn cached(&self, email: &str) -> gmail::Cache {
+        self.cache
+            .lock()
+            .unwrap()
+            .get(email)
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// A copy of what the commands need, so no lock is held across an await.
@@ -192,9 +205,12 @@ async fn inbox(state: State<'_, AppState>) -> Result<Inbox, String> {
             let client = &client;
             async move {
                 let token = token_for(state, client, &a.email).await?;
-                gmail::inbox(&state.http, &token, &a.email)
+                let cache = state.cached(&a.email);
+                let (rows, cache) = gmail::inbox(&state.http, &token, &a.email, &cache)
                     .await
-                    .map_err(|e| api_problem(state, &a.email, e))
+                    .map_err(|e| api_problem(state, &a.email, e))?;
+                state.cache.lock().unwrap().insert(a.email.clone(), cache);
+                Ok(rows)
             }
         });
     let mut threads = Vec::new();
@@ -259,6 +275,7 @@ pub fn run() {
             .https_only(true)
             .build()
             .expect("http client"),
+        cache: Mutex::new(HashMap::new()),
     };
     state.load();
     tauri::Builder::default()
