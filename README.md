@@ -8,8 +8,7 @@
 </div>
 
 > A personal tool. It does what I need and is shared in case it's useful to
-> someone else. Expect rough edges. The old terminal client lives on the
-> [`cli`](https://github.com/pean/loft/tree/cli) branch.
+> someone else. Expect rough edges.
 
 ![The unified inbox with a conversation open](docs/inbox.png)
 
