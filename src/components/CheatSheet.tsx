@@ -20,6 +20,7 @@ const SECTIONS: [string, [string, string][]][] = [
     ["s", "Star / unstar"],
     ["u", "Read / unread"],
     ["x", "Mark for bulk triage"],
+    ["*", "Mark everything in view from this sender; again to unmark"],
     ["U", "Undo"],
   ]],
   ["Reading", [

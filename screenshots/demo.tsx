@@ -13,7 +13,7 @@ const HOME = "me@home.example";
 
 const t = (id: string, account: string, from: string, subject: string, snippet: string, ago: number,
   extra: Partial<{ unread: boolean; starred: boolean; count: number; draft: boolean }> = {}) => ({
-  id, account, from, subject, snippet, date: now - ago * HOUR, count: 1,
+  id, account, from, fromEmail: from.toLowerCase().replace(/ /g, ".") + "@example.com", subject, snippet, date: now - ago * HOUR, count: 1,
   unread: false, starred: false, draft: false, ...extra,
 });
 

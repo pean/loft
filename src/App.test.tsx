@@ -16,8 +16,8 @@ const view: AppView = {
   ],
 };
 
-const thread = (id: string, subject: string, date: number) => ({
-  id, account: "me@acme.example", from: "Anna Lind", subject, snippet: "…", date, count: 1,
+const thread = (id: string, subject: string, date: number, fromEmail = "anna@x.se") => ({
+  id, account: "me@acme.example", from: "Anna Lind", fromEmail, subject, snippet: "…", date, count: 1,
   unread: true, starred: false, draft: false,
 });
 
@@ -310,6 +310,25 @@ describe("App", () => {
     } finally {
       Element.prototype.scrollBy = orig;
     }
+  });
+
+  it("* marks everything from the sender, a archives them all, * again unmarks", async () => {
+    inboxResult = () => ({
+      threads: [thread("t1", "Q1 planning", 3000), thread("t2", "Offsite venue", 2000, "bo@x.se"), thread("t3", "Agenda", 1000)],
+      problems: [],
+    });
+    setup();
+    await screen.findByRole("option", { name: /Agenda/ });
+    await key("*", "Digit8");
+    expect(screen.getByText("Marked 2 from anna@x.se")).toBeTruthy();
+    await key("*", "Digit8");
+    expect(screen.getByText("Unmarked 2 from anna@x.se")).toBeTruthy();
+    await key("*", "Digit8");
+    await press("a");
+    await waitFor(() => expect(row(/Agenda/)).toBeNull());
+    expect(row(/Q1 planning/)).toBeNull();
+    expect(row(/Offsite venue/)).toBeTruthy();
+    expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t3", add: [], remove: ["INBOX"] }]);
   });
 
   it("shows a label from the sidebar and the cheat sheet on ?", async () => {

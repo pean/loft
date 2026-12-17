@@ -258,7 +258,8 @@ fn has(m: &FullMessage, label: &str) -> bool {
     m.label_ids.iter().any(|l| l == label)
 }
 
-fn address(from: &str) -> String {
+/// `"Anna Lind" <Anna@x.se>` → `anna@x.se`.
+pub(crate) fn address(from: &str) -> String {
     let a = match (from.rfind('<'), from.rfind('>')) {
         (Some(s), Some(e)) if s < e => &from[s + 1..e],
         _ => from,

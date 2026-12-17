@@ -381,6 +381,23 @@ export function App() {
     }
     lastAction.current = a;
   }
+  /** `*`: marks every conversation in view from the selected one's sender, or unmarks them. */
+  function markSender() {
+    const { threads, current, marked } = latest.current;
+    const email = current?.fromEmail;
+    if (!email) return;
+    const same = threads.filter((t) => t.fromEmail === email).map(key);
+    const all = same.every((k) => marked.has(k));
+    setMarked((m) => {
+      const n = new Set(m);
+      for (const k of same) {
+        if (all) n.delete(k);
+        else n.add(k);
+      }
+      return n;
+    });
+    setNote({ id: Date.now(), text: all ? `Unmarked ${same.length} from ${email}` : `Marked ${same.length} from ${email}` });
+  }
   function repeat() {
     if (lastAction.current) triage(lastAction.current);
   }
@@ -761,6 +778,7 @@ export function App() {
           });
           move(1);
         },
+        markSender: () => markSender(),
         undo: () => undo(),
         compose: () => composeNew(),
         refresh: () => refresh(),

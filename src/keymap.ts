@@ -32,6 +32,7 @@ export interface Actions {
   star: () => void;
   unread: () => void;
   mark: () => void;
+  markSender: () => void;
   undo: () => void;
   compose: () => void;
   refresh: () => void;
@@ -91,6 +92,8 @@ export function bindKeys(target: Window, a: Actions, labelKeys: string[], blocke
     s: run(a.star),
     u: run(a.unread),
     x: run(a.mark),
+    // Shift is optional: * is Shift-8 here, Shift-' on Swedish keyboards
+    "[Shift]+*": run(a.markSender),
     "Shift+u": run(a.undo),
     // Shift is optional: on Swedish and other keyboards / is Shift-7
     "[Shift]+/": run(a.search),

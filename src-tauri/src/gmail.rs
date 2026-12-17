@@ -17,6 +17,8 @@ pub struct ThreadSummary {
     pub id: String,
     pub account: String,
     pub from: String,
+    /// Who started the conversation, lowercased; empty when it was me.
+    pub from_email: String,
     pub subject: String,
     pub snippet: String,
     /// Newest message, milliseconds since the epoch.
@@ -114,10 +116,17 @@ pub fn summarize(account: &str, t: &Thread) -> Option<ThreadSummary> {
         }
     }
     let first = sent.first().copied().unwrap_or(last);
+    let from_email = sent
+        .iter()
+        .find(|m| !m.has("SENT"))
+        .and_then(|m| m.header("From"))
+        .map(crate::message::address)
+        .unwrap_or_default();
     Some(ThreadSummary {
         id: t.id.clone(),
         account: account.to_string(),
         from: senders.join(", "),
+        from_email,
         subject: first
             .header("Subject")
             .unwrap_or("(no subject)")
@@ -854,6 +863,7 @@ mod tests {
     fn summarizes_a_conversation() {
         let s = summarize("me@acme.example", &thread(T)).unwrap();
         assert_eq!(s.from, "Anna Lind, me, Bo Ek");
+        assert_eq!(s.from_email, "anna@x.se", "who started it");
         assert_eq!(s.subject, "Q1 planning");
         assert_eq!(s.snippet, "Sounds good & let's go");
         assert_eq!(s.date, 3000, "drafts don't move the conversation");
@@ -882,6 +892,7 @@ mod tests {
             id: id.into(),
             account: "a".into(),
             from: String::new(),
+            from_email: String::new(),
             subject: String::new(),
             snippet: String::new(),
             date,

@@ -4,7 +4,7 @@ import type { Op } from "./inbox";
 import { applyFlags, findLabel, inverse, key, labelBinding, remove, removesFrom, restore, selectAfterRemove, visible } from "./inbox";
 
 const t = (id: string, account = "a@x"): Thread => ({
-  id, account, from: "", subject: id, snippet: "", date: 0, count: 1, unread: false, starred: false, draft: false,
+  id, account, from: "", fromEmail: "", subject: id, snippet: "", date: 0, count: 1, unread: false, starred: false, draft: false,
 });
 
 describe("optimistic triage", () => {
@@ -39,7 +39,7 @@ describe("optimistic triage", () => {
 });
 
 describe("ops", () => {
-  const t = { id: "t", account: "a", from: "", subject: "", snippet: "", date: 0, count: 1, unread: true, starred: false, draft: false };
+  const t = { id: "t", account: "a", from: "", fromEmail: "", subject: "", snippet: "", date: 0, count: 1, unread: true, starred: false, draft: false };
   it("inverts and applies", () => {
     const star: Op = { kind: "labels", add: ["STARRED"], remove: [] };
     expect(applyFlags(t, star).starred).toBe(true);

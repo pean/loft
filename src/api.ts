@@ -28,6 +28,8 @@ export interface Thread {
   /** The account's email. */
   account: string;
   from: string;
+  /** Who started the conversation, lowercased; empty when it was me. */
+  fromEmail: string;
   subject: string;
   snippet: string;
   /** Newest message, ms since the epoch. */
