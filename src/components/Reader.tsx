@@ -1,0 +1,184 @@
+// The conversation, Gmail style: one card per message, older ones folded
+// to a line, the selected one outlined.
+import { useEffect, useMemo, useRef } from "react";
+import type { Attachment, Conversation, Message } from "../api";
+import { fileSize, linkify, messageDate, openable, srcdoc } from "../mail";
+import { Icon } from "./Icon";
+
+export function Reader({ conversation, subject, chip, open, focused, imagesOff, reading, onToggle, onFocus,
+  onOpenLink, onOpenAttachment, onDownloadAll, hasDraft, onContinueDraft, onReply, onForward, scrollRef }: {
+  conversation: Conversation | null;
+  /** Shown while the conversation loads. */
+  subject: string;
+  chip: { text: string; color?: string } | null;
+  open: Set<string>;
+  focused: number;
+  imagesOff: Set<string>;
+  /** Keys go to the reader (Enter), not the list. */
+  reading: boolean;
+  onToggle: (id: string) => void;
+  onFocus: (i: number) => void;
+  onOpenLink: (url: string) => void;
+  onOpenAttachment: (a: Attachment) => void;
+  onDownloadAll: () => void;
+  hasDraft: boolean;
+  onContinueDraft: () => void;
+  onReply: (i: number) => void;
+  onForward: (i: number) => void;
+  scrollRef: React.RefObject<HTMLDivElement | null>;
+}) {
+  const focusedRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    focusedRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [focused, conversation?.id]);
+
+  return (
+    <div className="pane-body" ref={scrollRef}>
+      <div className="reader">
+        <div className="reader-head">
+          <h2>{conversation?.subject ?? subject}</h2>
+          {hasDraft && (
+            <button className="draftbtn" onClick={onContinueDraft} data-tip="Open the saved draft in the composer">
+              <Icon name="pen" size={13} /> Continue draft
+            </button>
+          )}
+          {chip && <span className="chip big" style={{ color: chip.color }}>{chip.text}</span>}
+        </div>
+        {!conversation ? (
+          <p className="muted">Loading…</p>
+        ) : (
+          conversation.messages.map((m, i) => {
+            const isOpen = open.has(m.id);
+            const isFocused = i === focused;
+            return (
+              <article key={m.id} ref={isFocused ? focusedRef : undefined}
+                className={`message${isFocused && reading ? " focused" : ""}`} onMouseDown={() => onFocus(i)}>
+                <button className="message-head" aria-expanded={isOpen} onClick={() => onToggle(m.id)}
+                  data-tip={isOpen ? "Collapse (o)" : "Expand (o)"}>
+                  <span className="avatar" aria-hidden="true">{m.from[0]?.toUpperCase()}</span>
+                  <span className="who">
+                    <span className={`name${m.unread ? " unread" : ""}`}>{m.from}</span>
+                    {isOpen ? (
+                      <span className="to">to {[m.to, m.cc].filter(Boolean).join(", ") || "undisclosed recipients"}</span>
+                    ) : (
+                      <span className="snip">{m.snippet}</span>
+                    )}
+                  </span>
+                  {m.attachments.length > 0 && <Icon name="clip" size={13} color="var(--subtext0)" />}
+                  <span className="when">{messageDate(m.date)}</span>
+                </button>
+                {m.authWarning && (
+                  <div className="auth-warning" role="note">
+                    <Icon name="alert" size={14} />
+                    <span>{m.authWarning} Be careful with links, attachments and requests for money or passwords.</span>
+                  </div>
+                )}
+                {isOpen && (
+                  <>
+                    <Body message={m} imagesOn={!imagesOff.has(m.fromEmail)} onOpenLink={onOpenLink} />
+                    {m.attachments.length > 0 && (
+                      <div className="files">
+                        {m.attachments.map((a) => (
+                          <button key={a.attachmentId} className="file" onClick={() => onOpenAttachment(a)}
+                            data-tip={`Open ${a.filename}${isFocused ? " (O opens all)" : ""}`}>
+                            <Icon name="file" size={14} color="var(--subtext1)" />
+                            <span>{a.filename}</span>
+                            <span className="muted">{fileSize(a.size)}</span>
+                          </button>
+                        ))}
+                        <button className="file linkish" onClick={onDownloadAll} data-tip="Save every attachment in the conversation to Downloads (D)">
+                          <Icon name="download" size={14} color="var(--sky)" />
+                          Download all
+                        </button>
+                      </div>
+                    )}
+                    <div className="msg-actions">
+                      <button onClick={() => onReply(i)} data-tip="Reply to everyone on From and Cc (r)">Reply all</button>
+                      <button onClick={() => onForward(i)} data-tip="Forward (f)">Forward</button>
+                    </div>
+                  </>
+                )}
+              </article>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Body({ message, imagesOn, onOpenLink }: {
+  message: Message;
+  imagesOn: boolean;
+  onOpenLink: (url: string) => void;
+}) {
+  if (message.html) return <HtmlBody html={message.html} imagesOn={imagesOn} onOpenLink={onOpenLink} />;
+  const text = message.text ?? message.snippet;
+  return (
+    <div className="plain">
+      {linkify(text).map((p, i) =>
+        "link" in p ? (
+          <a key={i} href={p.link} data-tip={p.link} onClick={(e) => { e.preventDefault(); onOpenLink(p.link); }}>{p.link}</a>
+        ) : (
+          <span key={i}>{p.text}</span>
+        ),
+      )}
+    </div>
+  );
+}
+
+/** Sanitised HTML in a script-free iframe, grown to its content's height. */
+function HtmlBody({ html, imagesOn, onOpenLink }: {
+  html: string;
+  imagesOn: boolean;
+  onOpenLink: (url: string) => void;
+}) {
+  const frame = useRef<HTMLIFrameElement | null>(null);
+  const doc = useMemo(() => srcdoc(html, imagesOn), [html, imagesOn]);
+  const linkRef = useRef(onOpenLink);
+  linkRef.current = onOpenLink;
+
+  useEffect(() => {
+    const f = frame.current;
+    if (!f) return;
+    let observer: ResizeObserver | undefined;
+    const onLoad = () => {
+      const d = f.contentDocument;
+      if (!d) return;
+      const fit = () => {
+        f.style.height = `${d.documentElement.scrollHeight}px`;
+      };
+      fit();
+      if (typeof ResizeObserver !== "undefined") {
+        observer?.disconnect();
+        observer = new ResizeObserver(fit);
+        observer.observe(d.documentElement);
+      }
+      // Links open in the browser; nothing navigates inside loft.
+      d.addEventListener("click", (e) => {
+        const a = (e.target as Element | null)?.closest?.("a");
+        if (!a) return;
+        e.preventDefault();
+        const href = a.getAttribute("href");
+        if (openable(href)) linkRef.current(href.trim());
+      });
+      // Keys typed while the mail has focus still drive loft.
+      d.addEventListener("keydown", (e) => {
+        if ((e.metaKey && e.key === "c") || (e.metaKey && e.key === "a")) return;
+        e.preventDefault();
+        window.dispatchEvent(new KeyboardEvent("keydown", {
+          key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey,
+        }));
+      });
+    };
+    f.addEventListener("load", onLoad);
+    return () => {
+      f.removeEventListener("load", onLoad);
+      observer?.disconnect();
+    };
+  }, [doc]);
+
+  // allow-same-origin without allow-scripts: loft can measure and listen to
+  // the document, the mail itself can run nothing.
+  return <iframe ref={frame} className="html" title="Message" sandbox="allow-same-origin" srcDoc={doc} />;
+}

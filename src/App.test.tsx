@@ -1,0 +1,449 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { App } from "./App";
+import type { AppView, Inbox } from "./api";
+
+const view: AppView = {
+  configPath: "/Users/p/.config/loft/config.toml",
+  error: null,
+  pollSeconds: 60,
+  labelKeys: { r: "Receipts" },
+  accounts: [
+    { email: "me@acme.example", group: "Work", name: "Acme", signedIn: true },
+    { email: "me@gmail.com", group: "Personal", name: "Private", signedIn: false },
+  ],
+};
+
+const thread = (id: string, subject: string, date: number) => ({
+  id, account: "me@acme.example", from: "Anna Lind", subject, snippet: "…", date, count: 1,
+  unread: true, starred: false, draft: false,
+});
+
+let calls: [string, unknown][];
+
+/** tinykeys needs both key and code, like a real keyboard sends. */
+const press = (key: string, shiftKey = false) =>
+  act(async () => {
+    fireEvent.keyDown(window, { key, code: `Key${key.toUpperCase()}`, shiftKey });
+  });
+const row = (name: RegExp) => screen.queryByRole("option", { name });
+let archiveFails: boolean;
+let imagesOff: string[];
+let sendFails: boolean;
+let inboxResult: () => Inbox | Promise<Inbox>;
+let cached: Inbox;
+let savedFolds: string[];
+let spoofed: boolean;
+
+const message = (id: string, from: string, fromEmail: string, text: string, unread: boolean) => ({
+  id, from, fromEmail, to: "me", cc: "", date: 1000, snippet: text, unread, text, html: null, attachments: [],
+  reply: {
+    from: `${from} <${fromEmail}>`, to: "me@acme.example, Cleo <cleo@x.se>", cc: "", replyTo: "",
+    messageId: `<${id}@x.se>`, references: "", subject: "Q1 planning",
+  },
+});
+const conversation = (id: string) => ({
+  id, account: "me@acme.example", subject: id === "t1" ? "Q1 planning" : "Offsite venue",
+  messages: [
+    message(`${id}-m1`, "Anna Lind", "anna@x.se", "First draft, see https://example.com/agenda.", false),
+    message(`${id}-m2`, "Bo Ek", "bo@x.se", "One note on hiring.", true),
+  ],
+});
+const key = (k: string, code: string) =>
+  act(async () => {
+    fireEvent.keyDown(window, { key: k, code });
+  });
+
+function setup() {
+  const inbox: Inbox = {
+    threads: [thread("t1", "Q1 planning", 3000), thread("t2", "Offsite venue", 2000)],
+    problems: [],
+  };
+  mockIPC((cmd, args) => {
+    calls.push([cmd, args]);
+    switch (cmd) {
+      case "app_state": return view;
+      case "inbox": return inboxResult ? inboxResult() : inbox;
+      case "inbox_cached": return cached;
+      case "folded": return savedFolds;
+      case "set_folded":
+        savedFolds = (args as { keys: string[] }).keys;
+        return null;
+      case "modify_labels": {
+        const a = args as { remove: string[] };
+        if (archiveFails && a.remove.includes("INBOX")) throw "network down";
+        return null;
+      }
+      case "trash": return null;
+      case "labels": return [{ id: "Label_1", name: "Receipts" }, { id: "Label_2", name: "Travel" }];
+      case "label_threads":
+        return (args as { label: string }).label === "DRAFT"
+          ? [{ ...thread("t8", "Half done", 1000), draft: true }]
+          : [thread("t9", "Hotel booking", 1000)];
+      case "create_label": return { id: "Label_3", name: (args as { name: string }).name };
+      case "thread": {
+        const c = conversation((args as { thread: string }).thread);
+        if (spoofed) c.messages[1] = { ...c.messages[1], authWarning: "This sender failed DMARC." } as typeof c.messages[1];
+        return c;
+      }
+      case "mark_read": return null;
+      case "images_off": return imagesOff;
+      case "set_images": {
+        const { sender, on } = args as { sender: string; on: boolean };
+        imagesOff = on ? imagesOff.filter((s) => s !== sender) : [...imagesOff, sender];
+        return imagesOff;
+      }
+      case "open_in_gmail": return null;
+      case "search": return { threads: [thread("t7", "Old invoice", 500)], problems: [] };
+      case "save_draft": return "r-1";
+      case "open_draft": return {
+        account: "me@acme.example", draftId: "r-9", threadId: "t8", to: "bo@x.se", cc: "", subject: "Half done",
+        text: "So far", html: "", inReplyTo: "", references: "", attachments: [],
+      };
+      case "send_draft":
+        if (sendFails) throw "offline";
+        return null;
+    }
+  });
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={qc}><App /></QueryClientProvider>);
+}
+
+describe("App", () => {
+  beforeEach(() => {
+    calls = [];
+    archiveFails = false;
+    imagesOff = [];
+    sendFails = false;
+    inboxResult = undefined as unknown as typeof inboxResult;
+    cached = { threads: [], problems: [] };
+    savedFolds = [];
+    spoofed = false;
+  });
+  afterEach(() => {
+    cleanup();
+    clearMocks();
+  });
+
+  it("shows the unified inbox with groups and a sign-in line", async () => {
+    setup();
+    expect(await screen.findByRole("option", { name: /Q1 planning/ })).toBeTruthy();
+    expect(screen.getByText("Work")).toBeTruthy();
+    expect(screen.getByText("Personal")).toBeTruthy();
+    expect(screen.getByText("Sign in")).toBeTruthy();
+  });
+
+  it("archives with a, then undoes with U", async () => {
+    setup();
+    await screen.findByRole("option", { name: /Q1 planning/ });
+    await press("a");
+    await waitFor(() => expect(row(/Q1 planning/)).toBeNull());
+    expect(screen.getByText(/Archived "Q1 planning"/)).toBeTruthy();
+    expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t1", add: [], remove: ["INBOX"] }]);
+
+    await press("U", true);
+    await waitFor(() => expect(row(/Q1 planning/)).toBeTruthy());
+    expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t1", add: ["INBOX"], remove: [] }]);
+  });
+
+  it("puts the row back and shows a red line when archive fails", async () => {
+    archiveFails = true;
+    setup();
+    await screen.findByRole("option", { name: /Q1 planning/ });
+    await press("a");
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(row(/Q1 planning/)).toBeTruthy();
+  });
+
+  it("moves the selection with j", async () => {
+    setup();
+    await screen.findByRole("option", { name: /Q1 planning/ });
+    await press("j");
+    expect(screen.getByRole("option", { selected: true }).textContent).toContain("Offsite venue");
+  });
+  it("shows the selected conversation, unread and newest messages open", async () => {
+    setup();
+    expect(await screen.findByText("One note on hiring.")).toBeTruthy();
+    // the read, older message is folded to its snippet line
+    expect(screen.getByRole("button", { name: /Anna Lind/ }).getAttribute("aria-expanded")).toBe("false");
+    expect(calls).toContainEqual(["thread", { account: "me@acme.example", thread: "t1" }]);
+  });
+
+  it("Enter marks read and lets j/k and o work on messages", async () => {
+    setup();
+    await screen.findByText("One note on hiring.");
+    await key("Enter", "Enter");
+    await waitFor(() => expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t1", add: [], remove: ["UNREAD"] }]));
+    await press("k");
+    await press("o");
+    expect(await screen.findByText("https://example.com/agenda")).toBeTruthy();
+    // j/k moved within the conversation, not the list
+    expect(row(/Q1 planning/)?.getAttribute("aria-selected")).toBe("true");
+    await key("Escape", "Escape");
+    await press("j");
+    await waitFor(() => expect(row(/Offsite venue/)?.getAttribute("aria-selected")).toBe("true"));
+  });
+
+  it("i turns images off for the selected message's sender, and B opens Gmail", async () => {
+    setup();
+    await screen.findByText("One note on hiring.");
+    await press("i");
+    await waitFor(() => expect(calls).toContainEqual(["set_images", { sender: "bo@x.se", on: false }]));
+    expect(await screen.findByText("Images off for bo@x.se")).toBeTruthy();
+    await press("i");
+    await waitFor(() => expect(calls).toContainEqual(["set_images", { sender: "bo@x.se", on: true }]));
+    await press("B", true);
+    expect(calls).toContainEqual(["open_in_gmail", { account: "me@acme.example", thread: "t1" }]);
+  });
+
+  it("shows a tooltip with the shortcut on hover", async () => {
+    setup();
+    await screen.findByRole("option", { name: /Q1 planning/ });
+    fireEvent.mouseOver(screen.getByRole("button", { name: "Archive" }));
+    expect(await screen.findByRole("tooltip")).toHaveProperty("textContent", "Archive (a)");
+  });
+  it("x marks rows and d deletes all marked, U brings them back", async () => {
+    setup();
+    await screen.findByRole("option", { name: /Q1 planning/ });
+    await press("x");
+    await press("x");
+    await press("d");
+    await waitFor(() => expect(row(/Q1 planning/)).toBeNull());
+    expect(row(/Offsite venue/)).toBeNull();
+    expect(screen.getByText("Deleted 2 conversations")).toBeTruthy();
+    expect(calls).toContainEqual(["trash", { account: "me@acme.example", thread: "t2", back: false }]);
+    await press("U", true);
+    await waitFor(() => expect(row(/Offsite venue/)).toBeTruthy());
+    expect(calls).toContainEqual(["trash", { account: "me@acme.example", thread: "t1", back: true }]);
+  });
+
+  it("s stars and u toggles unread", async () => {
+    setup();
+    await screen.findByText("One note on hiring.");
+    await press("s");
+    expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t1", add: ["STARRED"], remove: [] }]);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Star" }).getAttribute("aria-pressed")).toBe("true"));
+    await press("u");
+    expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t1", add: [], remove: ["UNREAD"] }]);
+    await press("u");
+    expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t1", add: ["UNREAD"], remove: [] }]);
+  });
+
+  it("M then a configured key moves to that label", async () => {
+    setup();
+    await screen.findByRole("option", { name: /Q1 planning/ });
+    await waitFor(() => expect(calls.some(([c]) => c === "labels")).toBe(true));
+    await press("M", true);
+    await press("r");
+    await waitFor(() => expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t1", add: ["Label_1"], remove: ["INBOX"] }]));
+    await waitFor(() => expect(row(/Q1 planning/)).toBeNull());
+  });
+
+  it("m opens a picker that moves to the chosen label", async () => {
+    setup();
+    await screen.findByRole("option", { name: /Q1 planning/ });
+    await press("m");
+    const input = await screen.findByRole("textbox", { name: /Move to label/ });
+    fireEvent.change(input, { target: { value: "trav" } });
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+    await waitFor(() => expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t1", add: ["Label_2"], remove: ["INBOX"] }]));
+  });
+
+  it("shows a label from the sidebar and the cheat sheet on ?", async () => {
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: /Travel/ }));
+    expect(await screen.findByRole("option", { name: /Hotel booking/ })).toBeTruthy();
+    expect(calls).toContainEqual(["label_threads", { account: "me@acme.example", label: "Label_2" }]);
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "?", code: "Slash", shiftKey: true });
+    });
+    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
+    await key("Escape", "Escape");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  describe("composer", () => {
+    it("c opens a new mail, and Cmd-w saves it to Drafts and closes", async () => {
+      setup();
+      await screen.findByRole("option", { name: /Q1 planning/ });
+      await press("c");
+      const to = await screen.findByLabelText("To");
+      fireEvent.change(to, { target: { value: "bo@x.se" } });
+      fireEvent.change(screen.getByLabelText("Subject"), { target: { value: "Lunch" } });
+      await act(async () => {
+        fireEvent.keyDown(to, { key: "w", code: "KeyW", metaKey: true });
+      });
+      await waitFor(() => expect(screen.queryByLabelText("To")).toBeNull());
+      const saved = calls.find(([c]) => c === "save_draft")?.[1] as { draft: { to: string; subject: string; account: string } };
+      expect(saved.draft).toMatchObject({ to: "bo@x.se", subject: "Lunch", account: "me@acme.example" });
+      expect(screen.getByText("Saved to Drafts")).toBeTruthy();
+    });
+
+    it("closes an empty composer without saving", async () => {
+      setup();
+      await screen.findByRole("option", { name: /Q1 planning/ });
+      await press("c");
+      await screen.findByLabelText("To");
+      fireEvent.click(screen.getByRole("button", { name: "Close composer" }));
+      await waitFor(() => expect(screen.queryByLabelText("To")).toBeNull());
+      expect(calls.some(([c]) => c === "save_draft")).toBe(false);
+    });
+
+    it("r replies to everyone and sends", async () => {
+      setup();
+      await screen.findByText("One note on hiring.");
+      await press("r");
+      expect(((await screen.findByLabelText("To")) as HTMLInputElement).value).toBe("Bo Ek <bo@x.se>");
+      expect((screen.getByLabelText("Cc") as HTMLInputElement).value).toBe("Cleo <cleo@x.se>");
+      expect((screen.getByLabelText("Subject") as HTMLInputElement).value).toBe("Re: Q1 planning");
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(screen.queryByLabelText("To")).toBeNull());
+      const sent = calls.find(([c]) => c === "send_draft")?.[1] as { draft: { threadId: string; inReplyTo: string; html: string } };
+      expect(sent.draft).toMatchObject({ threadId: "t1", inReplyTo: "<t1-m2@x.se>" });
+      expect(sent.draft.html).toContain("wrote:");
+      expect(screen.getByText(/Sent "Re: Q1 planning"/)).toBeTruthy();
+    });
+
+    it("keeps the composer and offers Retry when sending fails", async () => {
+      sendFails = true;
+      setup();
+      await screen.findByText("One note on hiring.");
+      await press("f");
+      fireEvent.change(await screen.findByLabelText("To"), { target: { value: "cleo@x.se" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect((await screen.findByRole("alert")).textContent).toContain("offline");
+      expect(screen.getByLabelText("To")).toBeTruthy();
+      sendFails = false;
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+      await waitFor(() => expect(screen.queryByLabelText("To")).toBeNull());
+    });
+  });
+
+  describe("search", () => {
+    it("/ searches all accounts, delete takes a row out, Esc goes back to the inbox", async () => {
+      setup();
+      await screen.findByRole("option", { name: /Q1 planning/ });
+      await key("/", "Slash");
+      const box = screen.getByRole("textbox", { name: "Search mail" });
+      expect(document.activeElement).toBe(box);
+      fireEvent.change(box, { target: { value: "from:anna invoice" } });
+      fireEvent.keyDown(box, { key: "Enter", code: "Enter" });
+      expect(await screen.findByRole("option", { name: /Old invoice/ })).toBeTruthy();
+      expect(calls).toContainEqual(["search", { query: "from:anna invoice", account: null }]);
+      expect(row(/Q1 planning/)).toBeNull();
+      expect(screen.getByText(/“from:anna invoice” in all accounts/)).toBeTruthy();
+
+      await press("a");
+      expect(row(/Old invoice/)).toBeTruthy();
+      await press("d");
+      await waitFor(() => expect(row(/Old invoice/)).toBeNull());
+
+      await key("Escape", "Escape");
+      expect(await screen.findByRole("option", { name: /Q1 planning/ })).toBeTruthy();
+      expect((box as HTMLInputElement).value).toBe("");
+    });
+
+    it("searches only the account whose inbox is open", async () => {
+      setup();
+      await screen.findByRole("option", { name: /Q1 planning/ });
+      await key("g", "KeyG");
+      await key("1", "Digit1");
+      const box = screen.getByRole("textbox", { name: "Search mail" });
+      fireEvent.change(box, { target: { value: "hotel" } });
+      fireEvent.keyDown(box, { key: "Enter", code: "Enter" });
+      await waitFor(() => expect(calls).toContainEqual(["search", { query: "hotel", account: "me@acme.example" }]));
+      expect(await screen.findByText(/“hotel” in Acme/)).toBeTruthy();
+    });
+  });
+
+  it("remembers folded sidebar sections", async () => {
+    setup();
+    const work = await screen.findByRole("button", { name: /^Work/ });
+    fireEvent.click(work);
+    expect(work.getAttribute("aria-expanded")).toBe("false");
+    cleanup();
+    setup();
+    expect((await screen.findByRole("button", { name: /^Work/ })).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByRole("button", { name: /^Personal/ }).getAttribute("aria-expanded")).toBe("true");
+  });
+
+  describe("startup and refresh", () => {
+    it("shows the saved inbox at once, and says Loading rather than Inbox zero before the first sync", async () => {
+      let answer: (v: Inbox) => void = () => {};
+      inboxResult = () => new Promise((r) => (answer = r));
+      cached = { threads: [thread("t1", "Q1 planning", 3000)], problems: [] };
+      setup();
+      expect(await screen.findByRole("option", { name: /Q1 planning/ })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Refresh" }).className).toContain("spinning");
+      await act(async () => answer({ threads: [thread("t2", "Offsite venue", 2000)], problems: [] }));
+      expect(await screen.findByRole("option", { name: /Offsite venue/ })).toBeTruthy();
+      expect(row(/Q1 planning/)).toBeNull();
+    });
+
+    it("says Loading, not Inbox zero, when nothing is saved yet", async () => {
+      inboxResult = () => new Promise(() => {});
+      setup();
+      expect(await screen.findByText("Loading…")).toBeTruthy();
+      expect(screen.queryByText("Inbox zero")).toBeNull();
+    });
+
+    it("keeps an account's rows when its sync fails", async () => {
+      inboxResult = () => ({ threads: [thread("t1", "Q1 planning", 3000)], problems: [] });
+      setup();
+      await screen.findByRole("option", { name: /Q1 planning/ });
+      inboxResult = () => ({ threads: [], problems: [{ account: "me@acme.example", message: "quota", signIn: false }] });
+      await press("R", true);
+      await waitFor(() => expect(calls.filter(([c]) => c === "inbox").length).toBe(2));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Refresh" }).className).not.toContain("spinning"));
+      expect(row(/Q1 planning/)).toBeTruthy();
+    });
+  });
+
+  it("Cmd-p toggles the preview from the editor, and Cmd-Enter sends once", async () => {
+    setup();
+    await screen.findByRole("option", { name: /Q1 planning/ });
+    await press("c");
+    fireEvent.change(await screen.findByLabelText("To"), { target: { value: "bo@x.se" } });
+    const editor = document.querySelector(".cm-content") as HTMLElement;
+    await act(async () => {
+      fireEvent.keyDown(editor, { key: "p", code: "KeyP", metaKey: true });
+    });
+    expect(screen.getByRole("button", { name: "Preview" }).getAttribute("aria-pressed")).toBe("true");
+    expect(document.activeElement?.className).toBe("preview");
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement!, { key: "p", code: "KeyP", metaKey: true });
+    });
+    expect(screen.getByRole("button", { name: "Markdown" }).getAttribute("aria-pressed")).toBe("true");
+    await act(async () => {
+      fireEvent.keyDown(editor, { key: "Enter", code: "Enter", metaKey: true });
+    });
+    await waitFor(() => expect(screen.queryByLabelText("To")).toBeNull());
+    expect(calls.filter(([c]) => c === "send_draft").length).toBe(1);
+  });
+
+  it("each account has Drafts and Sent", async () => {
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: "Drafts" }));
+    await waitFor(() => expect(calls).toContainEqual(["label_threads", { account: "me@acme.example", label: "DRAFT" }]));
+    expect(await screen.findByText(/Drafts · Acme/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Sent" }));
+    await waitFor(() => expect(calls).toContainEqual(["label_threads", { account: "me@acme.example", label: "SENT" }]));
+  });
+
+  it("Enter in Drafts opens the draft in the composer", async () => {
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: "Drafts" }));
+    await screen.findByRole("option", { name: /Half done/ });
+    await press("Enter");
+    expect(((await screen.findByLabelText("Subject")) as HTMLInputElement).value).toBe("Half done");
+    expect(calls).toContainEqual(["open_draft", { account: "me@acme.example", thread: "t8" }]);
+  });
+
+  it("warns on a message that failed Gmail's sender checks", async () => {
+    spoofed = true;
+    setup();
+    expect((await screen.findByRole("note")).textContent).toContain("failed DMARC");
+  });
+});

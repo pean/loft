@@ -1,0 +1,37 @@
+[tools]
+node = "24"
+rust = { version = "stable", components = "clippy,rustfmt" }
+
+[tasks.install]
+description = "Install npm packages"
+run = "npm install"
+
+[tasks.dev]
+description = "Run the app with hot reload"
+depends = ["install"]
+run = "npm run tauri dev"
+
+[tasks.build]
+description = "Build loft.app"
+depends = ["install"]
+run = "npm run tauri build"
+
+[tasks.test]
+description = "Typecheck, UI tests and Rust tests"
+run = [
+  "npm run typecheck",
+  "npm test",
+  "cargo test --manifest-path src-tauri/Cargo.toml",
+]
+
+[tasks.lint]
+description = "Rust formatting and clippy"
+run = [
+  "cargo fmt --manifest-path src-tauri/Cargo.toml --check",
+  "cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
+]
+
+[tasks.screenshots]
+description = "Retake the README screenshots from made-up mail (needs Playwright with Chromium)"
+depends = ["install"]
+run = "node screenshots/shoot.mjs"

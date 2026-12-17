@@ -1,0 +1,62 @@
+// Pure list operations behind optimistic triage and undo.
+import type { Thread } from "./api";
+
+export const key = (t: Pick<Thread, "account" | "id">) => `${t.account}/${t.id}`;
+
+/** Removes a thread; returns the new list and where it was, for undo. */
+export function remove(list: Thread[], t: Thread): { list: Thread[]; index: number } {
+  const index = list.findIndex((x) => key(x) === key(t));
+  if (index < 0) return { list, index };
+  return { list: [...list.slice(0, index), ...list.slice(index + 1)], index };
+}
+
+/** Puts a thread back where it was, unless it is already there. */
+export function restore(list: Thread[], t: Thread, index: number): Thread[] {
+  if (list.some((x) => key(x) === key(t))) return list;
+  const i = Math.max(0, Math.min(index, list.length));
+  return [...list.slice(0, i), t, ...list.slice(i)];
+}
+
+/** After removing the selected row, the next one takes its place (or the last). */
+export function selectAfterRemove(list: Thread[], removedIndex: number): string | null {
+  if (list.length === 0) return null;
+  return key(list[Math.min(removedIndex, list.length - 1)]);
+}
+
+/** Filters the unified list to one account, or keeps all. */
+export function visible(list: Thread[], account: string | null): Thread[] {
+  return account ? list.filter((t) => t.account === account) : list;
+}
+
+/** A change to conversations, as the server and the lists see it. */
+export type Op =
+  | { kind: "labels"; add: string[]; remove: string[] }
+  | { kind: "trash"; back: boolean };
+
+export function inverse(op: Op): Op {
+  return op.kind === "trash" ? { kind: "trash", back: !op.back } : { kind: "labels", add: op.remove, remove: op.add };
+}
+
+/** Whether the op takes a conversation out of a list showing `label`. */
+export function removesFrom(op: Op, label: string): boolean {
+  return op.kind === "trash" ? !op.back : op.remove.includes(label);
+}
+
+/** The row's flags after the op. */
+export function applyFlags(t: Thread, op: Op): Thread {
+  if (op.kind !== "labels") return t;
+  const flag = (name: string, now: boolean) => (op.add.includes(name) ? true : op.remove.includes(name) ? false : now);
+  return { ...t, starred: flag("STARRED", t.starred), unread: flag("UNREAD", t.unread) };
+}
+
+/** Labels by name, ignoring case, for the M shortcuts. */
+export function findLabel<L extends { name: string }>(labels: L[], name: string): L | undefined {
+  const n = name.trim().toLowerCase();
+  return labels.find((l) => l.name.toLowerCase() === n);
+}
+
+/** The tinykeys binding for a label key from the config: "v" → "Shift+m v". */
+export function labelBinding(k: string): string {
+  if (/^[A-Z]$/.test(k)) return `Shift+m Shift+${k.toLowerCase()}`;
+  return `Shift+m ${k}`;
+}
