@@ -382,4 +382,35 @@ describe("App", () => {
       expect(row(/Q1 planning/)).toBeTruthy();
     });
   });
+
+  it("Cmd-p toggles the preview from the editor, and Cmd-Enter sends once", async () => {
+    setup();
+    await screen.findByRole("option", { name: /Q1 planning/ });
+    await press("c");
+    fireEvent.change(await screen.findByLabelText("To"), { target: { value: "bo@x.se" } });
+    const editor = document.querySelector(".cm-content") as HTMLElement;
+    await act(async () => {
+      fireEvent.keyDown(editor, { key: "p", code: "KeyP", metaKey: true });
+    });
+    expect(screen.getByRole("button", { name: "Preview" }).getAttribute("aria-pressed")).toBe("true");
+    expect(document.activeElement?.className).toBe("preview");
+    await act(async () => {
+      fireEvent.keyDown(document.activeElement!, { key: "p", code: "KeyP", metaKey: true });
+    });
+    expect(screen.getByRole("button", { name: "Markdown" }).getAttribute("aria-pressed")).toBe("true");
+    await act(async () => {
+      fireEvent.keyDown(editor, { key: "Enter", code: "Enter", metaKey: true });
+    });
+    await waitFor(() => expect(screen.queryByLabelText("To")).toBeNull());
+    expect(calls.filter(([c]) => c === "send_draft").length).toBe(1);
+  });
+
+  it("each account has Drafts and Sent", async () => {
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: "Drafts" }));
+    await waitFor(() => expect(calls).toContainEqual(["label_threads", { account: "me@acme.example", label: "DRAFT" }]));
+    expect(await screen.findByText(/Drafts · Acme/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Sent" }));
+    await waitFor(() => expect(calls).toContainEqual(["label_threads", { account: "me@acme.example", label: "SENT" }]));
+  });
 });

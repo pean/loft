@@ -458,7 +458,17 @@ export function App() {
     }
   }
 
+  const sending = useRef(false);
   async function sendCompose() {
+    if (sending.current) return;
+    sending.current = true;
+    try {
+      await sendOnce();
+    } finally {
+      sending.current = false;
+    }
+  }
+  async function sendOnce() {
     clearTimeout(autosave.current);
     await saving.current.catch(() => {});
     const c = composeRef.current;

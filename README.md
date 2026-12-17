@@ -31,7 +31,8 @@ Four Gmail accounts in one unified inbox, keyboard first, dark only.
 - The composer writes Markdown, with vim keys, and sends it as both plain
   text and HTML. `c` writes a new mail, `r` replies to everyone on From and
   Cc, `f` forwards. Closing it or moving away saves it to Gmail Drafts, with
-  no dialogs. loft only reads files you pick in the attach dialog.
+  no dialogs. Each account has Drafts and Sent under its inbox, and a
+  conversation with a draft has a Continue draft button. loft only reads files you pick in the attach dialog.
 
 ## Status
 

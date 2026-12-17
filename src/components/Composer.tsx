@@ -57,21 +57,16 @@ export function Composer({ draft, accounts, status, focus, onChange, onRemoveAtt
   // The editor is made once per composer; its text flows out through onChange.
   useEffect(() => {
     if (!host.current) return;
-    const cmd = (f: () => void) => () => {
-      f();
-      return true;
-    };
     const v = new EditorView({
       parent: host.current,
       state: EditorState.create({
         doc: draft.text,
         extensions: [
           vim(),
+          // Cmd-Enter, -w, -p and -Shift-a are caught before the editor sees
+          // them (onKeyDownCapture below), so they work in every field and
+          // run once.
           keymap.of([
-            { key: "Mod-Enter", run: cmd(() => latest.current.actions.send()) },
-            { key: "Mod-w", run: cmd(() => latest.current.actions.close()) },
-            { key: "Mod-p", run: cmd(() => setPreview((p) => !p)) },
-            { key: "Mod-Shift-a", run: cmd(() => latest.current.actions.attach()) },
             ...historyKeymap,
             ...defaultKeymap,
           ]),
@@ -96,7 +91,15 @@ export function Composer({ draft, accounts, status, focus, onChange, onRemoveAtt
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The same Cmd keys from the header fields.
+  const previewRef = useRef<HTMLDivElement | null>(null);
+  const togglePreview = () => setPreview((p) => !p);
+  // Keep the keyboard in the composer: the hidden editor can't hold focus.
+  useEffect(() => {
+    if (preview) previewRef.current?.focus();
+    else if (view.current && document.activeElement === document.body) view.current.focus();
+  }, [preview]);
+
+  // The composer's Cmd keys, from any field and the editor.
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (!e.metaKey) return;
     const k = e.key.toLowerCase();
@@ -107,12 +110,12 @@ export function Composer({ draft, accounts, status, focus, onChange, onRemoveAtt
     };
     if (k === "enter") run(actions.send);
     else if (k === "w") run(actions.close);
-    else if (k === "p") run(() => setPreview((p) => !p));
+    else if (k === "p") run(togglePreview);
     else if (k === "a" && e.shiftKey) run(actions.attach);
   };
 
   return (
-    <div className="composer" onKeyDown={onKeyDown}>
+    <div className="composer" onKeyDownCapture={onKeyDown}>
       <div className="toolbar" role="toolbar" aria-label="Composer actions">
         <button className="send" onClick={actions.send} data-tip="Send (Cmd-Enter)">
           <Icon name="send" size={14} /> Send
@@ -166,7 +169,7 @@ export function Composer({ draft, accounts, status, focus, onChange, onRemoveAtt
       )}
       <div className="editor" ref={host} hidden={preview} />
       {preview && (
-        <div className="preview" dangerouslySetInnerHTML={{ __html: render(draft.text) }} />
+        <div className="preview" ref={previewRef} tabIndex={-1} dangerouslySetInnerHTML={{ __html: render(draft.text) }} />
       )}
     </div>
   );

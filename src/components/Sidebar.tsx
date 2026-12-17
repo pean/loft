@@ -1,5 +1,11 @@
 import { useState } from "react";
 
+/** Gmail's own mailboxes, per account, under its inbox. */
+const SPECIAL = [
+  { id: "DRAFT", name: "Drafts", icon: "pen", color: "var(--peach)" },
+  { id: "SENT", name: "Sent", icon: "send", color: "var(--green)" },
+] as const;
+
 const FOLDED_KEY = "loft.sidebar.folded";
 
 function loadFolded(): Set<string> {
@@ -88,6 +94,15 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
                               <Icon name="inbox" size={13} color="var(--blue)" />
                               <span style={{ flex: 1 }}>Inbox</span>
                             </button>
+                            {SPECIAL.map((l) => (
+                              <button key={l.id}
+                                className={`side-item${mailbox?.account === a.email && mailbox.label?.id === l.id ? " active" : ""}`}
+                                onClick={() => onSelect({ account: a.email, label: l })}
+                                data-tip={`${l.name} in ${a.name}`}>
+                                <Icon name={l.icon} size={13} color={l.color} />
+                                <span style={{ flex: 1 }}>{l.name}</span>
+                              </button>
+                            ))}
                             {(labels.get(a.email)?.length ?? 0) > 0 && (() => {
                               const lOpen = !folded.has(`l:${a.email}`);
                               return (
