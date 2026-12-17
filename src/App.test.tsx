@@ -251,6 +251,67 @@ describe("App", () => {
     await waitFor(() => expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t1", add: ["Label_2"], remove: ["INBOX"] }]));
   });
 
+  it(". repeats the last archive on the next conversation", async () => {
+    setup();
+    await screen.findByRole("option", { name: /Q1 planning/ });
+    await press("a");
+    await waitFor(() => expect(row(/Q1 planning/)).toBeNull());
+    await key(".", "Period");
+    await waitFor(() => expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t2", add: [], remove: ["INBOX"] }]));
+  });
+
+  it(". repeats a move picked with m, and stars rather than toggles", async () => {
+    setup();
+    await screen.findByRole("option", { name: /Q1 planning/ });
+    await waitFor(() => expect(calls.some(([c]) => c === "labels")).toBe(true));
+    await press("m");
+    const input = await screen.findByRole("textbox", { name: /Move to label/ });
+    fireEvent.change(input, { target: { value: "trav" } });
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+    await waitFor(() => expect(row(/Q1 planning/)).toBeNull());
+    await key(".", "Period");
+    await waitFor(() => expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t2", add: ["Label_2"], remove: ["INBOX"] }]));
+  });
+
+  it(". after s stars the next conversation instead of toggling", async () => {
+    setup();
+    await screen.findByRole("option", { name: /Q1 planning/ });
+    await press("s");
+    await press("j");
+    await key(".", "Period");
+    await waitFor(() => expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t2", add: ["STARRED"], remove: [] }]));
+    await press("k");
+    await key(".", "Period");
+    expect(calls.filter(([c, a]) => c === "modify_labels" && (a as { thread: string }).thread === "t1")).toHaveLength(2);
+    expect(calls).not.toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t1", add: [], remove: ["STARRED"] }]);
+  });
+
+  it("Space, Shift-Space, Ctrl-f and Ctrl-b scroll the message a screen from the list", async () => {
+    const scrolls: number[] = [];
+    const orig = Element.prototype.scrollBy;
+    Element.prototype.scrollBy = function (this: Element, o?: ScrollToOptions | number) {
+      if (typeof o === "object" && this.classList.contains("pane-body")) scrolls.push(o.top ?? 0);
+    } as typeof Element.prototype.scrollBy;
+    try {
+      setup();
+      await screen.findByText(/One note on hiring/);
+      const pane = document.querySelector(".pane-body")!;
+      Object.defineProperty(pane, "clientHeight", { value: 500, configurable: true });
+      await key(" ", "Space");
+      await act(async () => {
+        fireEvent.keyDown(window, { key: " ", code: "Space", shiftKey: true });
+        fireEvent.keyDown(window, { key: "f", code: "KeyF", ctrlKey: true });
+        fireEvent.keyDown(window, { key: "b", code: "KeyB", ctrlKey: true });
+      });
+      expect(scrolls).toEqual([440, -440, 440, -440]);
+      // still in the list: j moves the selection, not the message
+      await press("j");
+      expect(screen.getByRole("option", { name: /Offsite venue/ }).getAttribute("aria-selected")).toBe("true");
+    } finally {
+      Element.prototype.scrollBy = orig;
+    }
+  });
+
   it("shows a label from the sidebar and the cheat sheet on ?", async () => {
     setup();
     fireEvent.click(await screen.findByRole("button", { name: /Travel/ }));

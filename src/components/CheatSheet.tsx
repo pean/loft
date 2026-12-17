@@ -16,6 +16,7 @@ const SECTIONS: [string, [string, string][]][] = [
     ["d", "Delete (to Gmail's trash)"],
     ["m", "Move to label"],
     ["M then a key", "Move to the label set for that key in the config"],
+    [".", "Repeat the last triage action: archive, delete, move, star, unread"],
     ["s", "Star / unstar"],
     ["u", "Read / unread"],
     ["x", "Mark for bulk triage"],
@@ -24,6 +25,8 @@ const SECTIONS: [string, [string, string][]][] = [
   ["Reading", [
     ["o", "Expand / collapse the selected message"],
     ["Ctrl-e / Ctrl-y", "Scroll"],
+    ["Space / Shift-Space", "A screen down / up, from the list too"],
+    ["Ctrl-f / Ctrl-b", "A screen down / up"],
     ["i", "Images off / on for the sender"],
     ["O", "Open the message's attachments"],
     ["D", "Download all attachments"],

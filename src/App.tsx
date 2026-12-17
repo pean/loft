@@ -21,6 +21,8 @@ const SHOW_DELAY_MS = 150;
 /** Like Gmail: a conversation on screen this long counts as read. */
 const READ_AFTER_MS = 3000;
 const SCROLL_STEP = 60;
+/** What Space and Ctrl-f leave of the last screen in view. */
+const PAGE_OVERLAP = 60;
 
 /** A row that left a list, and where it was, so undo can put it back. */
 interface Removed {
@@ -35,6 +37,14 @@ interface Undo {
   removed: Removed[];
   verb: string;
 }
+
+/** A triage action as meant, so `.` repeats the result, not a toggle. */
+type Action =
+  | { kind: "archive" }
+  | { kind: "trash" }
+  | { kind: "move"; label: string }
+  | { kind: "star"; on: boolean }
+  | { kind: "unread"; on: boolean };
 
 type PickerState =
   | { mode: "move"; account: string; targets: Thread[] }
@@ -115,6 +125,8 @@ export function App() {
   const [failures, setFailures] = useState<ErrorLine[]>([]);
   const [signingIn, setSigningIn] = useState<string | null>(null);
   const undoStack = useRef<Undo[]>([]);
+  /** The last triage action, for `.` to repeat on what's selected now. */
+  const lastAction = useRef<Action | null>(null);
   // Reader: whether keys drive the conversation, which messages are open,
   // and which one is selected.
   const [reading, setReading] = useState(false);
@@ -333,17 +345,52 @@ export function App() {
   const viewLabel = () => latest.current.mailbox?.label?.id ?? "INBOX";
   const archiveOp: Op = { kind: "labels", add: [], remove: ["INBOX"] };
 
+  /** Does a triage action on the targets, and remembers it for `.`. */
+  function triage(a: Action, ts = targets()) {
+    if (ts.length === 0) return;
+    switch (a.kind) {
+      case "archive":
+        perform(ts, archiveOp, "Archived");
+        break;
+      case "trash":
+        perform(ts, { kind: "trash", back: false }, "Deleted");
+        break;
+      case "move": {
+        const account = oneAccount(ts);
+        if (!account) return;
+        const { labels, accounts } = latest.current;
+        const label = findLabel(labels.get(account) ?? [], a.label);
+        if (!label) {
+          fail(`move:${a.label}`, `${accounts.get(account)?.name ?? account} has no label "${a.label}".`);
+          return;
+        }
+        const from = viewLabel();
+        if (label.id === from) return;
+        perform(ts, { kind: "labels", add: [label.id], remove: [from] }, `Moved to ${label.name}:`);
+        break;
+      }
+      case "star":
+        perform(ts, { kind: "labels", add: a.on ? ["STARRED"] : [], remove: a.on ? [] : ["STARRED"] }, a.on ? "Starred" : "Unstarred");
+        break;
+      case "unread": {
+        const cur = latest.current.current;
+        if (a.on && cur && ts.some((t) => key(t) === key(cur))) keptUnread.current = key(cur);
+        perform(ts, { kind: "labels", add: a.on ? ["UNREAD"] : [], remove: a.on ? [] : ["UNREAD"] }, a.on ? "Marked unread" : "Marked read");
+        break;
+      }
+    }
+    lastAction.current = a;
+  }
+  function repeat() {
+    if (lastAction.current) triage(lastAction.current);
+  }
   function toggleStar() {
     const ts = targets();
-    const all = ts.length > 0 && ts.every((t) => t.starred);
-    perform(ts, { kind: "labels", add: all ? [] : ["STARRED"], remove: all ? ["STARRED"] : [] }, all ? "Unstarred" : "Starred");
+    triage({ kind: "star", on: !(ts.length > 0 && ts.every((t) => t.starred)) }, ts);
   }
   function toggleUnread() {
     const ts = targets();
-    const all = ts.length > 0 && ts.every((t) => t.unread);
-    const cur = latest.current.current;
-    if (!all && cur && ts.some((t) => key(t) === key(cur))) keptUnread.current = key(cur);
-    perform(ts, { kind: "labels", add: all ? [] : ["UNREAD"], remove: all ? ["UNREAD"] : [] }, all ? "Marked read" : "Marked unread");
+    triage({ kind: "unread", on: !(ts.length > 0 && ts.every((t) => t.unread)) }, ts);
   }
   /** Targets must share an account to get one of its labels. */
   function oneAccount(ts: Thread[]): string | null {
@@ -355,6 +402,7 @@ export function App() {
   function moveTo(ts: Thread[], label: Label) {
     const from = viewLabel();
     if (label.id === from) return;
+    lastAction.current = { kind: "move", label: label.name };
     perform(ts, { kind: "labels", add: [label.id], remove: [from] }, `Moved to ${label.name}:`);
   }
   function moveByKey(k: string) {
@@ -682,6 +730,8 @@ export function App() {
         },
         scrollDown: () => scrollRef.current?.scrollBy?.({ top: SCROLL_STEP }),
         scrollUp: () => scrollRef.current?.scrollBy?.({ top: -SCROLL_STEP }),
+        pageDown: () => scrollPage(1),
+        pageUp: () => scrollPage(-1),
         images: () => toggleImages(),
         openInGmail: () => openInGmail(),
         openAttachments: () => {
@@ -693,10 +743,11 @@ export function App() {
           const { conversation, downloadAll } = latest.current;
           if (conversation) downloadAll(conversation);
         },
-        archive: () => perform(targets(), archiveOp, "Archived"),
-        trash: () => perform(targets(), { kind: "trash", back: false }, "Deleted"),
+        archive: () => triage({ kind: "archive" }),
+        trash: () => triage({ kind: "trash" }),
         move: () => openMovePicker(),
         moveByKey: (k) => moveByKey(k),
+        repeat: () => repeat(),
         star: () => toggleStar(),
         unread: () => toggleUnread(),
         mark: () => {
@@ -724,6 +775,11 @@ export function App() {
   function scrollHalf(d: number) {
     const el = scrollRef.current;
     if (el) el.scrollBy?.({ top: (d * el.clientHeight) / 2 });
+  }
+  /** A screen of the open message, keeping a little of the last one in view. */
+  function scrollPage(d: number) {
+    const el = scrollRef.current;
+    if (el) el.scrollBy?.({ top: d * Math.max(SCROLL_STEP, el.clientHeight - PAGE_OVERLAP) });
   }
   function move(d: number) {
     const { threads, selected } = latest.current;
@@ -869,11 +925,11 @@ export function App() {
             ) : (<>
             <div className="toolbar" role="toolbar" aria-label="Conversation actions">
               <button className="iconbtn" data-tip={`Archive${which} (a)`} aria-label="Archive" aria-disabled={!current}
-                onClick={() => perform(targets(), archiveOp, "Archived")}>
+                onClick={() => triage({ kind: "archive" })}>
                 <Icon name="archive" color="var(--green)" />
               </button>
               <button className="iconbtn" data-tip={`Delete${which} (d)`} aria-label="Delete" aria-disabled={!current}
-                onClick={() => perform(targets(), { kind: "trash", back: false }, "Deleted")}>
+                onClick={() => triage({ kind: "trash" })}>
                 <Icon name="trash" color="var(--red)" />
               </button>
               <button className="iconbtn" data-tip={`Move${which} to label (m)`} aria-label="Move to label" aria-disabled={!current}

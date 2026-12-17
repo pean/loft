@@ -18,6 +18,8 @@ export interface Actions {
   toggleMessage: () => void;
   scrollDown: () => void;
   scrollUp: () => void;
+  pageDown: () => void;
+  pageUp: () => void;
   images: () => void;
   openInGmail: () => void;
   openAttachments: () => void;
@@ -26,6 +28,7 @@ export interface Actions {
   trash: () => void;
   move: () => void;
   moveByKey: (k: string) => void;
+  repeat: () => void;
   star: () => void;
   unread: () => void;
   mark: () => void;
@@ -73,6 +76,10 @@ export function bindKeys(target: Window, a: Actions, labelKeys: string[], blocke
     o: run(a.toggleMessage),
     "Control+e": run(a.scrollDown),
     "Control+y": run(a.scrollUp),
+    Space: run(a.pageDown),
+    "Shift+Space": run(a.pageUp),
+    "Control+f": run(a.pageDown),
+    "Control+b": run(a.pageUp),
     i: run(a.images),
     "Shift+b": run(a.openInGmail),
     "Shift+o": run(a.openAttachments),
@@ -80,6 +87,7 @@ export function bindKeys(target: Window, a: Actions, labelKeys: string[], blocke
     a: run(a.archive),
     d: run(a.trash),
     m: run(a.move),
+    ".": run(a.repeat),
     s: run(a.star),
     u: run(a.unread),
     x: run(a.mark),
