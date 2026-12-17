@@ -536,7 +536,14 @@ async fn inbox_cached(state: State<'_, AppState>) -> Result<Inbox, String> {
     let mut threads = Vec::new();
     for a in &config.accounts {
         if state.tokens.has_refresh_token(&a.email) {
-            threads.extend(state.account(&a.email).lock().await.rows(&a.email, "INBOX"));
+            // Never wait for a sync that holds the account: that is the
+            // network, and this exists to be instant. Read the file instead.
+            let acct = state.account(&a.email);
+            let rows = match acct.try_lock() {
+                Ok(st) => st.rows(&a.email, "INBOX"),
+                Err(_) => state.disk.load_state(&a.email).rows(&a.email, "INBOX"),
+            };
+            threads.extend(rows);
         }
     }
     Ok(Inbox {

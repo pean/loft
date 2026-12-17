@@ -32,6 +32,8 @@ const row = (name: RegExp) => screen.queryByRole("option", { name });
 let archiveFails: boolean;
 let imagesOff: string[];
 let sendFails: boolean;
+let inboxResult: () => Inbox | Promise<Inbox>;
+let cached: Inbox;
 
 const message = (id: string, from: string, fromEmail: string, text: string, unread: boolean) => ({
   id, from, fromEmail, to: "me", cc: "", date: 1000, snippet: text, unread, text, html: null, attachments: [],
@@ -61,8 +63,8 @@ function setup() {
     calls.push([cmd, args]);
     switch (cmd) {
       case "app_state": return view;
-      case "inbox": return inbox;
-      case "inbox_cached": return { threads: [], problems: [] };
+      case "inbox": return inboxResult ? inboxResult() : inbox;
+      case "inbox_cached": return cached;
       case "modify_labels": {
         const a = args as { remove: string[] };
         if (archiveFails && a.remove.includes("INBOX")) throw "network down";
@@ -99,6 +101,8 @@ describe("App", () => {
     imagesOff = [];
     sendFails = false;
     localStorage.clear();
+    inboxResult = undefined as unknown as typeof inboxResult;
+    cached = { threads: [], problems: [] };
   });
   afterEach(() => {
     cleanup();
@@ -345,5 +349,37 @@ describe("App", () => {
     setup();
     expect((await screen.findByRole("button", { name: /^Work/ })).getAttribute("aria-expanded")).toBe("false");
     expect(screen.getByRole("button", { name: /^Personal/ }).getAttribute("aria-expanded")).toBe("true");
+  });
+
+  describe("startup and refresh", () => {
+    it("shows the saved inbox at once, and says Loading rather than Inbox zero before the first sync", async () => {
+      let answer: (v: Inbox) => void = () => {};
+      inboxResult = () => new Promise((r) => (answer = r));
+      cached = { threads: [thread("t1", "Q1 planning", 3000)], problems: [] };
+      setup();
+      expect(await screen.findByRole("option", { name: /Q1 planning/ })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Refresh" }).className).toContain("spinning");
+      await act(async () => answer({ threads: [thread("t2", "Offsite venue", 2000)], problems: [] }));
+      expect(await screen.findByRole("option", { name: /Offsite venue/ })).toBeTruthy();
+      expect(row(/Q1 planning/)).toBeNull();
+    });
+
+    it("says Loading, not Inbox zero, when nothing is saved yet", async () => {
+      inboxResult = () => new Promise(() => {});
+      setup();
+      expect(await screen.findByText("Loading…")).toBeTruthy();
+      expect(screen.queryByText("Inbox zero")).toBeNull();
+    });
+
+    it("keeps an account's rows when its sync fails", async () => {
+      inboxResult = () => ({ threads: [thread("t1", "Q1 planning", 3000)], problems: [] });
+      setup();
+      await screen.findByRole("option", { name: /Q1 planning/ });
+      inboxResult = () => ({ threads: [], problems: [{ account: "me@acme.example", message: "quota", signIn: false }] });
+      fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+      await waitFor(() => expect(calls.filter(([c]) => c === "inbox").length).toBe(2));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Refresh" }).className).not.toContain("spinning"));
+      expect(row(/Q1 planning/)).toBeTruthy();
+    });
   });
 });

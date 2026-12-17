@@ -219,3 +219,6 @@ iframe.html { display: block; width: calc(100% - 32px); margin: 0 16px 16px; hei
 .search input::placeholder { color: var(--overlay0); }
 .search .x { border: 0; background: transparent; color: var(--overlay1); padding: 0; display: flex; cursor: pointer; }
 .search .x:hover { color: var(--red); }
+.list-head .refresh { margin-left: 8px; }
+.refresh.spinning svg { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

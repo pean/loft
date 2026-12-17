@@ -4,7 +4,7 @@ import { listDate } from "../format";
 import { key } from "../inbox";
 import { Icon } from "./Icon";
 
-export function ThreadList({ title, threads, selected, marked, empty, onSelect, accounts, colors, loading, children }: {
+export function ThreadList({ title, threads, selected, marked, empty, onSelect, accounts, colors, loading, refreshing, onRefresh, children }: {
   title: string;
   threads: Thread[];
   selected: string | null;
@@ -16,6 +16,9 @@ export function ThreadList({ title, threads, selected, marked, empty, onSelect, 
   accounts: Map<string, Account>;
   colors: Map<string, string>;
   loading: boolean;
+  /** Gmail is being asked right now. */
+  refreshing: boolean;
+  onRefresh: () => void;
   /** The status lines, drawn over the bottom of the list. */
   children?: React.ReactNode;
 }) {
@@ -28,7 +31,11 @@ export function ThreadList({ title, threads, selected, marked, empty, onSelect, 
     <section className="list" aria-label="Conversations">
       <div className="list-head">
         <h1>{title}</h1>
-        <span>{threads.length} conversations</span>
+        <span>{loading && threads.length === 0 ? "" : `${threads.length} conversations`}</span>
+        <button className={`iconbtn refresh${refreshing ? " spinning" : ""}`} aria-label="Refresh"
+          data-tip={refreshing ? "Checking Gmail…" : "Refresh"} onClick={onRefresh}>
+          <Icon name="refresh" size={14} color="var(--sky)" />
+        </button>
       </div>
       {threads.length === 0 ? (
         <div className="empty">{loading ? "Loading…" : empty}</div>

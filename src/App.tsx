@@ -59,9 +59,23 @@ export function App() {
   const app = useQuery({ queryKey: ["app"], queryFn: api.appState });
   const view: AppView | undefined = app.data;
   const anySignedIn = !!view?.accounts.some((a) => a.signedIn);
+  // False until the first sync since launch answers: until then an empty
+  // list means "not known yet", never inbox zero.
+  const synced = useRef(false);
   const inbox = useQuery({
     queryKey: ["inbox"],
-    queryFn: api.inbox,
+    queryFn: async () => {
+      let fresh: Inbox;
+      try {
+        fresh = await api.inbox();
+      } finally {
+        synced.current = true;
+      }
+      // An account that failed keeps the rows it had, beside its red line.
+      const failed = new Set(fresh.problems.map((p) => p.account));
+      const kept = (qc.getQueryData<Inbox>(["inbox"])?.threads ?? []).filter((t) => failed.has(t.account));
+      return kept.length ? { ...fresh, threads: [...fresh.threads, ...kept].sort((a, b) => b.date - a.date) } : fresh;
+    },
     enabled: anySignedIn,
     // the next poll is the retry: an instant one only spends Gmail quota
     retry: false,
@@ -527,6 +541,15 @@ export function App() {
     searchRef.current?.blur();
   }
 
+  /** Asks Gmail again for the list on screen, and the labels. */
+  function refresh() {
+    const { search, mailbox } = latest.current;
+    if (search) void searchView.refetch();
+    else if (mailbox?.label) void labelView.refetch();
+    else void inbox.refetch();
+    void qc.invalidateQueries({ queryKey: ["labels"] });
+  }
+
   const keptUnread = useRef<string | null>(null);
   // Read after a few seconds on screen, or at once when opened with Enter.
   // A conversation you just marked unread stays unread while it's selected.
@@ -816,7 +839,9 @@ export function App() {
           <ThreadList title={title} threads={threads} selected={selected} marked={marked}
             empty={search ? "No conversations match" : mailbox?.label ? "Nothing here" : "Inbox zero"}
             onSelect={(k) => { setSelected(k); setReading(false); }}
-            accounts={accounts} colors={colors} loading={anySignedIn && (search ? searchView.isLoading : mailbox?.label ? labelView.isLoading : inbox.isLoading)}>
+            accounts={accounts} colors={colors} loading={anySignedIn && (search ? searchView.isLoading : mailbox?.label ? labelView.isLoading : !synced.current)}
+            refreshing={anySignedIn && (search ? searchView.isFetching : mailbox?.label ? labelView.isFetching : inbox.isFetching)}
+            onRefresh={refresh}>
             <Status note={note} errors={errors} />
           </ThreadList>
           <main className="pane">
