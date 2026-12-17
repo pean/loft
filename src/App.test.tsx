@@ -35,6 +35,7 @@ let sendFails: boolean;
 let inboxResult: () => Inbox | Promise<Inbox>;
 let cached: Inbox;
 let savedFolds: string[];
+let spoofed: boolean;
 
 const message = (id: string, from: string, fromEmail: string, text: string, unread: boolean) => ({
   id, from, fromEmail, to: "me", cc: "", date: 1000, snippet: text, unread, text, html: null, attachments: [],
@@ -82,7 +83,11 @@ function setup() {
           ? [{ ...thread("t8", "Half done", 1000), draft: true }]
           : [thread("t9", "Hotel booking", 1000)];
       case "create_label": return { id: "Label_3", name: (args as { name: string }).name };
-      case "thread": return conversation((args as { thread: string }).thread);
+      case "thread": {
+        const c = conversation((args as { thread: string }).thread);
+        if (spoofed) c.messages[1] = { ...c.messages[1], authWarning: "This sender failed DMARC." } as typeof c.messages[1];
+        return c;
+      }
       case "mark_read": return null;
       case "images_off": return imagesOff;
       case "set_images": {
@@ -115,6 +120,7 @@ describe("App", () => {
     inboxResult = undefined as unknown as typeof inboxResult;
     cached = { threads: [], problems: [] };
     savedFolds = [];
+    spoofed = false;
   });
   afterEach(() => {
     cleanup();
@@ -433,5 +439,11 @@ describe("App", () => {
     await press("Enter");
     expect(((await screen.findByLabelText("Subject")) as HTMLInputElement).value).toBe("Half done");
     expect(calls).toContainEqual(["open_draft", { account: "me@acme.example", thread: "t8" }]);
+  });
+
+  it("warns on a message that failed Gmail's sender checks", async () => {
+    spoofed = true;
+    setup();
+    expect((await screen.findByRole("note")).textContent).toContain("failed DMARC");
   });
 });

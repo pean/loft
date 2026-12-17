@@ -88,6 +88,9 @@ pub struct MessageView {
     pub text: Option<String>,
     pub html: Option<String>,
     pub attachments: Vec<Attachment>,
+    /// Why the sender may not be who they say, from Gmail's own checks.
+    #[serde(default)]
+    pub auth_warning: Option<String>,
     /// Raw headers, for replying.
     #[serde(default)]
     pub reply: ReplyHeaders,
@@ -297,6 +300,44 @@ fn split_addresses(list: &str) -> Vec<String> {
         .collect()
 }
 
+/// A warning when Gmail's sender checks failed. Only the topmost
+/// Authentication-Results counts, and only Gmail's: a sender can write any
+/// header they like below it.
+fn auth_warning(p: &Part) -> Option<String> {
+    let ar = p
+        .headers
+        .iter()
+        .find(|h| h.name.eq_ignore_ascii_case("Authentication-Results"))?;
+    let mut parts = ar.value.split(';');
+    if !parts.next()?.trim().eq_ignore_ascii_case("mx.google.com") {
+        return None;
+    }
+    let result = |method: &str| {
+        parts.clone().find_map(|r| {
+            let (k, v) = r.trim().split_once('=')?;
+            k.trim().eq_ignore_ascii_case(method).then(|| {
+                v.split_whitespace()
+                    .next()
+                    .unwrap_or("")
+                    .to_ascii_lowercase()
+            })
+        })
+    };
+    let (spf, dkim, dmarc) = (result("spf"), result("dkim"), result("dmarc"));
+    if dmarc.as_deref() == Some("fail") {
+        return Some(
+            "This sender failed DMARC: their domain says it didn't send this mail.".into(),
+        );
+    }
+    let spf_failed = matches!(spf.as_deref(), Some("fail" | "softfail"));
+    if spf_failed && dkim.as_deref() != Some("pass") {
+        return Some(
+            "This sender failed Gmail's checks (SPF and DKIM): it may not be who it says.".into(),
+        );
+    }
+    None
+}
+
 pub fn view(account: &str, t: &FullThread) -> ThreadView {
     let messages: Vec<MessageView> = t
         .messages
@@ -330,6 +371,7 @@ pub fn view(account: &str, t: &FullThread) -> ThreadView {
                 text: w.text,
                 html: w.html,
                 attachments: w.attachments,
+                auth_warning: p.and_then(auth_warning),
                 reply: ReplyHeaders {
                     from: from.clone(),
                     to: h("To"),
@@ -507,5 +549,29 @@ mod tests {
         assert_eq!(safe_filename(".hidden"), "hidden");
         assert_eq!(safe_filename("a:b.pdf"), "a_b.pdf");
         assert_eq!(safe_filename(""), "attachment");
+    }
+
+    fn checks(results: &[&str]) -> Option<String> {
+        let headers = results
+            .iter()
+            .map(|v| serde_json::json!({"name": "Authentication-Results", "value": v}))
+            .collect::<Vec<_>>();
+        let p: Part = serde_json::from_value(serde_json::json!({"headers": headers})).unwrap();
+        auth_warning(&p)
+    }
+
+    #[test]
+    fn warns_only_on_gmails_own_failed_checks() {
+        let ok = "mx.google.com; dkim=pass header.i=@x.se; spf=pass smtp.mailfrom=x.se; dmarc=pass (p=REJECT) header.from=x.se";
+        assert_eq!(checks(&[ok]), None);
+        let dmarc = "mx.google.com;\r\n       dkim=fail header.i=@bank.se; spf=pass; dmarc=fail (p=QUARANTINE) header.from=bank.se";
+        assert!(checks(&[dmarc]).unwrap().contains("DMARC"));
+        let both = "mx.google.com; spf=softfail smtp.mailfrom=x.se";
+        assert!(checks(&[both]).unwrap().contains("SPF and DKIM"));
+        // DKIM passing makes up for SPF failing, as it does for forwarded mail
+        assert_eq!(checks(&["mx.google.com; dkim=pass; spf=fail"]), None);
+        // a sender can't add a passing or failing result below Gmail's
+        assert_eq!(checks(&[ok, "mx.google.com; dmarc=fail"]), None);
+        assert_eq!(checks(&["evil.example; dmarc=fail"]), None);
     }
 }

@@ -263,7 +263,8 @@ async fn fetch(
 }
 
 /// Bodies, by format: a new version leaves old files to be fetched afresh.
-const BODIES: &str = "bodies/v2";
+/// v3: messages carry Gmail's sender check.
+const BODIES: &str = "bodies/v3";
 
 /// The cache folders.
 #[derive(Clone)]
@@ -460,6 +461,7 @@ mod tests {
             text: Some("hi".into()),
             html: None,
             attachments: vec![],
+            auth_warning: None,
             reply: Default::default(),
             inline: vec![],
         };

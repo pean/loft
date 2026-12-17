@@ -73,6 +73,8 @@ export interface Message {
   html: string | null;
   attachments: Attachment[];
   reply: ReplyHeaders;
+  /** Set when Gmail's sender checks (SPF, DKIM, DMARC) failed. */
+  authWarning?: string | null;
 }
 
 export interface ReplyHeaders {

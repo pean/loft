@@ -67,6 +67,12 @@ export function Reader({ conversation, subject, chip, open, focused, imagesOff, 
                   {m.attachments.length > 0 && <Icon name="clip" size={13} color="var(--subtext0)" />}
                   <span className="when">{messageDate(m.date)}</span>
                 </button>
+                {m.authWarning && (
+                  <div className="auth-warning" role="note">
+                    <Icon name="alert" size={14} />
+                    <span>{m.authWarning} Be careful with links, attachments and requests for money or passwords.</span>
+                  </div>
+                )}
                 {isOpen && (
                   <>
                     <Body message={m} imagesOn={!imagesOff.has(m.fromEmail)} onOpenLink={onOpenLink} />
