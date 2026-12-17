@@ -6,37 +6,34 @@ on:
   pull_request:
 
 jobs:
+  # loft ships for macOS only, but its code is portable: check it on Linux
+  # without waiting for scarce macOS runners.
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-node@v5
         with:
-          go-version-file: go.mod
-          cache: false # stdlib only: no go.sum to key a cache on
-      - run: make vet
-      - run: make test
-      - run: make build
-      # loft is pure Go: catch platform-specific breakage without waiting
-      # for scarce macOS runners
-      - name: cross-compile
+          node-version: 24
+          cache: npm
+      - name: webkit for tauri
         run: |
-          for target in darwin/arm64 darwin/amd64 freebsd/amd64; do
-            GOOS=${target%/*} GOARCH=${target#*/} go vet ./...
-            GOOS=${target%/*} GOARCH=${target#*/} go build -o /dev/null ./cmd/loft
-          done
-
-  # Real macOS run, when GitHub has a runner free. Never fails the build:
-  # hosted macOS runners are sometimes not available at all.
-  macos:
-    runs-on: macos-latest
-    timeout-minutes: 15
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          go-version-file: go.mod
-          cache: false
-      - run: make test
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: rust
+        working-directory: src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test

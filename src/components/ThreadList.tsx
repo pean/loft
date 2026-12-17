@@ -1,0 +1,63 @@
+import { useEffect, useRef } from "react";
+import type { Account, Thread } from "../api";
+import { listDate } from "../format";
+import { key } from "../inbox";
+import { Icon } from "./Icon";
+
+export function ThreadList({ title, threads, selected, onSelect, accounts, colors, loading, children }: {
+  title: string;
+  threads: Thread[];
+  selected: string | null;
+  onSelect: (k: string) => void;
+  accounts: Map<string, Account>;
+  colors: Map<string, string>;
+  loading: boolean;
+  /** The status lines, drawn over the bottom of the list. */
+  children?: React.ReactNode;
+}) {
+  const selectedRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    selectedRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [selected]);
+
+  return (
+    <section className="list" aria-label="Conversations">
+      <div className="list-head">
+        <h1>{title}</h1>
+        <span>{threads.length} conversations</span>
+      </div>
+      {threads.length === 0 ? (
+        <div className="empty">{loading ? "Loading…" : "Inbox zero"}</div>
+      ) : (
+        <div className="rows" role="listbox" aria-label={title}>
+          {threads.map((t) => {
+            const k = key(t);
+            const acc = accounts.get(t.account);
+            const isSel = k === selected;
+            return (
+              <button key={k} ref={isSel ? selectedRef : undefined} role="option" aria-selected={isSel}
+                className={`row${isSel ? " selected" : ""}${t.unread ? " unread" : ""}`} onClick={() => onSelect(k)}>
+                <span className="dot">{t.unread && <i aria-label="Unread" />}</span>
+                <span className="main">
+                  <span className="line">
+                    <span className="from">{t.from}</span>
+                    {acc && <span className="chip" style={{ color: colors.get(acc.group) }}>{acc.name}</span>}
+                    <span className="date">{listDate(t.date)}</span>
+                  </span>
+                  <span className="line">
+                    {t.draft && <span className="draft">Draft</span>}
+                    <span className="subject">{t.subject}</span>
+                    {t.count > 1 && <span className="muted">({t.count})</span>}
+                  </span>
+                  <span className="snippet">{t.snippet}</span>
+                </span>
+                {t.starred && <Icon name="star" size={13} color="var(--yellow)" fill="var(--yellow)" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
