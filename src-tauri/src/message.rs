@@ -72,7 +72,7 @@ pub struct InlineImage {
     pub attachment_id: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct MessageView {
     pub id: String,

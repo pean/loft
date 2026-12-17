@@ -3,10 +3,11 @@ mod config;
 mod gmail;
 mod message;
 mod prefs;
+mod store;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Mutex, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 use serde::Serialize;
 use tauri::State;
@@ -26,15 +27,12 @@ struct AppState {
     loaded: RwLock<Result<Loaded, String>>,
     tokens: Tokens,
     http: reqwest::Client,
-    /// Inbox rows per account, so a poll fetches only changed threads.
-    cache: Mutex<HashMap<String, gmail::Cache>>,
+    /// Each account's threads, loaded from disk once, then kept current
+    /// through Gmail's history. Locked while one sync runs.
+    accounts: Mutex<HashMap<String, Arc<tokio::sync::Mutex<store::AccountState>>>>,
+    disk: store::Disk,
     images_path: PathBuf,
     images: Mutex<prefs::Images>,
-}
-
-/// The list cache is per account and label.
-fn cache_key(account: &str, label: &str) -> String {
-    format!("{account}\n{label}")
 }
 
 impl AppState {
@@ -49,24 +47,21 @@ impl AppState {
             for a in &old.config.accounts {
                 if new.config.account(&a.email).is_none() {
                     self.tokens.forget(&a.email);
-                    let prefix = cache_key(&a.email, "");
-                    self.cache
-                        .lock()
-                        .unwrap()
-                        .retain(|k, _| !k.starts_with(&prefix));
+                    self.accounts.lock().unwrap().remove(&a.email);
+                    self.disk.forget(&a.email);
                 }
             }
         }
         *current = loaded;
     }
 
-    fn cached(&self, email: &str) -> gmail::Cache {
-        self.cache
+    fn account(&self, email: &str) -> Arc<tokio::sync::Mutex<store::AccountState>> {
+        self.accounts
             .lock()
             .unwrap()
-            .get(email)
-            .cloned()
-            .unwrap_or_default()
+            .entry(email.to_string())
+            .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(self.disk.load_state(email))))
+            .clone()
     }
 
     /// A copy of what the commands need, so no lock is held across an await.
@@ -222,13 +217,9 @@ async fn inbox(state: State<'_, AppState>) -> Result<Inbox, String> {
             let client = &client;
             async move {
                 let token = token_for(state, client, &a.email).await?;
-                let ck = cache_key(&a.email, "INBOX");
-                let cache = state.cached(&ck);
-                let (rows, cache) = gmail::list(&state.http, &token, &a.email, "INBOX", &cache)
+                rows(state, &a.email, &token, "INBOX")
                     .await
-                    .map_err(|e| api_problem(state, &a.email, e))?;
-                state.cache.lock().unwrap().insert(ck, cache);
-                Ok(rows)
+                    .map_err(|e| api_problem(state, &a.email, e))
             }
         });
     let mut threads = Vec::new();
@@ -243,6 +234,24 @@ async fn inbox(state: State<'_, AppState>) -> Result<Inbox, String> {
         threads: gmail::merge(threads),
         problems,
     })
+}
+
+/// Syncs an account, then gives the rows of one label.
+async fn rows(
+    state: &AppState,
+    account: &str,
+    token: &str,
+    label: &str,
+) -> Result<Vec<ThreadSummary>, ApiError> {
+    let acct = state.account(account);
+    let mut st = acct.lock().await;
+    store::sync(&state.http, token, &mut st).await?;
+    if !st.wanted().contains(label) {
+        store::list_label(&state.http, token, &mut st, label).await?;
+    }
+    // a cache that can't be written only costs quota next launch
+    let _ = state.disk.save_state(account, &st);
+    Ok(st.rows(account, label))
 }
 
 async fn modify(
@@ -328,14 +337,13 @@ async fn label_threads(
     account: String,
     label: String,
 ) -> Result<Vec<ThreadSummary>, String> {
+    if !gmail::is_label_id(&label) {
+        return Err("not a Gmail label id".into());
+    }
     let token = token(&state, &account).await?;
-    let ck = cache_key(&account, &label);
-    let cache = state.cached(&ck);
-    let (rows, cache) = gmail::list(&state.http, &token, &account, &label, &cache)
+    rows(&state, &account, &token, &label)
         .await
-        .map_err(|e| api_problem(&state, &account, e).message)?;
-    state.cache.lock().unwrap().insert(ck, cache);
-    Ok(gmail::merge(rows))
+        .map_err(|e| api_problem(&state, &account, e).message)
 }
 
 /// Inline images fetched per conversation, at most: each is a Gmail call.
@@ -349,6 +357,9 @@ async fn thread(
     thread: String,
 ) -> Result<message::ThreadView, String> {
     let token = token(&state, &account).await?;
+    if let Some(view) = cached_thread(&state, &account, &thread).await {
+        return Ok(view);
+    }
     let full = gmail::thread_full(&state.http, &token, &thread)
         .await
         .map_err(|e| api_problem(&state, &account, e).message)?;
@@ -371,7 +382,36 @@ async fn thread(
             fetched.get(id).cloned()
         }));
     }
+    // Sent messages never change: keep them. Drafts are already left out.
+    for m in &view.messages {
+        let _ = state.disk.save_body(&account, m);
+    }
     Ok(view)
+}
+
+/// A conversation built from bodies on disk, when loft has every message.
+/// Read state and the message list come from the synced thread metadata.
+async fn cached_thread(
+    state: &AppState,
+    account: &str,
+    thread: &str,
+) -> Option<message::ThreadView> {
+    let acct = state.account(account);
+    let st = acct.lock().await;
+    let t = st.threads.get(thread)?;
+    let summary = gmail::summarize(account, t)?;
+    let mut messages = Vec::new();
+    for m in t.messages.iter().filter(|m| !m.has("DRAFT")) {
+        let mut body = state.disk.body(account, &m.id)?;
+        body.unread = m.has("UNREAD");
+        messages.push(body);
+    }
+    Some(message::ThreadView {
+        id: thread.to_string(),
+        account: account.to_string(),
+        subject: summary.subject,
+        messages,
+    })
 }
 
 /// Senders with images turned off.
@@ -511,7 +551,8 @@ pub fn run() {
             .https_only(true)
             .build()
             .expect("http client"),
-        cache: Mutex::new(HashMap::new()),
+        accounts: Mutex::new(HashMap::new()),
+        disk: store::Disk::new(store::Disk::default_root()),
         images: Mutex::new(prefs::Images::load(&prefs::default_path())),
         images_path: prefs::default_path(),
     };

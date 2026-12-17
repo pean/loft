@@ -11,7 +11,13 @@ Four Gmail accounts in one unified inbox, keyboard first, dark only.
 
 - [Tauri 2](https://tauri.app): a React + TypeScript window over a small Rust
   core.
-- Gmail API only. Nothing is stored offline; the inbox is polled.
+- Gmail API only, no IMAP. Polling asks Gmail's history what changed, a
+  couple of quota units a minute per account.
+- Mail loft has loaded is kept in `~/Library/Caches/io.github.pean.loft/`,
+  one folder per account, readable only by you: thread metadata, and each
+  message's body once you've opened it. Sent mail never changes, so nothing
+  is fetched twice. Drafts aren't kept. Removing an account from the config
+  deletes its folder.
 - All configuration is one file, `~/.config/loft/config.toml`. There is no
   settings screen. Edit the file and press `Cmd-r` to reload it.
 - OAuth refresh tokens live in the macOS Keychain (service `loft`), never in
@@ -22,24 +28,9 @@ Four Gmail accounts in one unified inbox, keyboard first, dark only.
 
 ## Status
 
-Config, sign-in, the unified inbox, archive with undo, and the conversation view.
-Labels, the composer and the rest of the triage keys come next.
-
-| Key            | Action                                        |
-| -------------- | --------------------------------------------- |
-| `j` / `k`      | Next / previous (conversation, or message)    |
-| `gg`, `G`      | First / last                                  |
-| `Enter` / `l`  | Open the conversation: keys move by message   |
-| `Esc` / `h`    | Back to the list                              |
-| `o`            | Expand / collapse the selected message        |
-| `Ctrl-e` / `Ctrl-y` | Scroll the conversation                  |
-| `i`            | Images off / on, remembered for the sender    |
-| `O`            | Open the selected message's attachments       |
-| `D`            | Download all attachments to ~/Downloads       |
-| `B`            | Open in Gmail on the web                      |
-| `a`            | Archive                                       |
-| `U`            | Undo the last archive                         |
-| `Cmd-r`        | Reload the config                             |
+Config, sign-in, the unified inbox, triage with undo, labels, and the
+conversation view. The composer and search come next. `?` in the app lists
+every key.
 
 ## Setup
 
@@ -79,7 +70,7 @@ name  = "Acme"
 [sync]
 poll_seconds = 60    # at least 15
 
-[label_keys]         # M then the key moves to the label (coming soon)
+[label_keys]         # M then the key moves to the label
 r = "Receipts"
 ```
 

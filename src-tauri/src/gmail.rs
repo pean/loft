@@ -1,8 +1,6 @@
 //! The few Gmail API calls loft needs, and the mapping from Gmail's thread
 //! JSON to the rows the list shows.
 
-use std::collections::HashMap;
-
 use futures::stream::{self, StreamExt};
 use serde::{Deserialize, Serialize};
 
@@ -29,16 +27,24 @@ pub struct ThreadSummary {
     pub draft: bool,
 }
 
-#[derive(Debug, Deserialize)]
+/// A thread's metadata: what the list needs, never bodies. Kept on disk by
+/// the store.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Thread {
     pub id: String,
+    /// Empty once loft has changed the thread from history: unknown.
+    #[serde(default)]
+    pub history_id: String,
     #[serde(default)]
     pub messages: Vec<Message>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Message {
+    #[serde(default)]
+    pub id: String,
     #[serde(default)]
     pub label_ids: Vec<String>,
     #[serde(default)]
@@ -48,13 +54,13 @@ pub struct Message {
     pub payload: Option<Payload>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Payload {
     #[serde(default)]
     pub headers: Vec<Header>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Header {
     pub name: String,
     pub value: String,
@@ -69,10 +75,10 @@ impl Message {
             .find(|h| h.name.eq_ignore_ascii_case(name))
             .map(|h| h.value.as_str())
     }
-    fn has(&self, label: &str) -> bool {
+    pub fn has(&self, label: &str) -> bool {
         self.label_ids.iter().any(|l| l == label)
     }
-    fn date(&self) -> i64 {
+    pub fn date(&self) -> i64 {
         self.internal_date
             .as_deref()
             .and_then(|d| d.parse().ok())
@@ -146,6 +152,8 @@ pub enum ApiError {
     Unauthorized,
     /// 429, or 403 over quota: Gmail wants fewer calls for a while.
     RateLimited,
+    /// 404: gone, or a history id too old to continue from.
+    NotFound,
     Other(String),
 }
 
@@ -153,6 +161,7 @@ impl std::fmt::Display for ApiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ApiError::Unauthorized => write!(f, "Gmail refused the sign-in"),
+            ApiError::NotFound => write!(f, "Gmail doesn't have that any more"),
             ApiError::RateLimited => write!(
                 f,
                 "Gmail asked loft to slow down. It tries again at the next poll."
@@ -166,6 +175,9 @@ async fn check(resp: reqwest::Response) -> Result<reqwest::Response, ApiError> {
     let status = resp.status();
     if status == reqwest::StatusCode::UNAUTHORIZED {
         return Err(ApiError::Unauthorized);
+    }
+    if status == reqwest::StatusCode::NOT_FOUND {
+        return Err(ApiError::NotFound);
     }
     if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
         return Err(ApiError::RateLimited);
@@ -198,6 +210,8 @@ fn is_rate_limit(body: &str) -> bool {
 #[serde(rename_all = "camelCase")]
 pub struct Profile {
     pub email_address: String,
+    #[serde(default)]
+    pub history_id: String,
 }
 
 pub async fn profile(http: &reqwest::Client, token: &str) -> Result<Profile, ApiError> {
@@ -220,47 +234,20 @@ struct ThreadList {
     threads: Vec<ThreadRef>,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ThreadRef {
-    id: String,
-    history_id: String,
+pub struct ThreadRef {
+    pub id: String,
+    pub history_id: String,
 }
 
-/// A thread's row as last fetched. Gmail bumps a thread's historyId on any
-/// change (new message, label, read state), so an unchanged id means the row
-/// is still right.
-#[derive(Clone)]
-pub struct Cached {
-    history_id: String,
-    summary: Option<ThreadSummary>,
-}
-
-/// One account's cache, by thread id.
-pub type Cache = HashMap<String, Cached>;
-
-/// The listed threads whose rows aren't in the cache at their current historyId.
-fn stale<'a>(listed: &'a [ThreadRef], cache: &Cache) -> Vec<&'a ThreadRef> {
-    listed
-        .iter()
-        .filter(|t| {
-            cache
-                .get(&t.id)
-                .is_none_or(|c| c.history_id != t.history_id)
-        })
-        .collect()
-}
-
-/// The newest conversations with a label (INBOX for the inbox) in one
-/// account. Only threads that changed since `cache` was filled are fetched;
-/// returns the rows and the new cache.
-pub async fn list(
+/// The newest conversations with a label (INBOX for the inbox): ids and
+/// historyIds only. 10 quota units.
+pub async fn thread_refs(
     http: &reqwest::Client,
     token: &str,
-    account: &str,
     label: &str,
-    cache: &Cache,
-) -> Result<(Vec<ThreadSummary>, Cache), ApiError> {
+) -> Result<Vec<ThreadRef>, ApiError> {
     if !is_label_id(label) {
         return Err(ApiError::Other(format!("not a Gmail label id: {label:?}")));
     }
@@ -276,60 +263,173 @@ pub async fn list(
         .json()
         .await
         .map_err(|e| ApiError::Other(e.to_string()))?;
+    Ok(list.threads)
+}
 
-    let results: Vec<Result<(String, Cached), ApiError>> = stream::iter(
-        stale(&list.threads, cache)
-            .into_iter()
-            .map(|t| (t.id.clone(), t.history_id.clone()))
-            .collect::<Vec<_>>(),
-    )
-    .map(|(id, history_id)| async move {
+const META_FIELDS: &str = "id,labelIds,snippet,internalDate,payload/headers";
+
+/// One thread's metadata. 40 quota units.
+pub async fn thread_meta(
+    http: &reqwest::Client,
+    token: &str,
+    id: &str,
+) -> Result<Thread, ApiError> {
+    if !is_id(id) {
+        return Err(ApiError::Other(format!("not a Gmail thread id: {id:?}")));
+    }
+    let r = http
+        .get(format!("{API}/threads/{id}"))
+        .query(&[
+            ("format", "metadata"),
+            ("metadataHeaders", "From"),
+            ("metadataHeaders", "Subject"),
+            ("fields", &format!("id,historyId,messages({META_FIELDS})")),
+        ])
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))?;
+    check(r)
+        .await?
+        .json()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))
+}
+
+/// Several threads' metadata, a few at a time. A thread that's gone is
+/// left out.
+pub async fn threads_meta(
+    http: &reqwest::Client,
+    token: &str,
+    ids: Vec<String>,
+) -> Result<Vec<Thread>, ApiError> {
+    let results: Vec<Result<Thread, ApiError>> = stream::iter(ids)
+        .map(|id| async move { thread_meta(http, token, &id).await })
+        .buffer_unordered(CONCURRENCY)
+        .collect()
+        .await;
+    let mut out = Vec::new();
+    for r in results {
+        match r {
+            Ok(t) => out.push(t),
+            Err(ApiError::NotFound) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(out)
+}
+
+/// One message's metadata. 20 quota units.
+pub async fn message_meta(
+    http: &reqwest::Client,
+    token: &str,
+    id: &str,
+) -> Result<Message, ApiError> {
+    if !is_id(id) {
+        return Err(ApiError::Other(format!("not a Gmail message id: {id:?}")));
+    }
+    let r = http
+        .get(format!("{API}/messages/{id}"))
+        .query(&[
+            ("format", "metadata"),
+            ("metadataHeaders", "From"),
+            ("metadataHeaders", "Subject"),
+            ("fields", META_FIELDS),
+        ])
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))?;
+    check(r)
+        .await?
+        .json()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryMessage {
+    pub id: String,
+    pub thread_id: String,
+    #[serde(default)]
+    pub label_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryChange {
+    pub message: HistoryMessage,
+    /// For label changes: the labels added or removed.
+    #[serde(default)]
+    pub label_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryRecord {
+    #[serde(default)]
+    pub messages_added: Vec<HistoryChange>,
+    #[serde(default)]
+    pub messages_deleted: Vec<HistoryChange>,
+    #[serde(default)]
+    pub labels_added: Vec<HistoryChange>,
+    #[serde(default)]
+    pub labels_removed: Vec<HistoryChange>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryPage {
+    #[serde(default)]
+    history: Vec<HistoryRecord>,
+    next_page_token: Option<String>,
+    history_id: String,
+}
+
+/// Everything that changed in the mailbox since `start`, and the historyId
+/// to continue from. 2 quota units a page. `NotFound` when `start` is too
+/// old for Gmail to remember.
+pub async fn history(
+    http: &reqwest::Client,
+    token: &str,
+    start: &str,
+) -> Result<(Vec<HistoryRecord>, String), ApiError> {
+    if !start.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(ApiError::Other("not a Gmail history id".into()));
+    }
+    let mut records = Vec::new();
+    let mut page: Option<String> = None;
+    loop {
+        let mut q: Vec<(&str, &str)> = vec![
+            ("startHistoryId", start),
+            ("historyTypes", "messageAdded"),
+            ("historyTypes", "messageDeleted"),
+            ("historyTypes", "labelAdded"),
+            ("historyTypes", "labelRemoved"),
+            ("maxResults", "500"),
+        ];
+        if let Some(p) = &page {
+            q.push(("pageToken", p));
+        }
         let r = http
-            .get(format!("{API}/threads/{id}"))
-            .query(&[
-                ("format", "metadata"),
-                ("metadataHeaders", "From"),
-                ("metadataHeaders", "Subject"),
-                (
-                    "fields",
-                    "id,messages(labelIds,snippet,internalDate,payload/headers)",
-                ),
-            ])
+            .get(format!("{API}/history"))
+            .query(&q)
             .bearer_auth(token)
             .send()
             .await
             .map_err(|e| ApiError::Other(e.to_string()))?;
-        let thread: Thread = check(r)
+        let p: HistoryPage = check(r)
             .await?
             .json()
             .await
             .map_err(|e| ApiError::Other(e.to_string()))?;
-        Ok((
-            id,
-            Cached {
-                history_id,
-                summary: summarize(account, &thread),
-            },
-        ))
-    })
-    .buffer_unordered(CONCURRENCY)
-    .collect()
-    .await;
-
-    let mut fresh: Cache = HashMap::new();
-    for r in results {
-        let (id, c) = r?;
-        fresh.insert(id, c);
-    }
-    // keep only what's still in the inbox, so the cache can't grow
-    let mut next = Cache::new();
-    for t in &list.threads {
-        if let Some(c) = fresh.remove(&t.id).or_else(|| cache.get(&t.id).cloned()) {
-            next.insert(t.id.clone(), c);
+        records.extend(p.history);
+        match p.next_page_token {
+            Some(t) => page = Some(t),
+            None => return Ok((records, p.history_id)),
         }
     }
-    let rows = next.values().filter_map(|c| c.summary.clone()).collect();
-    Ok((rows, next))
 }
 
 /// A whole conversation with bodies. Costs 120 quota units, so the window
@@ -526,30 +626,6 @@ pub async fn modify(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn fetches_only_new_or_changed_threads() {
-        let r = |id: &str, h: &str| ThreadRef {
-            id: id.into(),
-            history_id: h.into(),
-        };
-        let listed = vec![r("a", "1"), r("b", "5"), r("c", "1")];
-        let mut cache = Cache::new();
-        for (id, h) in [("a", "1"), ("b", "4"), ("gone", "1")] {
-            cache.insert(
-                id.into(),
-                Cached {
-                    history_id: h.into(),
-                    summary: None,
-                },
-            );
-        }
-        let ids: Vec<&str> = stale(&listed, &cache)
-            .iter()
-            .map(|t| t.id.as_str())
-            .collect();
-        assert_eq!(ids, ["b", "c"]);
-    }
 
     #[test]
     fn accepts_only_plain_ids() {
