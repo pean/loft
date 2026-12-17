@@ -438,6 +438,44 @@ describe("App", () => {
     });
   });
 
+  it("h and l move between panes; j/k, l and z keys drive the mailboxes", async () => {
+    setup();
+    await screen.findByRole("option", { name: /Q1 planning/ });
+    const nav = screen.getByRole("navigation", { name: "Mailboxes" });
+    const list = screen.getByRole("region", { name: "Conversations" });
+    const cursor = () => nav.querySelector(".cursor")?.textContent;
+    expect(list.className).toContain("is-active");
+    await press("h");
+    expect(nav.className).toContain("is-active");
+    expect(list.className).not.toContain("is-active");
+    expect(cursor()).toMatch(/All inboxes/);
+    for (let i = 0; i < 4; i++) await press("j");
+    expect(cursor()).toBe("Starred");
+    await press("l");
+    await waitFor(() => expect(calls).toContainEqual(["label_threads", { account: "me@acme.example", label: "STARRED" }]));
+    expect(list.className).toContain("is-active");
+    await press("h");
+    expect(cursor()).toBe("Starred");
+    // zc folds the account the cursor is in, and the cursor lands on it
+    await press("z");
+    await press("c");
+    const acme = screen.getByRole("button", { name: /^A\s*Acme/ });
+    expect(acme.getAttribute("aria-expanded")).toBe("false");
+    expect(cursor()).toMatch(/Acme/);
+    await press("l");
+    expect(acme.getAttribute("aria-expanded")).toBe("true");
+    await press("z");
+    await press("M", true);
+    expect(screen.getByRole("button", { name: /^Work/ }).getAttribute("aria-expanded")).toBe("false");
+    await press("z");
+    await press("R", true);
+    expect(screen.getByRole("button", { name: /^Work/ }).getAttribute("aria-expanded")).toBe("true");
+    await key("Escape", "Escape");
+    expect(list.className).toContain("is-active");
+    await press("l");
+    expect(document.querySelector("main")!.className).toContain("is-active");
+  });
+
   it("remembers folded sidebar sections", async () => {
     setup();
     const work = await screen.findByRole("button", { name: /^Work/ });

@@ -5,7 +5,7 @@ import { groupColors } from "./format";
 import { applyFlags, findLabel, inverse, key, remove, removesFrom, restore, selectAfterRemove, visible, type Op } from "./inbox";
 import { bindKeys } from "./keymap";
 import { Icon } from "./components/Icon";
-import { Sidebar, type Mailbox } from "./components/Sidebar";
+import { Sidebar, type Mailbox, type SidebarKeys } from "./components/Sidebar";
 import { ThreadList } from "./components/ThreadList";
 import { Status, type ErrorLine, type Note } from "./components/Status";
 import { Reader } from "./components/Reader";
@@ -127,9 +127,13 @@ export function App() {
   const undoStack = useRef<Undo[]>([]);
   /** The last triage action, for `.` to repeat on what's selected now. */
   const lastAction = useRef<Action | null>(null);
+  // Which pane the keys drive: h and l move between them.
+  const [pane, setPane] = useState<"sidebar" | "list" | "reader">("list");
+  const sidebarKeys = useRef<SidebarKeys | null>(null);
   // Reader: whether keys drive the conversation, which messages are open,
   // and which one is selected.
-  const [reading, setReading] = useState(false);
+  const reading = pane === "reader";
+  const setReading = (r: boolean) => setPane(r ? "reader" : "list");
   const [openMsgs, setOpenMsgs] = useState<Set<string>>(new Set());
   const [focusMsg, setFocusMsg] = useState(0);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -700,7 +704,7 @@ export function App() {
 
   // Keys see the latest state through a ref, so they are bound once
   // (again when the config's label keys change).
-  const state = { search, threads, selected, current, conversation, reading, focusMsg, imagesOff, marked, mailbox, viewKey,
+  const state = { search, threads, selected, current, conversation, reading, pane, focusMsg, imagesOff, marked, mailbox, viewKey,
     labels, labelKeys, accounts, view, reloadConfig, setImages, openAttachment, downloadAll };
   const latest = useRef(state);
   latest.current = state;
@@ -710,13 +714,17 @@ export function App() {
   useEffect(
     () =>
       bindKeys(window, {
-        next: () => (latest.current.reading ? moveMessage(1) : move(1)),
-        prev: () => (latest.current.reading ? moveMessage(-1) : move(-1)),
-        first: () => jump(0),
-        last: () => jump(-1),
+        next: () => (inSidebar() ? sidebarKeys.current?.move(1) : latest.current.reading ? moveMessage(1) : move(1)),
+        prev: () => (inSidebar() ? sidebarKeys.current?.move(-1) : latest.current.reading ? moveMessage(-1) : move(-1)),
+        first: () => (inSidebar() ? sidebarKeys.current?.jump(0) : jump(0)),
+        last: () => (inSidebar() ? sidebarKeys.current?.jump(-1) : jump(-1)),
         halfDown: () => (latest.current.reading ? scrollHalf(1) : move(HALF_PAGE)),
         halfUp: () => (latest.current.reading ? scrollHalf(-1) : move(-HALF_PAGE)),
         open: () => {
+          if (inSidebar()) {
+            if (sidebarKeys.current?.activate()) setPane("list");
+            return;
+          }
           const { current, mailbox } = latest.current;
           // in Drafts, Enter goes straight to writing
           if (current?.draft && mailbox?.label?.id === "DRAFT") void continueDraft();
@@ -726,10 +734,27 @@ export function App() {
           if (overlay.current) {
             setHelp(false);
             setPicker(null);
-          } else if (latest.current.reading) setReading(false);
+          } else if (latest.current.pane !== "list") setPane("list");
           else if (latest.current.marked.size) setMarked(new Set());
           else if (latest.current.search) clearSearch();
         },
+        left: () => {
+          const { pane } = latest.current;
+          if (pane === "reader") setPane("list");
+          else if (pane === "list") {
+            sidebarKeys.current?.reset();
+            setPane("sidebar");
+          } else sidebarKeys.current?.fold("close");
+        },
+        right: () => {
+          const { pane, current } = latest.current;
+          if (pane === "sidebar") {
+            // l unfolds a section, or opens a mailbox and moves to its list
+            if (sidebarKeys.current?.activate(true)) setPane("list");
+          } else if (pane === "list" && current) setReading(true);
+        },
+        fold: (how) => (inSidebar() ? sidebarKeys.current?.fold(how) : undefined),
+        foldAll: (open) => (inSidebar() ? sidebarKeys.current?.foldAll(open) : undefined),
         search: () => {
           setReading(false);
           searchRef.current?.focus();
@@ -742,6 +767,7 @@ export function App() {
         },
         goToLabel: () => openGoPicker(),
         toggleMessage: () => {
+          if (inSidebar()) return sidebarKeys.current?.fold("toggle");
           const m = latest.current.conversation?.messages[latest.current.focusMsg];
           if (m) toggleMessage(m.id);
         },
@@ -795,6 +821,9 @@ export function App() {
     if (el) el.scrollBy?.({ top: (d * el.clientHeight) / 2 });
   }
   /** A screen of the open message, keeping a little of the last one in view. */
+  function inSidebar() {
+    return latest.current.pane === "sidebar";
+  }
   function scrollPage(d: number) {
     const el = scrollRef.current;
     if (el) el.scrollBy?.({ top: d * Math.max(SCROLL_STEP, el.clientHeight - PAGE_OVERLAP) });
@@ -924,8 +953,9 @@ export function App() {
       ) : (
         <div className="columns">
           <Sidebar accounts={view.accounts} colors={colors} counts={counts} total={all.length} labels={labels} mailbox={mailbox}
-            onSelect={setMailbox} onSignIn={signIn} signingIn={signingIn} initialFolded={folded.data ?? []} />
-          <ThreadList title={title} threads={threads} selected={selected} marked={marked}
+            onSelect={(m) => { setMailbox(m); setPane("list"); }} onSignIn={signIn} signingIn={signingIn}
+            initialFolded={folded.data ?? []} active={pane === "sidebar"} keys={sidebarKeys} />
+          <ThreadList active={pane === "list"} title={title} threads={threads} selected={selected} marked={marked}
             empty={search ? "No conversations match" : mailbox?.label ? "Nothing here" : "Inbox zero"}
             onSelect={(k) => { setSelected(k); setReading(false); }}
             accounts={accounts} colors={colors} loading={anySignedIn && (search ? searchView.isLoading : mailbox?.label ? labelView.isLoading : !synced.current)}
@@ -933,7 +963,7 @@ export function App() {
             onRefresh={refresh}>
             <Status note={note} errors={errors} />
           </ThreadList>
-          <main className="pane">
+          <main className={`pane${pane === "reader" ? " is-active" : ""}`}>
             {compose ? (
               <Composer key={compose.draft.draftId ?? `${compose.anchor}:${compose.focus}`} draft={compose.draft}
                 accounts={view.accounts.filter((a) => a.signedIn)} status={composeStatus} focus={compose.focus}

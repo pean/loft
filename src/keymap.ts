@@ -12,6 +12,10 @@ export interface Actions {
   halfUp: () => void;
   open: () => void;
   back: () => void;
+  left: () => void;
+  right: () => void;
+  fold: (how: "toggle" | "open" | "close") => void;
+  foldAll: (open: boolean) => void;
   allInboxes: () => void;
   accountInbox: (n: number) => void;
   goToLabel: () => void;
@@ -56,6 +60,14 @@ export function bindKeys(target: Window, a: Actions, labelKeys: string[], blocke
   // tinykeys runs only the first binding that matches, so sequences (M r)
   // come before the single keys they end with (r).
   const bindings: Record<string, (e: KeyboardEvent) => void> = {};
+  // vim folds, for the sidebar; first, or M's sequences would swallow zM
+  Object.assign(bindings, {
+    "z a": run(() => a.fold("toggle")),
+    "z o": run(() => a.fold("open")),
+    "z c": run(() => a.fold("close")),
+    "z Shift+r": run(() => a.foldAll(true)),
+    "z Shift+m": run(() => a.foldAll(false)),
+  });
   for (const k of labelKeys) bindings[labelBinding(k)] = run(() => a.moveByKey(k));
   Object.assign(bindings, {
     j: run(a.next),
@@ -65,9 +77,9 @@ export function bindKeys(target: Window, a: Actions, labelKeys: string[], blocke
     "Control+d": run(a.halfDown),
     "Control+u": run(a.halfUp),
     Enter: run(a.open),
-    l: run(a.open),
+    l: run(a.right),
     Escape: run(a.back, true),
-    h: run(a.back),
+    h: run(a.left),
     "g i": run(a.allInboxes),
     "g 1": run(() => a.accountInbox(0)),
     "g 2": run(() => a.accountInbox(1)),

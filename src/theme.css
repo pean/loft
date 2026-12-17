@@ -104,6 +104,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .empty { flex: 1; display: grid; place-items: center; color: var(--subtext0); font-size: 15px; }
 
 .pane { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+
+/* The pane the keys drive (h / l move between them): a blue line on top,
+   and only its selection keeps the bright blue. */
+.sidebar, .list, .pane { box-shadow: inset 0 2px 0 transparent; transition: box-shadow .12s; }
+.sidebar.is-active, .list.is-active, .pane.is-active { box-shadow: inset 0 2px 0 var(--blue); }
+.list:not(.is-active) .row.selected { box-shadow: inset 3px 0 0 var(--overlay1); }
+.sidebar.is-active .side-item.cursor { background: var(--surface1); box-shadow: inset 3px 0 0 var(--blue); }
 .toolbar { height: 44px; flex: none; display: flex; align-items: center; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--surface0); }
 .pane-body { flex: 1; overflow-y: auto; padding: 24px 32px; }
 .pane-body h2 { margin: 0 0 6px; font-size: 20px; font-weight: 600; }
@@ -216,7 +223,7 @@ iframe.html { display: block; width: calc(100% - 32px); margin: 0 16px 16px; hei
 .search:focus-within { border-color: var(--blue); color: var(--blue); }
 .search.active { border-color: var(--peach); color: var(--peach); }
 .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; }
-.search input::placeholder { color: var(--overlay0); }
+.search input::placeholder { color: var(--overlay1); }
 .search .x { border: 0; background: transparent; color: var(--overlay1); padding: 0; display: flex; cursor: pointer; }
 .search .x:hover { color: var(--red); }
 .list-head .refresh { margin-left: 8px; }

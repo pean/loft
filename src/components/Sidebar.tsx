@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useImperativeHandle, useState, type Ref } from "react";
 import { api } from "../api";
 
 /** Gmail's own mailboxes, per account, under its inbox. */
@@ -15,7 +15,33 @@ import { Icon } from "./Icon";
 /** null = All inboxes; otherwise one account's inbox, or one of its labels. */
 export type Mailbox = { account: string; label?: Label } | null;
 
-export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSelect, onSignIn, signingIn, initialFolded }: {
+/** One line of the sidebar as the keys see it, in screen order. */
+interface Row {
+  id: string;
+  /** Opens a mailbox; or folds the section `fold`; or signs in `signIn`. */
+  mailbox?: Mailbox;
+  fold?: string;
+  signIn?: string;
+  /** The sections it sits in, outermost first. */
+  parents: string[];
+}
+
+/** What the keys do in the sidebar while it's the active pane. */
+export interface SidebarKeys {
+  move: (d: number) => void;
+  jump: (i: number) => void;
+  /** Opens the row under the cursor; true when that chose a mailbox.
+   *  A section's line folds or unfolds; with `unfoldOnly` it only unfolds. */
+  activate: (unfoldOnly?: boolean) => boolean;
+  fold: (how: "toggle" | "open" | "close") => void;
+  foldAll: (open: boolean) => void;
+  /** Puts the cursor on the open mailbox. */
+  reset: () => void;
+}
+
+const mailboxId = (m: Mailbox) => (m === null ? "all" : `m:${m.account}:${m.label?.id ?? "INBOX"}`);
+
+export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSelect, onSignIn, signingIn, initialFolded, active, keys }: {
   accounts: Account[];
   /** Folded sections saved last time. */
   initialFolded: string[];
@@ -27,6 +53,9 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
   onSelect: (m: Mailbox) => void;
   onSignIn: (email: string) => void;
   signingIn: string | null;
+  /** The keys drive the sidebar: show the cursor. */
+  active: boolean;
+  keys: Ref<SidebarKeys>;
 }) {
   // Folded sections, by "g:<group>", "a:<email>" and "l:<email>". Kept across launches.
   const [folded, setFolded] = useState<Set<string>>(() => new Set(initialFolded));
@@ -38,10 +67,93 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
       api.setFolded([...n]).catch(() => {}); // only costs the folds next launch
       return n;
     });
+  const setFolds = (change: (n: Set<string>) => void) =>
+    setFolded((f) => {
+      const n = new Set(f);
+      change(n);
+      api.setFolded([...n]).catch(() => {});
+      return n;
+    });
+
+  // Every row in screen order, folded sections left out, like the render below.
+  const rows: Row[] = [{ id: "all", mailbox: null, parents: [] }];
+  const sections: string[] = [];
+  for (const { group, accounts: as } of grouped(accounts)) {
+    const g = `g:${group}`;
+    sections.push(g);
+    rows.push({ id: g, fold: g, parents: [] });
+    if (folded.has(g)) continue;
+    for (const a of as) {
+      const ak = `a:${a.email}`;
+      sections.push(ak);
+      rows.push({ id: ak, fold: ak, parents: [g] });
+      if (folded.has(ak)) continue;
+      if (!a.signedIn) {
+        rows.push({ id: `s:${a.email}`, signIn: a.email, parents: [g, ak] });
+        continue;
+      }
+      for (const m of [{ account: a.email }, ...SPECIAL.map((l) => ({ account: a.email, label: l as Label }))]) {
+        rows.push({ id: mailboxId(m), mailbox: m, parents: [g, ak] });
+      }
+      const ls = labels.get(a.email) ?? [];
+      if (ls.length === 0) continue;
+      const lk = `l:${a.email}`;
+      sections.push(lk);
+      rows.push({ id: lk, fold: lk, parents: [g, ak] });
+      if (folded.has(lk)) continue;
+      for (const l of ls) {
+        const m = { account: a.email, label: l };
+        rows.push({ id: mailboxId(m), mailbox: m, parents: [g, ak, lk] });
+      }
+    }
+  }
+
+  const [cursorId, setCursorId] = useState(() => mailboxId(mailbox));
+  // a row that folded away leaves the cursor on the section that hid it
+  let at = rows.findIndex((r) => r.id === cursorId);
+  if (at < 0) at = Math.max(0, rows.findIndex((r) => r.id === mailboxId(mailbox)));
+  const row = rows[at];
+  const cursorAt = (i: number) => setCursorId(rows[Math.max(0, Math.min(rows.length - 1, i))].id);
+
+  useImperativeHandle(keys, () => ({
+    move: (d) => cursorAt(at + d),
+    jump: (i) => cursorAt(i < 0 ? rows.length - 1 : i),
+    activate: (unfoldOnly) => {
+      if (row.fold) {
+        if (!unfoldOnly || folded.has(row.fold)) toggle(row.fold);
+      }
+      else if (row.signIn) onSignIn(row.signIn);
+      else {
+        onSelect(row.mailbox ?? null);
+        return true;
+      }
+      return false;
+    },
+    fold: (how) => {
+      // on a section's own line it folds that; elsewhere the section it's in
+      const k = row.fold ?? row.parents.at(-1);
+      if (!k) return;
+      const isOpen = !folded.has(k);
+      if (how === "open" ? isOpen : how === "close" ? !isOpen : false) return;
+      toggle(k);
+      if (isOpen) setCursorId(k);
+    },
+    foldAll: (open) => {
+      setFolds((n) => {
+        for (const k of sections) {
+          if (open) n.delete(k);
+          else n.add(k);
+        }
+      });
+      if (!open) setCursorId(row.parents[0] ?? row.id);
+    },
+    reset: () => setCursorId(mailboxId(mailbox)),
+  }));
+  const cur = (id: string) => (active && row?.id === id ? " cursor" : "");
 
   return (
-    <nav className="sidebar" aria-label="Mailboxes">
-      <button className={`side-item${mailbox === null ? " active" : ""}`} onClick={() => onSelect(null)}
+    <nav className={`sidebar${active ? " is-active" : ""}`} aria-label="Mailboxes">
+      <button className={`side-item${mailbox === null ? " active" : ""}${cur("all")}`} onClick={() => onSelect(null)}
         data-tip="Every account's inbox in one list (gi)">
         <Icon name="inbox" size={15} />
         <span style={{ flex: 1 }}>All inboxes</span>
@@ -53,7 +165,7 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
         const color = colors.get(group);
         return (
           <div key={group}>
-            <button className="side-item group-head" style={{ color }} aria-expanded={open} onClick={() => toggle(`g:${group}`)}
+            <button className={`side-item group-head${cur(`g:${group}`)}`} style={{ color }} aria-expanded={open} onClick={() => toggle(`g:${group}`)}
               data-tip={`${open ? "Fold" : "Unfold"} ${group}`}>
               <Icon name="chevron" size={12} className={`chev${open ? " open" : ""}`} />
               {group}
@@ -63,7 +175,7 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
                 const aOpen = !folded.has(`a:${a.email}`);
                 return (
                   <div key={a.email}>
-                    <button className="side-item account-head" aria-expanded={aOpen} onClick={() => toggle(`a:${a.email}`)}
+                    <button className={`side-item account-head${cur(`a:${a.email}`)}`} aria-expanded={aOpen} onClick={() => toggle(`a:${a.email}`)}
                       data-tip={`${a.email}: ${aOpen ? "fold" : "unfold"}`}>
                       <Icon name="chevron" size={12} className={`chev${aOpen ? " open" : ""}`} />
                       <span className="badge" style={{ background: color }}>{a.name[0]?.toUpperCase()}</span>
@@ -74,7 +186,7 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
                       <div className="account-body">
                         {a.signedIn ? (
                           <>
-                            <button className={`side-item${mailbox?.account === a.email && !mailbox.label ? " active" : ""}`}
+                            <button className={`side-item${mailbox?.account === a.email && !mailbox.label ? " active" : ""}${cur(mailboxId({ account: a.email }))}`}
                               onClick={() => onSelect({ account: a.email })}
                               data-tip={`Only ${a.name}'s inbox (g${accounts.indexOf(a) + 1})`}>
                               <Icon name="inbox" size={13} color="var(--blue)" />
@@ -82,7 +194,7 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
                             </button>
                             {SPECIAL.map((l) => (
                               <button key={l.id}
-                                className={`side-item${mailbox?.account === a.email && mailbox.label?.id === l.id ? " active" : ""}`}
+                                className={`side-item${mailbox?.account === a.email && mailbox.label?.id === l.id ? " active" : ""}${cur(mailboxId({ account: a.email, label: l as Label }))}`}
                                 onClick={() => onSelect({ account: a.email, label: l })}
                                 data-tip={`${l.name} in ${a.name}`}>
                                 <Icon name={l.icon} size={13} color={l.color} />
@@ -93,14 +205,14 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
                               const lOpen = !folded.has(`l:${a.email}`);
                               return (
                                 <>
-                                  <button className="side-item labels-head" aria-expanded={lOpen} onClick={() => toggle(`l:${a.email}`)}
+                                  <button className={`side-item labels-head${cur(`l:${a.email}`)}`} aria-expanded={lOpen} onClick={() => toggle(`l:${a.email}`)}
                                     data-tip={`${lOpen ? "Fold" : "Unfold"} ${a.name}'s labels`}>
                                     <Icon name="chevron" size={11} className={`chev${lOpen ? " open" : ""}`} />
                                     Labels
                                   </button>
                                   {lOpen && labels.get(a.email)!.map((l) => (
                                     <button key={l.id}
-                                      className={`side-item label${mailbox?.account === a.email && mailbox.label?.id === l.id ? " active" : ""}`}
+                                      className={`side-item label${mailbox?.account === a.email && mailbox.label?.id === l.id ? " active" : ""}${cur(mailboxId({ account: a.email, label: l }))}`}
                                       onClick={() => onSelect({ account: a.email, label: l })}
                                       data-tip={`${l.name} in ${a.name}`}>
                                       <Icon name="tag" size={12} color="var(--mauve)" />
@@ -112,7 +224,7 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
                             })()}
                           </>
                         ) : (
-                          <button className="side-item sign-in" disabled={signingIn !== null} onClick={() => onSignIn(a.email)}
+                          <button className={`side-item sign-in${cur(`s:${a.email}`)}`} disabled={signingIn !== null} onClick={() => onSignIn(a.email)}
                             data-tip={`Sign in as ${a.email} in your browser`}>
                             <Icon name="alert" size={13} />
                             {signingIn === a.email ? "Waiting for the browser…" : "Sign in"}

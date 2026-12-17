@@ -4,7 +4,9 @@ import { listDate } from "../format";
 import { key } from "../inbox";
 import { Icon } from "./Icon";
 
-export function ThreadList({ title, threads, selected, marked, empty, onSelect, accounts, colors, loading, refreshing, onRefresh, children }: {
+export function ThreadList({ active, title, threads, selected, marked, empty, onSelect, accounts, colors, loading, refreshing, onRefresh, children }: {
+  /** The keys drive the list. */
+  active: boolean;
   title: string;
   threads: Thread[];
   selected: string | null;
@@ -28,7 +30,7 @@ export function ThreadList({ title, threads, selected, marked, empty, onSelect, 
   }, [selected]);
 
   return (
-    <section className="list" aria-label="Conversations">
+    <section className={`list${active ? " is-active" : ""}`} aria-label="Conversations">
       <div className="list-head">
         <h1>{title}</h1>
         <span>{loading && threads.length === 0 ? "" : `${threads.length} conversations`}</span>
