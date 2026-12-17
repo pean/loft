@@ -22,7 +22,8 @@ Four Gmail accounts in one unified inbox, keyboard first, dark only.
   deletes its folder.
 - All configuration is one file, `~/.config/loft/config.toml`. There is no
   settings screen. Edit the file and press `Cmd-r` to reload it.
-- OAuth refresh tokens live in the macOS Keychain (service `loft`), never in
+- OAuth refresh tokens live in one macOS Keychain item (service `loft`,
+  account `tokens`), read once per launch, never in
   the config.
 - HTML mail is sanitised and shown in a frame that can't run scripts. With
   images off for a sender, the mail can't load anything from the internet.

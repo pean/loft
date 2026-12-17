@@ -632,7 +632,7 @@ pub fn run() {
     let state = AppState {
         path: config::default_path(),
         loaded: RwLock::new(Err("not loaded".into())),
-        tokens: Tokens::new(Box::new(auth::Keychain)),
+        tokens: Tokens::new(Box::new(auth::Keychain::default())),
         http: reqwest::Client::builder()
             .user_agent(concat!("loft/", env!("CARGO_PKG_VERSION")))
             .https_only(true)

@@ -262,23 +262,84 @@ pub trait TokenStore: Send + Sync {
     fn delete(&self, email: &str);
 }
 
-pub struct Keychain;
+/// All refresh tokens in one Keychain item (service `loft`, account
+/// `tokens`), read once per launch and then kept in memory. macOS asks
+/// about Keychain access per item and per read by a new build, so one item
+/// read once means at most one prompt.
+#[derive(Default)]
+pub struct Keychain {
+    tokens: std::sync::Mutex<Option<HashMap<String, String>>>,
+    /// Accounts already looked up in the per-account items of older loft builds.
+    legacy_checked: std::sync::Mutex<std::collections::HashSet<String>>,
+}
+
+const KEYCHAIN_ITEM: &str = "tokens";
+
+impl Keychain {
+    fn entry(name: &str) -> Option<keyring::Entry> {
+        keyring::Entry::new(KEYCHAIN_SERVICE, name).ok()
+    }
+
+    fn with<T>(&self, f: impl FnOnce(&mut HashMap<String, String>) -> T) -> T {
+        let mut guard = self.tokens.lock().unwrap();
+        let map = guard.get_or_insert_with(|| {
+            Self::entry(KEYCHAIN_ITEM)
+                .and_then(|e| e.get_password().ok())
+                .and_then(|j| serde_json::from_str(&j).ok())
+                .unwrap_or_default()
+        });
+        f(map)
+    }
+
+    fn save(map: &HashMap<String, String>) -> Result<(), String> {
+        let json = serde_json::to_string(map).map_err(|e| e.to_string())?;
+        Self::entry(KEYCHAIN_ITEM)
+            .ok_or("no Keychain")?
+            .set_password(&json)
+            .map_err(|e| format!("can't save to Keychain: {e}"))
+    }
+
+    /// A token kept by an older loft in its own item: moved into the one item.
+    fn migrate(&self, email: &str) -> Option<String> {
+        if !self
+            .legacy_checked
+            .lock()
+            .unwrap()
+            .insert(email.to_string())
+        {
+            return None;
+        }
+        let old = Self::entry(email)?;
+        let token = old.get_password().ok()?;
+        self.with(|m| {
+            m.insert(email.to_string(), token.clone());
+            Self::save(m)
+        })
+        .ok()?;
+        let _ = old.delete_credential();
+        Some(token)
+    }
+}
 
 impl TokenStore for Keychain {
     fn get(&self, email: &str) -> Option<String> {
-        keyring::Entry::new(KEYCHAIN_SERVICE, email)
-            .ok()?
-            .get_password()
-            .ok()
+        self.with(|m| m.get(email).cloned())
+            .or_else(|| self.migrate(email))
     }
     fn set(&self, email: &str, token: &str) -> Result<(), String> {
-        keyring::Entry::new(KEYCHAIN_SERVICE, email)
-            .and_then(|e| e.set_password(token))
-            .map_err(|e| format!("can't save to Keychain: {e}"))
+        self.with(|m| {
+            m.insert(email.to_string(), token.to_string());
+            Self::save(m)
+        })
     }
     fn delete(&self, email: &str) {
-        if let Ok(e) = keyring::Entry::new(KEYCHAIN_SERVICE, email) {
-            let _ = e.delete_credential();
+        self.with(|m| {
+            if m.remove(email).is_some() {
+                let _ = Self::save(m);
+            }
+        });
+        if let Some(old) = Self::entry(email) {
+            let _ = old.delete_credential();
         }
     }
 }
