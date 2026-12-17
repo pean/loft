@@ -54,6 +54,7 @@ pub async fn raw(
     http: &reqwest::Client,
     token: &str,
     d: &Draft,
+    from_name: &str,
     picked: &HashSet<PathBuf>,
 ) -> Result<Vec<u8>, String> {
     let mut files = Vec::new();
@@ -86,10 +87,17 @@ pub async fn raw(
         }
         files.push(f);
     }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let date = mime::date_header(now);
     let boundary = format!("loft{:016x}", rand::random::<u64>());
     Ok(mime::build(
         &mime::Outgoing {
             from: &d.account,
+            from_name,
+            date: &date,
             to: &d.to,
             cc: &d.cc,
             subject: &d.subject,
@@ -108,9 +116,10 @@ pub async fn save(
     http: &reqwest::Client,
     token: &str,
     d: &Draft,
+    from_name: &str,
     picked: &HashSet<PathBuf>,
 ) -> Result<String, String> {
-    let raw = raw(http, token, d, picked).await?;
+    let raw = raw(http, token, d, from_name, picked).await?;
     let saved = gmail::save_draft(
         http,
         token,

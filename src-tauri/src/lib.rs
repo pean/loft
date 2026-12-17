@@ -37,6 +37,8 @@ struct AppState {
     images: Mutex<prefs::Images>,
     /// Files you picked in the attach dialog: the only files loft will read.
     picked: Mutex<std::collections::HashSet<PathBuf>>,
+    /// Each account's name from Gmail's Send mail as setting.
+    names: Mutex<HashMap<String, String>>,
 }
 
 impl AppState {
@@ -494,8 +496,28 @@ async fn pick_files(
 #[tauri::command]
 async fn save_draft(state: State<'_, AppState>, draft: compose::Draft) -> Result<String, String> {
     let token = token(&state, &draft.account).await?;
+    let name = from_name(&state, &draft.account, &token).await;
     let picked = state.picked.lock().unwrap().clone();
-    compose::save(&state.http, &token, &draft, &picked).await
+    compose::save(&state.http, &token, &draft, &name, &picked).await
+}
+
+/// Your name as Gmail shows it, asked once per launch. Mail without a
+/// name still goes, so a failure here only leaves it off.
+async fn from_name(state: &AppState, account: &str, token: &str) -> String {
+    if let Some(n) = state.names.lock().unwrap().get(account) {
+        return n.clone();
+    }
+    match gmail::send_as_name(&state.http, token, account).await {
+        Ok(n) => {
+            state
+                .names
+                .lock()
+                .unwrap()
+                .insert(account.to_string(), n.clone());
+            n
+        }
+        Err(_) => String::new(),
+    }
 }
 
 /// Saves, then sends the draft.
@@ -505,8 +527,9 @@ async fn send_draft(state: State<'_, AppState>, draft: compose::Draft) -> Result
         return Err("add someone to send it to".into());
     }
     let token = token(&state, &draft.account).await?;
+    let name = from_name(&state, &draft.account, &token).await;
     let picked = state.picked.lock().unwrap().clone();
-    let id = compose::save(&state.http, &token, &draft, &picked).await?;
+    let id = compose::save(&state.http, &token, &draft, &name, &picked).await?;
     gmail::send_draft(&state.http, &token, &id)
         .await
         .map_err(|e| api_problem(&state, &draft.account, e).message)
@@ -813,6 +836,7 @@ pub fn run() {
         images: Mutex::new(prefs::Images::load(&prefs::default_path())),
         images_path: prefs::default_path(),
         picked: Mutex::new(Default::default()),
+        names: Mutex::new(Default::default()),
     };
     state.load();
     tauri::Builder::default()

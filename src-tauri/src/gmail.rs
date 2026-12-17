@@ -680,6 +680,47 @@ struct LabelList {
 }
 
 /// Your own labels, sorted by name. One quota unit.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SendAs {
+    send_as_email: String,
+    #[serde(default)]
+    display_name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SendAsList {
+    #[serde(default)]
+    send_as: Vec<SendAs>,
+}
+
+/// The name Gmail puts on mail from this address, as set in Gmail's
+/// settings. Empty when there is none. 1 quota unit.
+pub async fn send_as_name(
+    http: &reqwest::Client,
+    token: &str,
+    email: &str,
+) -> Result<String, ApiError> {
+    let r = http
+        .get(format!("{API}/settings/sendAs"))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))?;
+    let list: SendAsList = check(r)
+        .await?
+        .json()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))?;
+    Ok(list
+        .send_as
+        .into_iter()
+        .find(|s| s.send_as_email.eq_ignore_ascii_case(email))
+        .map(|s| s.display_name)
+        .unwrap_or_default())
+}
+
 pub async fn labels(http: &reqwest::Client, token: &str) -> Result<Vec<Label>, ApiError> {
     let r = http
         .get(format!("{API}/labels"))
