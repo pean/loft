@@ -1,9 +1,11 @@
-<img src="src-tauri/icons/app-icon.png" alt="loft app icon" width="128">
-
-# loft
-
-A small macOS mail client for getting to inbox zero and staying there.
-Four Gmail accounts in one unified inbox, keyboard first, dark only.
+<div align="center">
+  <img src="src-tauri/icons/app-icon.png" alt="" width="160">
+  <h1>loft</h1>
+  <p>
+    A small macOS mail client for getting to inbox zero and staying there.<br>
+    Four Gmail accounts in one unified inbox, keyboard first, dark only.
+  </p>
+</div>
 
 > A personal tool. It does what I need and is shared in case it's useful to
 > someone else. Expect rough edges. The old terminal client lives on the
