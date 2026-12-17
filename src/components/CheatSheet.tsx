@@ -4,7 +4,7 @@ const SECTIONS: [string, [string, string][]][] = [
     ["j / k", "Next / previous conversation, or message when reading"],
     ["gg / G", "First / last"],
     ["Ctrl-d / Ctrl-u", "Half a page down / up"],
-    ["Enter / l", "Read the conversation: keys move by message"],
+    ["Enter / l", "Read the conversation: keys move by message. In Drafts: write"],
     ["Esc / h", "Back to the list; clears marks"],
     ["gi", "All inboxes"],
     ["g1 – g4", "One account's inbox"],

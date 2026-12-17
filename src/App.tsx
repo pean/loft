@@ -651,7 +651,10 @@ export function App() {
         halfDown: () => (latest.current.reading ? scrollHalf(1) : move(HALF_PAGE)),
         halfUp: () => (latest.current.reading ? scrollHalf(-1) : move(-HALF_PAGE)),
         open: () => {
-          if (latest.current.current) setReading(true);
+          const { current, mailbox } = latest.current;
+          // in Drafts, Enter goes straight to writing
+          if (current?.draft && mailbox?.label?.id === "DRAFT") void continueDraft();
+          else if (current) setReading(true);
         },
         back: () => {
           if (overlay.current) {

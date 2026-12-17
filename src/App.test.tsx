@@ -72,7 +72,10 @@ function setup() {
       }
       case "trash": return null;
       case "labels": return [{ id: "Label_1", name: "Receipts" }, { id: "Label_2", name: "Travel" }];
-      case "label_threads": return [thread("t9", "Hotel booking", 1000)];
+      case "label_threads":
+        return (args as { label: string }).label === "DRAFT"
+          ? [{ ...thread("t8", "Half done", 1000), draft: true }]
+          : [thread("t9", "Hotel booking", 1000)];
       case "create_label": return { id: "Label_3", name: (args as { name: string }).name };
       case "thread": return conversation((args as { thread: string }).thread);
       case "mark_read": return null;
@@ -85,6 +88,10 @@ function setup() {
       case "open_in_gmail": return null;
       case "search": return { threads: [thread("t7", "Old invoice", 500)], problems: [] };
       case "save_draft": return "r-1";
+      case "open_draft": return {
+        account: "me@acme.example", draftId: "r-9", threadId: "t8", to: "bo@x.se", cc: "", subject: "Half done",
+        text: "So far", html: "", inReplyTo: "", references: "", attachments: [],
+      };
       case "send_draft":
         if (sendFails) throw "offline";
         return null;
@@ -412,5 +419,14 @@ describe("App", () => {
     expect(await screen.findByText(/Drafts · Acme/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Sent" }));
     await waitFor(() => expect(calls).toContainEqual(["label_threads", { account: "me@acme.example", label: "SENT" }]));
+  });
+
+  it("Enter in Drafts opens the draft in the composer", async () => {
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: "Drafts" }));
+    await screen.findByRole("option", { name: /Half done/ });
+    await press("Enter");
+    expect(((await screen.findByLabelText("Subject")) as HTMLInputElement).value).toBe("Half done");
+    expect(calls).toContainEqual(["open_draft", { account: "me@acme.example", thread: "t8" }]);
   });
 });
