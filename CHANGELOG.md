@@ -25,6 +25,8 @@ releases or version numbers yet, so everything sits under Unreleased.
 
 ### Changed
 
+- A new app icon: a bird on a stack of mail. The 1024px source is
+  `src-tauri/icons/app-icon.png`; `npx tauri icon` regenerates the rest.
 - One key per action, vim's where there is one. `o` is replaced by `za`,
   `Shift-Space` is gone, and `h` in the list moves to the mailboxes
   instead of clearing marks and search (`Esc` still does that).
