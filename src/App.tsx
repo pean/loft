@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type Account, type AppView, type Attachment, type Conversation, type Inbox, type Thread } from "./api";
+import { useMutation, useQueries, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { api, type Account, type AppView, type Attachment, type Conversation, type Inbox, type Label, type Thread } from "./api";
 import { groupColors } from "./format";
-import { key, remove, restore, selectAfterRemove, visible } from "./inbox";
+import { applyFlags, findLabel, inverse, key, remove, removesFrom, restore, selectAfterRemove, visible, type Op } from "./inbox";
 import { bindKeys } from "./keymap";
 import { Icon } from "./components/Icon";
 import { Sidebar, type Mailbox } from "./components/Sidebar";
@@ -10,6 +10,8 @@ import { ThreadList } from "./components/ThreadList";
 import { Status, type ErrorLine, type Note } from "./components/Status";
 import { Reader } from "./components/Reader";
 import { Tooltip } from "./components/Tooltip";
+import { Picker, type Pick as PickResult } from "./components/Picker";
+import { CheatSheet } from "./components/CheatSheet";
 
 const NOTE_MS = 4000;
 /** Wait before loading a conversation, so j/k through the list stays cheap. */
@@ -18,10 +20,27 @@ const SHOW_DELAY_MS = 150;
 const READ_AFTER_MS = 3000;
 const SCROLL_STEP = 60;
 
-interface Undo {
+/** A row that left a list, and where it was, so undo can put it back. */
+interface Removed {
+  qkey: QueryKey;
   thread: Thread;
   index: number;
 }
+
+interface Undo {
+  targets: Thread[];
+  op: Op;
+  removed: Removed[];
+  verb: string;
+}
+
+type PickerState =
+  | { mode: "move"; account: string; targets: Thread[] }
+  | { mode: "go"; account: string };
+
+const sameKey = (a: QueryKey, b: QueryKey) => JSON.stringify(a) === JSON.stringify(b);
+/** Rows moved by Ctrl-d / Ctrl-u. */
+const HALF_PAGE = 8;
 
 export function App() {
   const qc = useQueryClient();
@@ -37,7 +56,15 @@ export function App() {
     refetchInterval: (view?.pollSeconds ?? 60) * 1000,
   });
 
-  const [mailbox, setMailbox] = useState<Mailbox>(null);
+  const [mailbox, setMailboxState] = useState<Mailbox>(null);
+  const [marked, setMarked] = useState<Set<string>>(new Set());
+  const [picker, setPicker] = useState<PickerState | null>(null);
+  const [help, setHelp] = useState(false);
+  const setMailbox = (m: Mailbox) => {
+    setMailboxState(m);
+    setMarked(new Set());
+    setReading(false);
+  };
   const [selected, setSelected] = useState<string | null>(null);
   const [note, setNote] = useState<Note | null>(null);
   const [failures, setFailures] = useState<ErrorLine[]>([]);
@@ -53,7 +80,28 @@ export function App() {
   const accounts = useMemo(() => new Map((view?.accounts ?? []).map((a) => [a.email, a] as [string, Account])), [view]);
   const colors = useMemo(() => groupColors((view?.accounts ?? []).map((a) => a.group)), [view]);
   const all = inbox.data?.threads ?? [];
-  const threads = visible(all, mailbox);
+  const labelView = useQuery({
+    queryKey: ["label", mailbox?.account, mailbox?.label?.id],
+    queryFn: () => api.labelThreads(mailbox!.account, mailbox!.label!.id),
+    enabled: !!mailbox?.label,
+    retry: false,
+    refetchInterval: (view?.pollSeconds ?? 60) * 1000,
+  });
+  const viewKey: QueryKey = mailbox?.label ? ["label", mailbox.account, mailbox.label.id] : ["inbox"];
+  const threads = mailbox?.label ? (labelView.data ?? []) : visible(all, mailbox?.account ?? null);
+
+  // Each signed-in account's own labels, for the sidebar, m and M.
+  const signedIn = (view?.accounts ?? []).filter((a) => a.signedIn);
+  const labelQueries = useQueries({
+    queries: signedIn.map((a) => ({
+      queryKey: ["labels", a.email],
+      queryFn: () => api.labels(a.email),
+      staleTime: 10 * 60 * 1000,
+      retry: false,
+    })),
+  });
+  const labels = new Map(signedIn.map((a, i) => [a.email, labelQueries[i]?.data ?? []] as [string, Label[]]));
+  const labelKeys = view?.labelKeys ?? {};
   const counts = useMemo(() => {
     const m = new Map<string, number>();
     for (const t of all) m.set(t.account, (m.get(t.account) ?? 0) + 1);
@@ -117,66 +165,200 @@ export function App() {
   }, []);
   const clearFailure = (id: string) => setFailures((f) => f.filter((x) => x.id !== id));
 
-  const setThreads = (f: (list: Thread[]) => Thread[]) =>
-    qc.setQueryData<Inbox>(["inbox"], (old) => (old ? { ...old, threads: f(old.threads) } : old));
+  // ---- Triage: one engine for archive, delete, star, unread and labels ----
 
-  const archive = useMutation({
-    mutationFn: (t: Thread) => api.archive(t),
-    onMutate: async (t) => {
-      await qc.cancelQueries({ queryKey: ["inbox"] });
-      const shown = visible(qc.getQueryData<Inbox>(["inbox"])?.threads ?? [], mailbox);
-      const shownIndex = shown.findIndex((x) => key(x) === key(t));
-      let index = -1;
-      setThreads((list) => {
-        const r = remove(list, t);
-        index = r.index;
-        return r.list;
-      });
-      undoStack.current.push({ thread: t, index });
-      setSelected(selectAfterRemove(shown.filter((x) => key(x) !== key(t)), shownIndex));
-      setNote({ id: Date.now(), text: `Archived "${t.subject}"`, undo: true });
-      return { index };
-    },
-    onError: (e, t, ctx) => {
-      if (ctx) setThreads((list) => restore(list, t, ctx.index));
-      undoStack.current = undoStack.current.filter((u) => key(u.thread) !== key(t));
-      fail(`archive:${key(t)}`, `Couldn't archive "${t.subject}": ${e}`);
-    },
-  });
+  /** Every list in the cache that a change can touch, with the label it shows. */
+  function lists(): { qkey: QueryKey; label: string; account?: string }[] {
+    const out: { qkey: QueryKey; label: string; account?: string }[] = [{ qkey: ["inbox"], label: "INBOX" }];
+    for (const [qkey] of qc.getQueriesData<Thread[]>({ queryKey: ["label"] })) {
+      out.push({ qkey, account: qkey[1] as string, label: qkey[2] as string });
+    }
+    return out;
+  }
+  const getList = (qkey: QueryKey): Thread[] | undefined =>
+    qkey[0] === "inbox" ? qc.getQueryData<Inbox>(qkey)?.threads : qc.getQueryData<Thread[]>(qkey);
+  const setList = (qkey: QueryKey, list: Thread[]) =>
+    qkey[0] === "inbox"
+      ? qc.setQueryData<Inbox>(qkey, (old) => (old ? { ...old, threads: list } : old))
+      : qc.setQueryData<Thread[]>(qkey, list);
 
-  const unarchive = useMutation({
-    mutationFn: (u: Undo) => api.unarchive(u.thread),
-    onMutate: async (u) => {
-      await qc.cancelQueries({ queryKey: ["inbox"] });
-      setThreads((list) => restore(list, u.thread, u.index));
-      setSelected(key(u.thread));
-      setNote({ id: Date.now(), text: `Back in the inbox: "${u.thread.subject}"` });
-    },
-    onError: (e, u) => {
-      setThreads((list) => remove(list, u.thread).list);
-      fail(`undo:${key(u.thread)}`, `Couldn't undo: ${e}`);
-    },
-  });
+  /** Applies a change to the lists on screen; returns what left which list. */
+  function applyLocal(targets: Thread[], op: Op): Removed[] {
+    const removed: Removed[] = [];
+    for (const l of lists()) {
+      let list = getList(l.qkey);
+      if (!list) continue;
+      for (const t of targets) {
+        if (removesFrom(op, l.label) && (!l.account || l.account === t.account)) {
+          const r = remove(list, t);
+          if (r.index >= 0) {
+            removed.push({ qkey: l.qkey, thread: list[r.index], index: r.index });
+            list = r.list;
+          }
+        } else {
+          list = list.map((x) => (key(x) === key(t) ? applyFlags(x, op) : x));
+        }
+      }
+      setList(l.qkey, list);
+    }
+    return removed;
+  }
 
-  const markRead = useMutation({
-    mutationFn: (t: Thread) => api.markRead(t),
-    onMutate: (t) => setThreads((list) => list.map((x) => (key(x) === key(t) ? { ...x, unread: false } : x))),
-    onError: (e, t) => {
-      setThreads((list) => list.map((x) => (key(x) === key(t) ? { ...x, unread: true } : x)));
-      fail(`read:${key(t)}`, `Couldn't mark "${t.subject}" read: ${e}`);
-    },
-  });
-  // Read after a few seconds on screen, or at once when opened with Enter.
-  useEffect(() => {
-    if (!current?.unread || !conversation) return;
-    if (reading) {
-      markRead.mutate(current);
+  /** Takes a change back off the lists on screen. */
+  function revertLocal(targets: Thread[], op: Op, removed: Removed[]) {
+    const inv = inverse(op);
+    const want = new Set(targets.map(key));
+    for (const l of lists()) {
+      const list = getList(l.qkey);
+      if (list) setList(l.qkey, list.map((x) => (want.has(key(x)) ? applyFlags(x, inv) : x)));
+    }
+    for (const r of [...removed].reverse()) {
+      setList(r.qkey, restore(getList(r.qkey) ?? [], r.thread, r.index));
+    }
+  }
+
+  const send = (targets: Thread[], op: Op) =>
+    Promise.all(targets.map((t) => (op.kind === "trash" ? api.trash(t, op.back) : api.modifyLabels(t, op.add, op.remove))));
+
+  const describe = (targets: Thread[]) => (targets.length === 1 ? `"${targets[0].subject}"` : `${targets.length} conversations`);
+
+  /** Changes conversations: at once on screen, then in Gmail; undone on failure. */
+  async function perform(targets: Thread[], op: Op, verb: string | null) {
+    if (targets.length === 0) return;
+    await qc.cancelQueries({ queryKey: ["inbox"] });
+    await qc.cancelQueries({ queryKey: ["label"] });
+    const { threads, selected, viewKey } = latest.current;
+    const removed = applyLocal(targets, op);
+    // the next row takes the place of a selected row that left this view
+    const gone = new Set(removed.filter((r) => sameKey(r.qkey, viewKey)).map((r) => key(r.thread)));
+    if (selected && gone.has(selected)) {
+      setSelected(selectAfterRemove(threads.filter((t) => !gone.has(key(t))), threads.findIndex((t) => key(t) === selected)));
+    }
+    setMarked(new Set());
+    const entry: Undo = { targets, op, removed, verb: verb ?? "" };
+    if (verb) {
+      undoStack.current.push(entry);
+      setNote({ id: Date.now(), text: `${verb} ${describe(targets)}`, undo: true });
+    }
+    try {
+      await send(targets, op);
+    } catch (e) {
+      revertLocal(targets, op, removed);
+      undoStack.current = undoStack.current.filter((u) => u !== entry);
+      const what = verb ? verb.toLowerCase() : "update";
+      fail(`op:${targets.map(key).join(",")}`, `Couldn't ${what === "update" ? "update" : `do that (${what})`} ${describe(targets)}: ${e}`);
+    }
+  }
+
+  async function undo() {
+    const u = undoStack.current.pop();
+    if (!u) return;
+    revertLocal(u.targets, u.op, u.removed);
+    setSelected(key(u.targets[0]));
+    setNote({ id: Date.now(), text: `Undone for ${describe(u.targets)}` });
+    try {
+      await send(u.targets, inverse(u.op));
+    } catch (e) {
+      applyLocal(u.targets, u.op);
+      fail(`undo:${u.targets.map(key).join(",")}`, `Couldn't undo: ${e}`);
+    }
+  }
+
+  /** What a triage key acts on: the marked rows, or the selected one. */
+  function targets(): Thread[] {
+    const { threads, marked, current } = latest.current;
+    const m = threads.filter((t) => marked.has(key(t)));
+    return m.length ? m : current ? [current] : [];
+  }
+
+  const viewLabel = () => latest.current.mailbox?.label?.id ?? "INBOX";
+  const archiveOp: Op = { kind: "labels", add: [], remove: ["INBOX"] };
+
+  function toggleStar() {
+    const ts = targets();
+    const all = ts.length > 0 && ts.every((t) => t.starred);
+    perform(ts, { kind: "labels", add: all ? [] : ["STARRED"], remove: all ? ["STARRED"] : [] }, all ? "Unstarred" : "Starred");
+  }
+  function toggleUnread() {
+    const ts = targets();
+    const all = ts.length > 0 && ts.every((t) => t.unread);
+    const cur = latest.current.current;
+    if (!all && cur && ts.some((t) => key(t) === key(cur))) keptUnread.current = key(cur);
+    perform(ts, { kind: "labels", add: all ? [] : ["UNREAD"], remove: all ? ["UNREAD"] : [] }, all ? "Marked read" : "Marked unread");
+  }
+  /** Targets must share an account to get one of its labels. */
+  function oneAccount(ts: Thread[]): string | null {
+    const accts = new Set(ts.map((t) => t.account));
+    if (accts.size === 1) return ts[0].account;
+    if (accts.size > 1) fail("label", "The marked conversations are in different accounts. Move them one account at a time.");
+    return null;
+  }
+  function moveTo(ts: Thread[], label: Label) {
+    const from = viewLabel();
+    if (label.id === from) return;
+    perform(ts, { kind: "labels", add: [label.id], remove: [from] }, `Moved to ${label.name}:`);
+  }
+  function moveByKey(k: string) {
+    const { labelKeys, labels, accounts } = latest.current;
+    const ts = targets();
+    const account = oneAccount(ts);
+    const name = labelKeys[k];
+    if (!account || !name) return;
+    const label = findLabel(labels.get(account) ?? [], name);
+    if (!label) {
+      fail(`labelkey:${k}`, `${accounts.get(account)?.name ?? account} has no label "${name}" (M ${k} in the config).`);
       return;
     }
-    const t = setTimeout(() => markRead.mutate(current), READ_AFTER_MS);
+    moveTo(ts, label);
+  }
+  function openMovePicker() {
+    const ts = targets();
+    const account = oneAccount(ts);
+    if (account) setPicker({ mode: "move", account, targets: ts });
+  }
+  function openGoPicker() {
+    const { mailbox, current, view } = latest.current;
+    const account = mailbox?.account ?? current?.account ?? view?.accounts.find((a) => a.signedIn)?.email;
+    if (account) setPicker({ mode: "go", account });
+  }
+  async function onPick(p: PickResult<Label>) {
+    const pk = picker;
+    setPicker(null);
+    if (!pk) return;
+    let label: Label;
+    if ("create" in p) {
+      try {
+        label = await api.createLabel(pk.account, p.create);
+        qc.invalidateQueries({ queryKey: ["labels", pk.account] });
+      } catch (e) {
+        fail("label-create", `Couldn't create the label "${p.create}": ${e}`);
+        return;
+      }
+    } else {
+      label = p.item;
+    }
+    if (pk.mode === "move") moveTo(pk.targets, label);
+    else setMailbox({ account: pk.account, label });
+  }
+
+  const keptUnread = useRef<string | null>(null);
+  // Read after a few seconds on screen, or at once when opened with Enter.
+  // A conversation you just marked unread stays unread while it's selected.
+  useEffect(() => {
+    if (!current?.unread || !conversation) return;
+    if (keptUnread.current === key(current)) return;
+    const read = () => perform([current], { kind: "labels", add: [], remove: ["UNREAD"] }, null);
+    if (reading) {
+      read();
+      return;
+    }
+    const t = setTimeout(read, READ_AFTER_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.account, current?.id, current?.unread, conversation, reading]);
+  useEffect(() => {
+    if (current && keptUnread.current !== key(current)) keptUnread.current = null;
+  }, [current]);
 
   const setImages = useMutation({
     mutationFn: ({ sender, on }: { sender: string; on: boolean }) => api.setImages(sender, on),
@@ -231,11 +413,15 @@ export function App() {
     [accounts, qc, fail],
   );
 
-  // Keys see the latest state through a ref, so they are bound once.
-  const latest = useRef({ threads, selected, current, conversation, reading, focusMsg, imagesOff, archive, unarchive,
-    reloadConfig, setImages, openAttachment, downloadAll });
-  latest.current = { threads, selected, current, conversation, reading, focusMsg, imagesOff, archive, unarchive,
-    reloadConfig, setImages, openAttachment, downloadAll };
+  // Keys see the latest state through a ref, so they are bound once
+  // (again when the config's label keys change).
+  const state = { threads, selected, current, conversation, reading, focusMsg, imagesOff, marked, mailbox, viewKey,
+    labels, labelKeys, accounts, view, reloadConfig, setImages, openAttachment, downloadAll };
+  const latest = useRef(state);
+  latest.current = state;
+  const overlay = useRef(false);
+  overlay.current = picker !== null || help;
+  const labelKeyList = Object.keys(labelKeys).sort().join("\n");
   useEffect(
     () =>
       bindKeys(window, {
@@ -243,10 +429,24 @@ export function App() {
         prev: () => (latest.current.reading ? moveMessage(-1) : move(-1)),
         first: () => jump(0),
         last: () => jump(-1),
+        halfDown: () => (latest.current.reading ? scrollHalf(1) : move(HALF_PAGE)),
+        halfUp: () => (latest.current.reading ? scrollHalf(-1) : move(-HALF_PAGE)),
         open: () => {
           if (latest.current.current) setReading(true);
         },
-        back: () => setReading(false),
+        back: () => {
+          if (overlay.current) {
+            setHelp(false);
+            setPicker(null);
+          } else if (latest.current.reading) setReading(false);
+          else setMarked(new Set());
+        },
+        allInboxes: () => setMailbox(null),
+        accountInbox: (n) => {
+          const a = latest.current.view?.accounts[n];
+          if (a) setMailbox({ account: a.email });
+        },
+        goToLabel: () => openGoPicker(),
         toggleMessage: () => {
           const m = latest.current.conversation?.messages[latest.current.focusMsg];
           if (m) toggleMessage(m.id);
@@ -264,15 +464,34 @@ export function App() {
           const { conversation, downloadAll } = latest.current;
           if (conversation) downloadAll(conversation);
         },
-        archive: () => {
-          const { current, archive } = latest.current;
-          if (current) archive.mutate(current);
+        archive: () => perform(targets(), archiveOp, "Archived"),
+        trash: () => perform(targets(), { kind: "trash", back: false }, "Deleted"),
+        move: () => openMovePicker(),
+        moveByKey: (k) => moveByKey(k),
+        star: () => toggleStar(),
+        unread: () => toggleUnread(),
+        mark: () => {
+          const { current } = latest.current;
+          if (!current) return;
+          setMarked((m) => {
+            const n = new Set(m);
+            if (n.has(key(current))) n.delete(key(current));
+            else n.add(key(current));
+            return n;
+          });
+          move(1);
         },
         undo: () => undo(),
+        help: () => setHelp((h) => !h),
         reloadConfig: () => latest.current.reloadConfig(),
-      }),
-    [],
+      }, labelKeyList ? labelKeyList.split("\n") : [], () => overlay.current),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [labelKeyList],
   );
+  function scrollHalf(d: number) {
+    const el = scrollRef.current;
+    if (el) el.scrollBy?.({ top: (d * el.clientHeight) / 2 });
+  }
   function move(d: number) {
     const { threads, selected } = latest.current;
     if (threads.length === 0) return;
@@ -311,10 +530,6 @@ export function App() {
     const t = latest.current.current;
     if (t) api.openInGmail(t).catch((e) => fail("gmail", `Couldn't open Gmail: ${e}`));
   }
-  function undo() {
-    const u = undoStack.current.pop();
-    if (u) latest.current.unarchive.mutate(u);
-  }
 
   // Red lines: config errors, per-account fetch problems, failed actions.
   const errors: ErrorLine[] = [];
@@ -327,6 +542,10 @@ export function App() {
       action: p.signIn ? { label: "Sign in", run: () => signIn(p.account), tip: `Sign in as ${p.account} in your browser` } : undefined,
     });
   }
+  if (labelView.error && mailbox?.label) {
+    errors.push({ id: "label", text: `Couldn't load ${mailbox.label.name}: ${labelView.error}`,
+      action: { label: "Retry", run: () => labelView.refetch(), tip: "Load the label again" } });
+  }
   if (conversationQuery.error && shown && current && key(shown) === key(current)) {
     errors.push({ id: "thread", text: `Couldn't load "${current.subject}": ${conversationQuery.error}`,
       action: { label: "Retry", run: () => conversationQuery.refetch(), tip: "Load the conversation again" } });
@@ -337,13 +556,19 @@ export function App() {
 
   const currentAccount = current ? accounts.get(current.account) : undefined;
   const focusedSender = conversation?.messages[focusMsg]?.fromEmail || null;
-  const title = mailbox === null ? "All inboxes" : `${accounts.get(mailbox)?.name ?? mailbox}`;
+  const mailboxName = mailbox ? accounts.get(mailbox.account)?.name ?? mailbox.account : "";
+  const title = mailbox === null ? "All inboxes" : mailbox.label ? `${mailbox.label.name} · ${mailboxName}` : `${mailboxName} inbox`;
+  const marks = threads.filter((t) => marked.has(key(t))).length;
+  const which = marks ? ` ${marks} marked` : "";
 
   return (
     <div className="app">
       <Tooltip />
       <header className="titlebar" data-tauri-drag-region>
         <span className="spacer" data-tauri-drag-region />
+        <button className="iconbtn" data-tip="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" onClick={() => setHelp(true)}>
+          <Icon name="help" size={15} />
+        </button>
         <button className="iconbtn" data-tip="Reload config (Cmd-r)" aria-label="Reload config" onClick={reloadConfig}>
           <Icon name="reload" size={15} />
         </button>
@@ -357,18 +582,35 @@ export function App() {
         </div>
       ) : (
         <div className="columns">
-          <Sidebar accounts={view.accounts} colors={colors} counts={counts} total={all.length} mailbox={mailbox}
+          <Sidebar accounts={view.accounts} colors={colors} counts={counts} total={all.length} labels={labels} mailbox={mailbox}
             onSelect={setMailbox} onSignIn={signIn} signingIn={signingIn} />
-          <ThreadList title={title} threads={threads} selected={selected}
+          <ThreadList title={title} threads={threads} selected={selected} marked={marked}
+            empty={mailbox?.label ? "Nothing here" : "Inbox zero"}
             onSelect={(k) => { setSelected(k); setReading(false); }}
-            accounts={accounts} colors={colors} loading={anySignedIn && inbox.isLoading}>
+            accounts={accounts} colors={colors} loading={anySignedIn && (mailbox?.label ? labelView.isLoading : inbox.isLoading)}>
             <Status note={note} errors={errors} />
           </ThreadList>
           <main className="pane">
             <div className="toolbar" role="toolbar" aria-label="Conversation actions">
-              <button className="iconbtn" data-tip="Archive (a)" aria-label="Archive" aria-disabled={!current}
-                onClick={() => current && archive.mutate(current)}>
+              <button className="iconbtn" data-tip={`Archive${which} (a)`} aria-label="Archive" aria-disabled={!current}
+                onClick={() => perform(targets(), archiveOp, "Archived")}>
                 <Icon name="archive" color="var(--green)" />
+              </button>
+              <button className="iconbtn" data-tip={`Delete${which} (d)`} aria-label="Delete" aria-disabled={!current}
+                onClick={() => perform(targets(), { kind: "trash", back: false }, "Deleted")}>
+                <Icon name="trash" color="var(--red)" />
+              </button>
+              <button className="iconbtn" data-tip={`Move${which} to label (m)`} aria-label="Move to label" aria-disabled={!current}
+                onClick={openMovePicker}>
+                <Icon name="tag" color="var(--mauve)" />
+              </button>
+              <button className="iconbtn" data-tip={`${current?.starred ? "Unstar" : "Star"}${which} (s)`} aria-label="Star"
+                aria-disabled={!current} aria-pressed={current?.starred ?? undefined} onClick={toggleStar}>
+                <Icon name="star" color="var(--yellow)" fill={current?.starred ? "var(--yellow)" : "none"} />
+              </button>
+              <button className="iconbtn" data-tip={`Mark${which} ${current?.unread ? "read" : "unread"} (u)`} aria-label="Read or unread"
+                aria-disabled={!current} onClick={toggleUnread}>
+                <Icon name="unread" color="var(--blue)" />
               </button>
               <button className="iconbtn" data-tip="Undo (U)" aria-label="Undo" onClick={undo}>
                 <Icon name="undo" color="var(--subtext1)" />
@@ -410,6 +652,11 @@ export function App() {
           </main>
         </div>
       )}
+      {picker && (
+        <Picker<Label> title={picker.mode === "move" ? `Move to label in ${accounts.get(picker.account)?.name ?? picker.account}` : `Go to a label in ${accounts.get(picker.account)?.name ?? picker.account}`}
+          items={labels.get(picker.account) ?? []} allowCreate={picker.mode === "move"} onPick={onPick} onClose={() => setPicker(null)} />
+      )}
+      {help && <CheatSheet labelKeys={labelKeys} onClose={() => setHelp(false)} />}
     </div>
   );
 }

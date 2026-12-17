@@ -4,10 +4,14 @@ import { listDate } from "../format";
 import { key } from "../inbox";
 import { Icon } from "./Icon";
 
-export function ThreadList({ title, threads, selected, onSelect, accounts, colors, loading, children }: {
+export function ThreadList({ title, threads, selected, marked, empty, onSelect, accounts, colors, loading, children }: {
   title: string;
   threads: Thread[];
   selected: string | null;
+  /** Rows marked with x. */
+  marked: Set<string>;
+  /** What an empty list says. */
+  empty: string;
   onSelect: (k: string) => void;
   accounts: Map<string, Account>;
   colors: Map<string, string>;
@@ -27,7 +31,7 @@ export function ThreadList({ title, threads, selected, onSelect, accounts, color
         <span>{threads.length} conversations</span>
       </div>
       {threads.length === 0 ? (
-        <div className="empty">{loading ? "Loading…" : "Inbox zero"}</div>
+        <div className="empty">{loading ? "Loading…" : empty}</div>
       ) : (
         <div className="rows" role="listbox" aria-label={title}>
           {threads.map((t) => {
@@ -36,8 +40,8 @@ export function ThreadList({ title, threads, selected, onSelect, accounts, color
             const isSel = k === selected;
             return (
               <button key={k} ref={isSel ? selectedRef : undefined} role="option" aria-selected={isSel}
-                className={`row${isSel ? " selected" : ""}${t.unread ? " unread" : ""}`} onClick={() => onSelect(k)}>
-                <span className="dot">{t.unread && <i aria-label="Unread" />}</span>
+                className={`row${isSel ? " selected" : ""}${t.unread ? " unread" : ""}${marked.has(k) ? " marked" : ""}`} onClick={() => onSelect(k)}>
+                <span className="dot">{marked.has(k) ? <i className="mark" aria-label="Marked" /> : t.unread && <i aria-label="Unread" />}</span>
                 <span className="main">
                   <span className="line">
                     <span className="from">{t.from}</span>

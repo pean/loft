@@ -9,6 +9,7 @@ const view: AppView = {
   configPath: "/Users/p/.config/loft/config.toml",
   error: null,
   pollSeconds: 60,
+  labelKeys: { r: "Receipts" },
   accounts: [
     { email: "me@acme.example", group: "Work", name: "Acme", signedIn: true },
     { email: "me@gmail.com", group: "Personal", name: "Private", signedIn: false },
@@ -56,8 +57,15 @@ function setup() {
     switch (cmd) {
       case "app_state": return view;
       case "inbox": return inbox;
-      case "archive": if (archiveFails) throw "network down"; return null;
-      case "unarchive": return null;
+      case "modify_labels": {
+        const a = args as { remove: string[] };
+        if (archiveFails && a.remove.includes("INBOX")) throw "network down";
+        return null;
+      }
+      case "trash": return null;
+      case "labels": return [{ id: "Label_1", name: "Receipts" }, { id: "Label_2", name: "Travel" }];
+      case "label_threads": return [thread("t9", "Hotel booking", 1000)];
+      case "create_label": return { id: "Label_3", name: (args as { name: string }).name };
       case "thread": return conversation((args as { thread: string }).thread);
       case "mark_read": return null;
       case "images_off": return imagesOff;
@@ -98,11 +106,11 @@ describe("App", () => {
     await press("a");
     await waitFor(() => expect(row(/Q1 planning/)).toBeNull());
     expect(screen.getByText(/Archived "Q1 planning"/)).toBeTruthy();
-    expect(calls).toContainEqual(["archive", { account: "me@acme.example", thread: "t1" }]);
+    expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t1", add: [], remove: ["INBOX"] }]);
 
     await press("U", true);
     await waitFor(() => expect(row(/Q1 planning/)).toBeTruthy());
-    expect(calls).toContainEqual(["unarchive", { account: "me@acme.example", thread: "t1" }]);
+    expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t1", add: ["INBOX"], remove: [] }]);
   });
 
   it("puts the row back and shows a red line when archive fails", async () => {
@@ -132,7 +140,7 @@ describe("App", () => {
     setup();
     await screen.findByText("One note on hiring.");
     await key("Enter", "Enter");
-    await waitFor(() => expect(calls).toContainEqual(["mark_read", { account: "me@acme.example", thread: "t1" }]));
+    await waitFor(() => expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t1", add: [], remove: ["UNREAD"] }]));
     await press("k");
     await press("o");
     expect(await screen.findByText("https://example.com/agenda")).toBeTruthy();
@@ -160,5 +168,64 @@ describe("App", () => {
     await screen.findByRole("option", { name: /Q1 planning/ });
     fireEvent.mouseOver(screen.getByRole("button", { name: "Archive" }));
     expect(await screen.findByRole("tooltip")).toHaveProperty("textContent", "Archive (a)");
+  });
+  it("x marks rows and d deletes all marked, U brings them back", async () => {
+    setup();
+    await screen.findByRole("option", { name: /Q1 planning/ });
+    await press("x");
+    await press("x");
+    await press("d");
+    await waitFor(() => expect(row(/Q1 planning/)).toBeNull());
+    expect(row(/Offsite venue/)).toBeNull();
+    expect(screen.getByText("Deleted 2 conversations")).toBeTruthy();
+    expect(calls).toContainEqual(["trash", { account: "me@acme.example", thread: "t2", back: false }]);
+    await press("U", true);
+    await waitFor(() => expect(row(/Offsite venue/)).toBeTruthy());
+    expect(calls).toContainEqual(["trash", { account: "me@acme.example", thread: "t1", back: true }]);
+  });
+
+  it("s stars and u toggles unread", async () => {
+    setup();
+    await screen.findByText("One note on hiring.");
+    await press("s");
+    expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t1", add: ["STARRED"], remove: [] }]);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Star" }).getAttribute("aria-pressed")).toBe("true"));
+    await press("u");
+    expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t1", add: [], remove: ["UNREAD"] }]);
+    await press("u");
+    expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t1", add: ["UNREAD"], remove: [] }]);
+  });
+
+  it("M then a configured key moves to that label", async () => {
+    setup();
+    await screen.findByRole("option", { name: /Q1 planning/ });
+    await waitFor(() => expect(calls.some(([c]) => c === "labels")).toBe(true));
+    await press("M", true);
+    await press("r");
+    await waitFor(() => expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t1", add: ["Label_1"], remove: ["INBOX"] }]));
+    await waitFor(() => expect(row(/Q1 planning/)).toBeNull());
+  });
+
+  it("m opens a picker that moves to the chosen label", async () => {
+    setup();
+    await screen.findByRole("option", { name: /Q1 planning/ });
+    await press("m");
+    const input = await screen.findByRole("textbox", { name: /Move to label/ });
+    fireEvent.change(input, { target: { value: "trav" } });
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+    await waitFor(() => expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t1", add: ["Label_2"], remove: ["INBOX"] }]));
+  });
+
+  it("shows a label from the sidebar and the cheat sheet on ?", async () => {
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: /Travel/ }));
+    expect(await screen.findByRole("option", { name: /Hotel booking/ })).toBeTruthy();
+    expect(calls).toContainEqual(["label_threads", { account: "me@acme.example", label: "Label_2" }]);
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "?", code: "Slash", shiftKey: true });
+    });
+    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
+    await key("Escape", "Escape");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

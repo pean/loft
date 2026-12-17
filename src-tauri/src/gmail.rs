@@ -251,17 +251,22 @@ fn stale<'a>(listed: &'a [ThreadRef], cache: &Cache) -> Vec<&'a ThreadRef> {
         .collect()
 }
 
-/// The newest inbox conversations of one account. Only threads that changed
-/// since `cache` was filled are fetched; returns the rows and the new cache.
-pub async fn inbox(
+/// The newest conversations with a label (INBOX for the inbox) in one
+/// account. Only threads that changed since `cache` was filled are fetched;
+/// returns the rows and the new cache.
+pub async fn list(
     http: &reqwest::Client,
     token: &str,
     account: &str,
+    label: &str,
     cache: &Cache,
 ) -> Result<(Vec<ThreadSummary>, Cache), ApiError> {
+    if !is_label_id(label) {
+        return Err(ApiError::Other(format!("not a Gmail label id: {label:?}")));
+    }
     let r = http
         .get(format!("{API}/threads"))
-        .query(&[("labelIds", "INBOX"), ("maxResults", &PAGE.to_string())])
+        .query(&[("labelIds", label), ("maxResults", &PAGE.to_string())])
         .bearer_auth(token)
         .send()
         .await
@@ -395,6 +400,106 @@ pub fn is_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric())
 }
 
+/// Label ids: INBOX, STARRED, … or Label_123 for your own.
+pub fn is_label_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Label {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Deserialize)]
+struct RawLabel {
+    id: String,
+    name: String,
+    #[serde(rename = "type", default)]
+    kind: String,
+}
+
+#[derive(Deserialize)]
+struct LabelList {
+    #[serde(default)]
+    labels: Vec<RawLabel>,
+}
+
+/// Your own labels, sorted by name. One quota unit.
+pub async fn labels(http: &reqwest::Client, token: &str) -> Result<Vec<Label>, ApiError> {
+    let r = http
+        .get(format!("{API}/labels"))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))?;
+    let list: LabelList = check(r)
+        .await?
+        .json()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))?;
+    let mut out: Vec<Label> = list
+        .labels
+        .into_iter()
+        .filter(|l| l.kind == "user")
+        .map(|l| Label {
+            id: l.id,
+            name: l.name,
+        })
+        .collect();
+    out.sort_by_key(|l| l.name.to_lowercase());
+    Ok(out)
+}
+
+pub async fn create_label(
+    http: &reqwest::Client,
+    token: &str,
+    name: &str,
+) -> Result<Label, ApiError> {
+    let r = http
+        .post(format!("{API}/labels"))
+        .bearer_auth(token)
+        .json(&serde_json::json!({
+            "name": name,
+            "labelListVisibility": "labelShow",
+            "messageListVisibility": "show"
+        }))
+        .send()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))?;
+    let l: RawLabel = check(r)
+        .await?
+        .json()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))?;
+    Ok(Label {
+        id: l.id,
+        name: l.name,
+    })
+}
+
+/// Moves a thread to the trash, or back out of it.
+pub async fn trash(
+    http: &reqwest::Client,
+    token: &str,
+    thread: &str,
+    back: bool,
+) -> Result<(), ApiError> {
+    if !is_id(thread) {
+        return Err(ApiError::Other(format!(
+            "not a Gmail thread id: {thread:?}"
+        )));
+    }
+    let action = if back { "untrash" } else { "trash" };
+    let r = http
+        .post(format!("{API}/threads/{thread}/{action}"))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))?;
+    check(r).await.map(|_| ())
+}
+
 /// Adds and removes labels on every message of a thread.
 pub async fn modify(
     http: &reqwest::Client,
@@ -452,6 +557,9 @@ mod tests {
         assert!(!is_id(""));
         assert!(!is_id("../../messages/1/trash"));
         assert!(!is_id("abc?x=1"));
+        assert!(is_label_id("Label_123"));
+        assert!(is_label_id("INBOX"));
+        assert!(!is_label_id("Label/../x"));
     }
 
     fn thread(json: &str) -> Thread {

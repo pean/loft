@@ -14,6 +14,10 @@ const PATHS = {
   file: "M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8ZM14 3v5h5",
   clip: "m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7",
   back: "M15 6l-6 6 6 6",
+  tag: "M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9ZM7.5 7.5h.01",
+  trash: "M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14",
+  unread: "M3 6h18v12H3zM3 7l9 6 9-6",
+  help: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01",
 } as const;
 
 export type IconName = keyof typeof PATHS;

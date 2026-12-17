@@ -14,6 +14,13 @@ export interface AppView {
   error: string | null;
   accounts: Account[];
   pollSeconds: number;
+  /** Key after M → label name. */
+  labelKeys: Record<string, string>;
+}
+
+export interface Label {
+  id: string;
+  name: string;
 }
 
 export interface Thread {
@@ -81,10 +88,13 @@ export const api = {
   reloadConfig: () => invoke<AppView>("reload_config"),
   signIn: (email: string) => invoke<AppView>("sign_in", { email }),
   inbox: () => invoke<Inbox>("inbox"),
-  archive: (t: Ref) => invoke<void>("archive", { account: t.account, thread: t.id }),
-  unarchive: (t: Ref) => invoke<void>("unarchive", { account: t.account, thread: t.id }),
+  modifyLabels: (t: Ref, add: string[], remove: string[]) =>
+    invoke<void>("modify_labels", { account: t.account, thread: t.id, add, remove }),
+  trash: (t: Ref, back: boolean) => invoke<void>("trash", { account: t.account, thread: t.id, back }),
+  labels: (account: string) => invoke<Label[]>("labels", { account }),
+  createLabel: (account: string, name: string) => invoke<Label>("create_label", { account, name }),
+  labelThreads: (account: string, label: string) => invoke<Thread[]>("label_threads", { account, label }),
   thread: (t: Ref) => invoke<Conversation>("thread", { account: t.account, thread: t.id }),
-  markRead: (t: Ref) => invoke<void>("mark_read", { account: t.account, thread: t.id }),
   imagesOff: () => invoke<string[]>("images_off"),
   setImages: (sender: string, on: boolean) => invoke<string[]>("set_images", { sender, on }),
   openLink: (url: string) => invoke<void>("open_link", { url }),

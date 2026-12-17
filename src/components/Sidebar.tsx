@@ -1,22 +1,23 @@
 import { useState } from "react";
-import type { Account } from "../api";
+import type { Account, Label } from "../api";
 import { grouped } from "../format";
 import { Icon } from "./Icon";
 
-/** null = All inboxes; otherwise one account's email. */
-export type Mailbox = string | null;
+/** null = All inboxes; otherwise one account's inbox, or one of its labels. */
+export type Mailbox = { account: string; label?: Label } | null;
 
-export function Sidebar({ accounts, colors, counts, total, mailbox, onSelect, onSignIn, signingIn }: {
+export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSelect, onSignIn, signingIn }: {
   accounts: Account[];
   colors: Map<string, string>;
   counts: Map<string, number>;
   total: number;
+  labels: Map<string, Label[]>;
   mailbox: Mailbox;
   onSelect: (m: Mailbox) => void;
   onSignIn: (email: string) => void;
   signingIn: string | null;
 }) {
-  // Folded sections, by "g:<group>" and "a:<email>". Everything starts open.
+  // Folded sections, by "g:<group>", "a:<email>" and "l:<email>". Everything starts open.
   const [folded, setFolded] = useState<Set<string>>(new Set());
   const toggle = (k: string) =>
     setFolded((f) => {
@@ -29,7 +30,7 @@ export function Sidebar({ accounts, colors, counts, total, mailbox, onSelect, on
   return (
     <nav className="sidebar" aria-label="Mailboxes">
       <button className={`side-item${mailbox === null ? " active" : ""}`} onClick={() => onSelect(null)}
-        data-tip="Every account's inbox in one list">
+        data-tip="Every account's inbox in one list (gi)">
         <Icon name="inbox" size={15} />
         <span style={{ flex: 1 }}>All inboxes</span>
         <span className="count">{total}</span>
@@ -60,11 +61,35 @@ export function Sidebar({ accounts, colors, counts, total, mailbox, onSelect, on
                     {aOpen && (
                       <div className="account-body">
                         {a.signedIn ? (
-                          <button className={`side-item${mailbox === a.email ? " active" : ""}`} onClick={() => onSelect(a.email)}
-                            data-tip={`Only ${a.name}'s inbox`}>
-                            <Icon name="inbox" size={13} color="var(--blue)" />
-                            <span style={{ flex: 1 }}>Inbox</span>
-                          </button>
+                          <>
+                            <button className={`side-item${mailbox?.account === a.email && !mailbox.label ? " active" : ""}`}
+                              onClick={() => onSelect({ account: a.email })}
+                              data-tip={`Only ${a.name}'s inbox (g${accounts.indexOf(a) + 1})`}>
+                              <Icon name="inbox" size={13} color="var(--blue)" />
+                              <span style={{ flex: 1 }}>Inbox</span>
+                            </button>
+                            {(labels.get(a.email)?.length ?? 0) > 0 && (() => {
+                              const lOpen = !folded.has(`l:${a.email}`);
+                              return (
+                                <>
+                                  <button className="side-item labels-head" aria-expanded={lOpen} onClick={() => toggle(`l:${a.email}`)}
+                                    data-tip={`${lOpen ? "Fold" : "Unfold"} ${a.name}'s labels`}>
+                                    <Icon name="chevron" size={11} className={`chev${lOpen ? " open" : ""}`} />
+                                    Labels
+                                  </button>
+                                  {lOpen && labels.get(a.email)!.map((l) => (
+                                    <button key={l.id}
+                                      className={`side-item label${mailbox?.account === a.email && mailbox.label?.id === l.id ? " active" : ""}`}
+                                      onClick={() => onSelect({ account: a.email, label: l })}
+                                      data-tip={`${l.name} in ${a.name}`}>
+                                      <Icon name="tag" size={12} color="var(--mauve)" />
+                                      <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{l.name}</span>
+                                    </button>
+                                  ))}
+                                </>
+                              );
+                            })()}
+                          </>
                         ) : (
                           <button className="side-item sign-in" disabled={signingIn !== null} onClick={() => onSignIn(a.email)}
                             data-tip={`Sign in as ${a.email} in your browser`}>
