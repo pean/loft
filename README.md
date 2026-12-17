@@ -36,7 +36,9 @@ Four Gmail accounts in one unified inbox, keyboard first, dark only.
 ## Status
 
 Config, sign-in, the unified inbox, triage with undo, labels, the
-conversation view, and the composer. Search comes next. `?` in the app lists
+conversation view, the composer, and search. `/` searches with Gmail's own
+syntax (`from:anna has:attachment`), in the account whose inbox is open or in
+all of them. Esc goes back. `?` in the app lists
 every key.
 
 ## Setup

@@ -84,8 +84,14 @@ export function App() {
   const [marked, setMarked] = useState<Set<string>>(new Set());
   const [picker, setPicker] = useState<PickerState | null>(null);
   const [help, setHelp] = useState(false);
+  // A Gmail search, in the mailbox's account or in all of them.
+  const [search, setSearch] = useState<{ query: string; account: string | null } | null>(null);
+  const [searchText, setSearchText] = useState("");
+  const searchRef = useRef<HTMLInputElement | null>(null);
   const setMailbox = (m: Mailbox) => {
     setMailboxState(m);
+    setSearch(null);
+    setSearchText("");
     setMarked(new Set());
     setReading(false);
   };
@@ -111,8 +117,18 @@ export function App() {
     retry: false,
     refetchInterval: (view?.pollSeconds ?? 60) * 1000,
   });
-  const viewKey: QueryKey = mailbox?.label ? ["label", mailbox.account, mailbox.label.id] : ["inbox"];
-  const threads = mailbox?.label ? (labelView.data ?? []) : visible(all, mailbox?.account ?? null);
+  const searchKey: QueryKey = ["search", search?.account ?? "", search?.query ?? ""];
+  const searchView = useQuery({
+    queryKey: searchKey,
+    queryFn: () => api.search(search!.query, search!.account),
+    enabled: !!search,
+    retry: false,
+    staleTime: 60 * 1000,
+  });
+  const viewKey: QueryKey = search ? searchKey : mailbox?.label ? ["label", mailbox.account, mailbox.label.id] : ["inbox"];
+  const threads = search
+    ? (searchView.data?.threads ?? [])
+    : mailbox?.label ? (labelView.data ?? []) : visible(all, mailbox?.account ?? null);
 
   // Each signed-in account's own labels, for the sidebar, m and M.
   const signedIn = (view?.accounts ?? []).filter((a) => a.signedIn);
@@ -197,12 +213,15 @@ export function App() {
     for (const [qkey] of qc.getQueriesData<Thread[]>({ queryKey: ["label"] })) {
       out.push({ qkey, account: qkey[1] as string, label: qkey[2] as string });
     }
+    // search results stay through archive and labels, like in Gmail; only delete takes them out
+    for (const [qkey] of qc.getQueriesData<Inbox>({ queryKey: ["search"] })) out.push({ qkey, label: "" });
     return out;
   }
+  const inboxShaped = (qkey: QueryKey) => qkey[0] === "inbox" || qkey[0] === "search";
   const getList = (qkey: QueryKey): Thread[] | undefined =>
-    qkey[0] === "inbox" ? qc.getQueryData<Inbox>(qkey)?.threads : qc.getQueryData<Thread[]>(qkey);
+    inboxShaped(qkey) ? qc.getQueryData<Inbox>(qkey)?.threads : qc.getQueryData<Thread[]>(qkey);
   const setList = (qkey: QueryKey, list: Thread[]) =>
-    qkey[0] === "inbox"
+    inboxShaped(qkey)
       ? qc.setQueryData<Inbox>(qkey, (old) => (old ? { ...old, threads: list } : old))
       : qc.setQueryData<Thread[]>(qkey, list);
 
@@ -251,6 +270,7 @@ export function App() {
     if (targets.length === 0) return;
     await qc.cancelQueries({ queryKey: ["inbox"] });
     await qc.cancelQueries({ queryKey: ["label"] });
+    await qc.cancelQueries({ queryKey: ["search"] });
     const { threads, selected, viewKey } = latest.current;
     const removed = applyLocal(targets, op);
     // the next row takes the place of a selected row that left this view
@@ -492,6 +512,21 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, mailbox]);
 
+  function runSearch() {
+    const query = searchText.trim();
+    if (!query) return clearSearch();
+    setSearch({ query, account: latest.current.mailbox?.account ?? null });
+    setMarked(new Set());
+    setReading(false);
+    searchRef.current?.blur();
+  }
+  function clearSearch() {
+    setSearch(null);
+    setSearchText("");
+    setMarked(new Set());
+    searchRef.current?.blur();
+  }
+
   const keptUnread = useRef<string | null>(null);
   // Read after a few seconds on screen, or at once when opened with Enter.
   // A conversation you just marked unread stays unread while it's selected.
@@ -566,7 +601,7 @@ export function App() {
 
   // Keys see the latest state through a ref, so they are bound once
   // (again when the config's label keys change).
-  const state = { threads, selected, current, conversation, reading, focusMsg, imagesOff, marked, mailbox, viewKey,
+  const state = { search, threads, selected, current, conversation, reading, focusMsg, imagesOff, marked, mailbox, viewKey,
     labels, labelKeys, accounts, view, reloadConfig, setImages, openAttachment, downloadAll };
   const latest = useRef(state);
   latest.current = state;
@@ -590,7 +625,13 @@ export function App() {
             setHelp(false);
             setPicker(null);
           } else if (latest.current.reading) setReading(false);
-          else setMarked(new Set());
+          else if (latest.current.marked.size) setMarked(new Set());
+          else if (latest.current.search) clearSearch();
+        },
+        search: () => {
+          setReading(false);
+          searchRef.current?.focus();
+          searchRef.current?.select();
         },
         allInboxes: () => setMailbox(null),
         accountInbox: (n) => {
@@ -696,6 +737,13 @@ export function App() {
       action: p.signIn ? { label: "Sign in", run: () => signIn(p.account), tip: `Sign in as ${p.account} in your browser` } : undefined,
     });
   }
+  if (search && searchView.error) {
+    errors.push({ id: "search", text: `Search failed: ${searchView.error}`,
+      action: { label: "Retry", run: () => searchView.refetch(), tip: "Search again" } });
+  }
+  for (const p of search ? (searchView.data?.problems ?? []) : []) {
+    errors.push({ id: `search:${p.account}`, text: `Search in ${accounts.get(p.account)?.name ?? p.account}: ${p.message}` });
+  }
   if (labelView.error && mailbox?.label) {
     errors.push({ id: "label", text: `Couldn't load ${mailbox.label.name}: ${labelView.error}`,
       action: { label: "Retry", run: () => labelView.refetch(), tip: "Load the label again" } });
@@ -711,7 +759,9 @@ export function App() {
   const currentAccount = current ? accounts.get(current.account) : undefined;
   const focusedSender = conversation?.messages[focusMsg]?.fromEmail || null;
   const mailboxName = mailbox ? accounts.get(mailbox.account)?.name ?? mailbox.account : "";
-  const title = mailbox === null ? "All inboxes" : mailbox.label ? `${mailbox.label.name} · ${mailboxName}` : `${mailboxName} inbox`;
+  const title = search
+    ? `“${search.query}” in ${search.account ? accounts.get(search.account)?.name ?? search.account : "all accounts"}`
+    : mailbox === null ? "All inboxes" : mailbox.label ? `${mailbox.label.name} · ${mailboxName}` : `${mailboxName} inbox`;
   const marks = threads.filter((t) => marked.has(key(t))).length;
   const which = marks ? ` ${marks} marked` : "";
 
@@ -722,6 +772,28 @@ export function App() {
         <button className="newmail" data-tip="New mail (c)" onClick={composeNew}>
           <Icon name="pen" size={14} /> New mail
         </button>
+        <span className="spacer" data-tauri-drag-region />
+        <div className={`search${search ? " active" : ""}`}>
+          <Icon name="search" size={14} />
+          <input ref={searchRef} aria-label="Search mail" placeholder="Search mail ( / )" value={searchText}
+            spellCheck={false}
+            onChange={(e) => setSearchText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                runSearch();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                clearSearch();
+              }
+            }} />
+          {search && (
+            <button className="x" aria-label="Clear search" data-tip="Clear search (Esc)" onClick={clearSearch}>
+              <Icon name="close" size={12} />
+            </button>
+          )}
+        </div>
         <span className="spacer" data-tauri-drag-region />
         <button className="iconbtn" data-tip="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" onClick={() => setHelp(true)}>
           <Icon name="help" size={15} />
@@ -742,9 +814,9 @@ export function App() {
           <Sidebar accounts={view.accounts} colors={colors} counts={counts} total={all.length} labels={labels} mailbox={mailbox}
             onSelect={setMailbox} onSignIn={signIn} signingIn={signingIn} />
           <ThreadList title={title} threads={threads} selected={selected} marked={marked}
-            empty={mailbox?.label ? "Nothing here" : "Inbox zero"}
+            empty={search ? "No conversations match" : mailbox?.label ? "Nothing here" : "Inbox zero"}
             onSelect={(k) => { setSelected(k); setReading(false); }}
-            accounts={accounts} colors={colors} loading={anySignedIn && (mailbox?.label ? labelView.isLoading : inbox.isLoading)}>
+            accounts={accounts} colors={colors} loading={anySignedIn && (search ? searchView.isLoading : mailbox?.label ? labelView.isLoading : inbox.isLoading)}>
             <Status note={note} errors={errors} />
           </ThreadList>
           <main className="pane">

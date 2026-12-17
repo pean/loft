@@ -26,6 +26,10 @@ pub struct AccountState {
     /// Labels listed in full this session (the inbox always is).
     #[serde(skip)]
     pub listed: HashSet<String>,
+    /// Threads found by search this session. Kept apart from `threads`,
+    /// which history keeps current only for the labels loft lists.
+    #[serde(skip)]
+    pub found: HashMap<String, Thread>,
 }
 
 /// What history says loft must fetch.
@@ -178,6 +182,39 @@ pub async fn list_label(
     st.threads.extend(fresh);
     st.listed.insert(label.to_string());
     Ok(())
+}
+
+/// Threads matching a Gmail search. Known threads that haven't changed
+/// cost nothing beyond the search itself.
+pub async fn search(
+    http: &reqwest::Client,
+    token: &str,
+    st: &mut AccountState,
+    account: &str,
+    query: &str,
+) -> Result<Vec<ThreadSummary>, ApiError> {
+    let refs = gmail::search_refs(http, token, query).await?;
+    let mut missing = Vec::new();
+    for r in &refs {
+        let known = st.threads.get(&r.id).or_else(|| st.found.get(&r.id));
+        if known.is_none_or(|t| t.history_id != r.history_id) {
+            missing.push(r.id.clone());
+        }
+    }
+    for t in gmail::threads_meta(http, token, missing).await? {
+        st.found.insert(t.id.clone(), t);
+    }
+    let rows = refs
+        .iter()
+        .filter_map(|r| {
+            let t = match st.found.get(&r.id) {
+                Some(t) if t.history_id == r.history_id => t,
+                _ => st.threads.get(&r.id).or_else(|| st.found.get(&r.id))?,
+            };
+            gmail::summarize(account, t)
+        })
+        .collect();
+    Ok(gmail::merge(rows))
 }
 
 /// Puts the label's newest threads into `into`, fetching only those whose

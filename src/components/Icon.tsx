@@ -23,6 +23,7 @@ const PATHS = {
   trash: "M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14",
   unread: "M3 6h18v12H3zM3 7l9 6 9-6",
   help: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01",
+  search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM21 21l-5-5",
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -212,3 +212,10 @@ iframe.html { display: block; width: calc(100% - 32px); margin: 0 16px 16px; hei
 .msg-actions button { padding: 6px 12px; border-radius: 7px; border: 1px solid var(--surface1); background: var(--surface0); }
 .newmail { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--surface1); border-radius: 7px; background: var(--surface0); color: var(--text); }
 .newmail:hover { border-color: var(--blue); }
+.search { display: flex; align-items: center; gap: 6px; width: min(420px, 40vw); padding: 4px 8px; border: 1px solid var(--surface1); border-radius: 7px; background: var(--mantle); color: var(--overlay1); }
+.search:focus-within { border-color: var(--blue); color: var(--blue); }
+.search.active { border-color: var(--peach); color: var(--peach); }
+.search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; }
+.search input::placeholder { color: var(--overlay0); }
+.search .x { border: 0; background: transparent; color: var(--overlay1); padding: 0; display: flex; cursor: pointer; }
+.search .x:hover { color: var(--red); }

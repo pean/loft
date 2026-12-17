@@ -334,6 +334,52 @@ async fn create_label(
         .map_err(|e| api_problem(&state, &account, e).message)
 }
 
+/// Longest search loft sends to Gmail.
+const MAX_QUERY: usize = 500;
+
+/// Gmail search, in one account or in all signed-in ones.
+#[tauri::command]
+async fn search(
+    state: State<'_, AppState>,
+    query: String,
+    account: Option<String>,
+) -> Result<Inbox, String> {
+    let query = query.trim();
+    if query.is_empty() || query.len() > MAX_QUERY {
+        return Err("search must be 1 to 500 characters".into());
+    }
+    let (config, client) = state.snapshot()?;
+    let state = &*state;
+    let fetches = config
+        .accounts
+        .iter()
+        .filter(|a| account.as_deref().is_none_or(|x| x == a.email))
+        .filter(|a| state.tokens.has_refresh_token(&a.email))
+        .map(|a| {
+            let client = &client;
+            async move {
+                let token = token_for(state, client, &a.email).await?;
+                let acct = state.account(&a.email);
+                let mut st = acct.lock().await;
+                store::search(&state.http, &token, &mut st, &a.email, query)
+                    .await
+                    .map_err(|e| api_problem(state, &a.email, e))
+            }
+        });
+    let mut threads = Vec::new();
+    let mut problems = Vec::new();
+    for r in futures::future::join_all(fetches).await {
+        match r {
+            Ok(t) => threads.extend(t),
+            Err(p) => problems.push(p),
+        }
+    }
+    Ok(Inbox {
+        threads: gmail::merge(threads),
+        problems,
+    })
+}
+
 /// One account's conversations with a label.
 #[tauri::command]
 async fn label_threads(
@@ -777,6 +823,7 @@ pub fn run() {
             sign_in,
             inbox,
             inbox_cached,
+            search,
             pick_files,
             save_draft,
             send_draft,

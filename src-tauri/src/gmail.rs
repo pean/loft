@@ -266,6 +266,30 @@ pub async fn thread_refs(
     Ok(list.threads)
 }
 
+/// Results per account for a search. Each new one costs a 40-unit fetch.
+pub const SEARCH_PAGE: usize = 25;
+
+/// Threads matching a Gmail search, newest first. 10 quota units.
+pub async fn search_refs(
+    http: &reqwest::Client,
+    token: &str,
+    query: &str,
+) -> Result<Vec<ThreadRef>, ApiError> {
+    let r = http
+        .get(format!("{API}/threads"))
+        .query(&[("q", query), ("maxResults", &SEARCH_PAGE.to_string())])
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))?;
+    let list: ThreadList = check(r)
+        .await?
+        .json()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))?;
+    Ok(list.threads)
+}
+
 const META_FIELDS: &str = "id,labelIds,snippet,internalDate,payload/headers";
 
 /// One thread's metadata. 40 quota units.

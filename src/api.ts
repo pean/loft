@@ -118,6 +118,7 @@ export const api = {
   reloadConfig: () => invoke<AppView>("reload_config"),
   signIn: (email: string) => invoke<AppView>("sign_in", { email }),
   inbox: () => invoke<Inbox>("inbox"),
+  search: (query: string, account: string | null) => invoke<Inbox>("search", { query, account }),
   inboxCached: () => invoke<Inbox>("inbox_cached"),
   modifyLabels: (t: Ref, add: string[], remove: string[]) =>
     invoke<void>("modify_labels", { account: t.account, thread: t.id, add, remove }),

@@ -81,6 +81,7 @@ function setup() {
         return imagesOff;
       }
       case "open_in_gmail": return null;
+      case "search": return { threads: [thread("t7", "Old invoice", 500)], problems: [] };
       case "save_draft": return "r-1";
       case "send_draft":
         if (sendFails) throw "offline";
@@ -294,6 +295,43 @@ describe("App", () => {
       sendFails = false;
       fireEvent.click(screen.getByRole("button", { name: "Retry" }));
       await waitFor(() => expect(screen.queryByLabelText("To")).toBeNull());
+    });
+  });
+
+  describe("search", () => {
+    it("/ searches all accounts, delete takes a row out, Esc goes back to the inbox", async () => {
+      setup();
+      await screen.findByRole("option", { name: /Q1 planning/ });
+      await key("/", "Slash");
+      const box = screen.getByRole("textbox", { name: "Search mail" });
+      expect(document.activeElement).toBe(box);
+      fireEvent.change(box, { target: { value: "from:anna invoice" } });
+      fireEvent.keyDown(box, { key: "Enter", code: "Enter" });
+      expect(await screen.findByRole("option", { name: /Old invoice/ })).toBeTruthy();
+      expect(calls).toContainEqual(["search", { query: "from:anna invoice", account: null }]);
+      expect(row(/Q1 planning/)).toBeNull();
+      expect(screen.getByText(/“from:anna invoice” in all accounts/)).toBeTruthy();
+
+      await press("a");
+      expect(row(/Old invoice/)).toBeTruthy();
+      await press("d");
+      await waitFor(() => expect(row(/Old invoice/)).toBeNull());
+
+      await key("Escape", "Escape");
+      expect(await screen.findByRole("option", { name: /Q1 planning/ })).toBeTruthy();
+      expect((box as HTMLInputElement).value).toBe("");
+    });
+
+    it("searches only the account whose inbox is open", async () => {
+      setup();
+      await screen.findByRole("option", { name: /Q1 planning/ });
+      await key("g", "KeyG");
+      await key("1", "Digit1");
+      const box = screen.getByRole("textbox", { name: "Search mail" });
+      fireEvent.change(box, { target: { value: "hotel" } });
+      fireEvent.keyDown(box, { key: "Enter", code: "Enter" });
+      await waitFor(() => expect(calls).toContainEqual(["search", { query: "hotel", account: "me@acme.example" }]));
+      expect(await screen.findByText(/“hotel” in Acme/)).toBeTruthy();
     });
   });
 });

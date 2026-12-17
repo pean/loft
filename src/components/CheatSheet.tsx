@@ -9,6 +9,7 @@ const SECTIONS: [string, [string, string][]][] = [
     ["gi", "All inboxes"],
     ["g1 – g4", "One account's inbox"],
     ["gl", "Go to a label"],
+    ["/", "Search with Gmail's syntax, in this account or all; Esc clears"],
   ]],
   ["Triage", [
     ["a", "Archive"],
