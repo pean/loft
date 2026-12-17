@@ -185,7 +185,7 @@ export function App() {
     <div className="app">
       <header className="titlebar" data-tauri-drag-region>
         <span className="spacer" data-tauri-drag-region />
-        <button className="iconbtn" title="Reload config (Cmd-R)" aria-label="Reload config" onClick={reloadConfig}>
+        <button className="iconbtn" title="Reload config (Cmd-r)" aria-label="Reload config" onClick={reloadConfig}>
           <Icon name="reload" size={15} />
         </button>
       </header>
@@ -194,7 +194,7 @@ export function App() {
         <div className="notice">
           <p className="err">loft can't use its config.</p>
           <p><code>{view.error}</code></p>
-          <p>Fix <code>{view.configPath}</code> and press <span className="kbd">Cmd-R</span>.</p>
+          <p>Fix <code>{view.configPath}</code> and press <span className="kbd">Cmd-r</span>.</p>
         </div>
       ) : (
         <div className="columns">

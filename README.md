@@ -13,7 +13,7 @@ Four Gmail accounts in one unified inbox, keyboard first, dark only.
   core.
 - Gmail API only. Nothing is stored offline; the inbox is polled.
 - All configuration is one file, `~/.config/loft/config.toml`. There is no
-  settings screen. Edit the file and press `Cmd-R` to reload it.
+  settings screen. Edit the file and press `Cmd-r` to reload it.
 - OAuth refresh tokens live in the macOS Keychain (service `loft`), never in
   the config.
 
@@ -28,7 +28,7 @@ The conversation view, labels, composer and the rest of the keys come next.
 | `gg`, `G` | First / last            |
 | `a`       | Archive                 |
 | `U`       | Undo the last archive   |
-| `Cmd-R`   | Reload the config       |
+| `Cmd-r`   | Reload the config       |
 
 ## Setup
 
