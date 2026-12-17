@@ -16,7 +16,9 @@ Four Gmail accounts in one unified inbox, keyboard first, dark only.
 - Mail loft has loaded is kept in `~/Library/Caches/io.github.pean.loft/`,
   one folder per account, readable only by you: thread metadata, and each
   message's body once you've opened it. Sent mail never changes, so nothing
-  is fetched twice. Drafts aren't kept. Removing an account from the config
+  is fetched twice. Drafts aren't kept. In the background, loft fetches
+  inbox conversations you haven't opened yet, one every 3 seconds at most,
+  so opening them is instant. That never loads remote images. Removing an account from the config
   deletes its folder.
 - All configuration is one file, `~/.config/loft/config.toml`. There is no
   settings screen. Edit the file and press `Cmd-r` to reload it.

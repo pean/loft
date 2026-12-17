@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};
 
 use serde::Serialize;
-use tauri::State;
+use tauri::{Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 use auth::{Client, TokenError, Tokens};
@@ -356,14 +356,24 @@ async fn thread(
     account: String,
     thread: String,
 ) -> Result<message::ThreadView, String> {
-    let token = token(&state, &account).await?;
     if let Some(view) = cached_thread(&state, &account, &thread).await {
         return Ok(view);
     }
-    let full = gmail::thread_full(&state.http, &token, &thread)
+    let token = token(&state, &account).await?;
+    load_thread(&state, &account, &token, &thread)
         .await
-        .map_err(|e| api_problem(&state, &account, e).message)?;
-    let mut view = message::view(&account, &full);
+        .map_err(|e| api_problem(&state, &account, e).message)
+}
+
+/// Fetches a conversation with bodies and keeps its messages on disk.
+async fn load_thread(
+    state: &AppState,
+    account: &str,
+    token: &str,
+    thread: &str,
+) -> Result<message::ThreadView, ApiError> {
+    let full = gmail::thread_full(&state.http, token, thread).await?;
+    let mut view = message::view(account, &full);
     for m in &mut view.messages {
         let Some(html) = &m.html else { continue };
         let mut fetched: HashMap<String, Vec<u8>> = HashMap::new();
@@ -374,7 +384,7 @@ async fn thread(
         });
         for img in wanted.take(MAX_INLINE_FETCHES) {
             let id = img.attachment_id.clone().unwrap_or_default();
-            if let Ok(bytes) = gmail::attachment(&state.http, &token, &m.id, &id).await {
+            if let Ok(bytes) = gmail::attachment(&state.http, token, &m.id, &id).await {
                 fetched.insert(id, bytes);
             }
         }
@@ -384,9 +394,86 @@ async fn thread(
     }
     // Sent messages never change: keep them. Drafts are already left out.
     for m in &view.messages {
-        let _ = state.disk.save_body(&account, m);
+        let _ = state.disk.save_body(account, m);
     }
     Ok(view)
+}
+
+/// The inbox as last saved on disk, with no Gmail calls: shown at launch
+/// while the first sync runs.
+#[tauri::command]
+async fn inbox_cached(state: State<'_, AppState>) -> Result<Inbox, String> {
+    let (config, _) = state.snapshot()?;
+    let mut threads = Vec::new();
+    for a in &config.accounts {
+        if state.tokens.has_refresh_token(&a.email) {
+            threads.extend(state.account(&a.email).lock().await.rows(&a.email, "INBOX"));
+        }
+    }
+    Ok(Inbox {
+        threads: gmail::merge(threads),
+        problems: vec![],
+    })
+}
+
+/// One inbox conversation fetched every few seconds at most: 120 quota
+/// units each, which keeps an account well under Gmail's 6,000 a minute.
+const PREFETCH_EVERY: std::time::Duration = std::time::Duration::from_secs(3);
+/// How long to rest after Gmail asks loft to slow down.
+const PREFETCH_BACKOFF: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Fills the body cache for inbox conversations in the background, newest
+/// first, so opening them is instant.
+async fn prefetch(app: tauri::AppHandle) {
+    let mut failed: std::collections::HashSet<String> = Default::default();
+    loop {
+        tokio::time::sleep(PREFETCH_EVERY).await;
+        let state = app.state::<AppState>();
+        let Some((account, thread)) = next_uncached(&state, &failed).await else {
+            continue;
+        };
+        let Ok(token) = token(&state, &account).await else {
+            continue;
+        };
+        match load_thread(&state, &account, &token, &thread).await {
+            Ok(_) => {}
+            Err(ApiError::RateLimited) => tokio::time::sleep(PREFETCH_BACKOFF).await,
+            Err(_) => {
+                failed.insert(format!("{account}/{thread}"));
+            }
+        }
+    }
+}
+
+/// The newest inbox conversation, in any signed-in account, whose messages
+/// aren't all on disk yet.
+async fn next_uncached(
+    state: &AppState,
+    failed: &std::collections::HashSet<String>,
+) -> Option<(String, String)> {
+    let (config, _) = state.snapshot().ok()?;
+    let mut best: Option<(i64, String, String)> = None;
+    for a in &config.accounts {
+        if !state.tokens.has_refresh_token(&a.email) {
+            continue;
+        }
+        let acct = state.account(&a.email);
+        let st = acct.lock().await;
+        for t in st.threads.values() {
+            let msgs: Vec<_> = t.messages.iter().filter(|m| !m.has("DRAFT")).collect();
+            if !t.messages.iter().any(|m| m.has("INBOX"))
+                || failed.contains(&format!("{}/{}", a.email, t.id))
+                || msgs.iter().all(|m| state.disk.has_body(&a.email, &m.id))
+            {
+                continue;
+            }
+            let date = msgs.iter().map(|m| m.date()).max().unwrap_or(0);
+            if best.as_ref().is_none_or(|(d, _, _)| date > *d) {
+                best = Some((date, a.email.clone(), t.id.clone()));
+            }
+        }
+    }
+    best.map(|(_, a, t)| (a, t))
 }
 
 /// A conversation built from bodies on disk, when loft has every message.
@@ -560,11 +647,16 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(state)
+        .setup(|app| {
+            tauri::async_runtime::spawn(prefetch(app.handle().clone()));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             app_state,
             reload_config,
             sign_in,
             inbox,
+            inbox_cached,
             modify_labels,
             trash,
             labels,

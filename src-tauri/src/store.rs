@@ -273,6 +273,15 @@ impl Disk {
         serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
     }
 
+    pub fn has_body(&self, account: &str, message: &str) -> bool {
+        gmail::is_id(message)
+            && self
+                .account_dir(account)
+                .join("bodies")
+                .join(format!("{message}.json"))
+                .exists()
+    }
+
     pub fn save_body(&self, account: &str, m: &MessageView) -> Result<(), String> {
         if !gmail::is_id(&m.id) {
             return Err("not a Gmail message id".into());

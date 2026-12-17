@@ -57,6 +57,7 @@ function setup() {
     switch (cmd) {
       case "app_state": return view;
       case "inbox": return inbox;
+      case "inbox_cached": return { threads: [], problems: [] };
       case "modify_labels": {
         const a = args as { remove: string[] };
         if (archiveFails && a.remove.includes("INBOX")) throw "network down";

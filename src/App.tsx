@@ -56,6 +56,18 @@ export function App() {
     refetchInterval: (view?.pollSeconds ?? 60) * 1000,
   });
 
+  // At launch, show the inbox saved on disk while the first sync runs.
+  useEffect(() => {
+    if (!anySignedIn) return;
+    api.inboxCached().then(
+      (saved) => {
+        if (!qc.getQueryData(["inbox"]) && saved.threads.length) qc.setQueryData(["inbox"], saved);
+      },
+      () => {},
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anySignedIn]);
+
   const [mailbox, setMailboxState] = useState<Mailbox>(null);
   const [marked, setMarked] = useState<Set<string>>(new Set());
   const [picker, setPicker] = useState<PickerState | null>(null);
