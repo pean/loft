@@ -15,6 +15,8 @@
   --yellow: #f9e2af;
   --mauve: #cba6f7;
   --peach: #fab387;
+  --sky: #89dceb;
+  --lavender: #b4befe;
   color-scheme: dark;
 }
 
@@ -44,7 +46,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   display: grid; place-items: center; color: var(--subtext1);
 }
 .iconbtn:hover { background: var(--surface0); }
-.iconbtn:disabled { opacity: .4; cursor: default; background: transparent; }
+/* aria-disabled, not disabled: a disabled button gets no hover, so no tooltip */
+.iconbtn[aria-disabled="true"] { opacity: .4; cursor: default; background: transparent; }
 
 .columns { flex: 1; min-height: 0; display: flex; }
 
@@ -103,6 +106,43 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pane-body { flex: 1; overflow-y: auto; padding: 24px 32px; }
 .pane-body h2 { margin: 0 0 6px; font-size: 20px; font-weight: 600; }
 .muted { color: var(--subtext0); }
+.toolbar .sep { width: 1px; height: 20px; background: var(--surface1); margin: 0 6px; }
+.iconbtn[aria-pressed="true"] { background: var(--surface0); }
+
+.reader { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; padding-bottom: 48px; }
+.reader-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.reader-head h2 { flex: 1; margin: 0; font-size: 20px; font-weight: 600; line-height: 1.3; user-select: text; }
+.chip.big { font-size: 12px; padding: 2px 7px; }
+.message { border: 1px solid var(--surface0); border-radius: 10px; background: var(--mantle); overflow: hidden; }
+.message.focused { border-color: var(--blue); }
+.message-head {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 16px;
+  background: transparent; border: 0; text-align: left;
+}
+.message-head .avatar {
+  width: 28px; height: 28px; flex: none; border-radius: 14px; background: var(--surface1);
+  display: grid; place-items: center; font-size: 12px; font-weight: 600;
+}
+.message-head .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.message-head .name { font-weight: 500; }
+.message-head .name.unread { font-weight: 700; }
+.message-head .snip { color: var(--subtext0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.message-head .to { color: var(--subtext0); font-size: 12px; }
+.message-head .when { flex: none; font-size: 12px; color: var(--subtext0); }
+.plain { padding: 4px 16px 18px 56px; line-height: 1.6; color: var(--subtext1); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.plain a { color: var(--blue); }
+iframe.html { display: block; width: calc(100% - 32px); margin: 0 16px 16px; height: 120px; border: 0; border-radius: 8px; background: #eff1f5; }
+.files { padding: 0 16px 16px 56px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.file { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 7px; border: 1px solid var(--surface1); background: var(--surface0); }
+.file:hover { border-color: var(--overlay1); }
+.file.linkish { border: 0; background: transparent; color: var(--sky); padding: 6px 10px; white-space: normal; }
+
+.tooltip {
+  position: fixed; z-index: 10; transform: translateX(-50%); pointer-events: none;
+  background: var(--crust); color: var(--text); border: 1px solid var(--surface1); border-radius: 6px;
+  padding: 4px 8px; font-size: 12px; white-space: nowrap; box-shadow: 0 4px 12px rgb(0 0 0 / .35);
+}
+.tooltip.above { transform: translate(-50%, -100%); }
 
 .status { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 .status > div {

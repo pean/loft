@@ -126,7 +126,7 @@ pub fn summarize(account: &str, t: &Thread) -> Option<ThreadSummary> {
 }
 
 /// Gmail snippets are HTML-escaped.
-fn decode_entities(s: &str) -> String {
+pub(crate) fn decode_entities(s: &str) -> String {
     s.replace("&#39;", "'")
         .replace("&quot;", "\"")
         .replace("&lt;", "<")
@@ -325,6 +325,68 @@ pub async fn inbox(
     }
     let rows = next.values().filter_map(|c| c.summary.clone()).collect();
     Ok((rows, next))
+}
+
+/// A whole conversation with bodies. Costs 120 quota units, so the window
+/// asks for it only when a conversation is shown.
+pub async fn thread_full(
+    http: &reqwest::Client,
+    token: &str,
+    thread: &str,
+) -> Result<crate::message::FullThread, ApiError> {
+    if !is_id(thread) {
+        return Err(ApiError::Other(format!(
+            "not a Gmail thread id: {thread:?}"
+        )));
+    }
+    let r = http
+        .get(format!("{API}/threads/{thread}"))
+        .query(&[("format", "full")])
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))?;
+    check(r)
+        .await?
+        .json()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))
+}
+
+#[derive(Deserialize)]
+struct AttachmentBody {
+    #[serde(default)]
+    data: String,
+}
+
+/// An attachment's bytes.
+pub async fn attachment(
+    http: &reqwest::Client,
+    token: &str,
+    message: &str,
+    attachment: &str,
+) -> Result<Vec<u8>, ApiError> {
+    // attachment ids are long base64url strings, not hex
+    let ok = |s: &str| {
+        !s.is_empty()
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    };
+    if !is_id(message) || !ok(attachment) {
+        return Err(ApiError::Other("not a Gmail attachment id".into()));
+    }
+    let r = http
+        .get(format!("{API}/messages/{message}/attachments/{attachment}"))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))?;
+    let b: AttachmentBody = check(r)
+        .await?
+        .json()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))?;
+    Ok(crate::message::decode_data(&b.data))
 }
 
 /// Gmail ids are short hex strings. Anything else from the window is refused

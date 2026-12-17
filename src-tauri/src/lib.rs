@@ -1,6 +1,8 @@
 mod auth;
 mod config;
 mod gmail;
+mod message;
+mod prefs;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -26,6 +28,8 @@ struct AppState {
     http: reqwest::Client,
     /// Inbox rows per account, so a poll fetches only changed threads.
     cache: Mutex<HashMap<String, gmail::Cache>>,
+    images_path: PathBuf,
+    images: Mutex<prefs::Images>,
 }
 
 impl AppState {
@@ -234,16 +238,192 @@ async fn modify(
     add: &[&str],
     remove: &[&str],
 ) -> Result<(), String> {
+    let token = token(state, account).await?;
+    gmail::modify(&state.http, &token, thread, add, remove)
+        .await
+        .map_err(|e| api_problem(state, account, e).message)
+}
+
+/// Checks the account is in the config and hands out its access token.
+async fn token(state: &AppState, account: &str) -> Result<String, String> {
     let (config, client) = state.snapshot()?;
     config
         .account(account)
         .ok_or_else(|| format!("{account} is not in the config"))?;
-    let token = token_for(state, &client, account)
+    token_for(state, &client, account)
         .await
-        .map_err(|p| p.message)?;
-    gmail::modify(&state.http, &token, thread, add, remove)
+        .map_err(|p| p.message)
+}
+
+/// Inline images fetched per conversation, at most: each is a Gmail call.
+const MAX_INLINE_FETCHES: usize = 12;
+
+/// One conversation with its bodies, for the reader.
+#[tauri::command]
+async fn thread(
+    state: State<'_, AppState>,
+    account: String,
+    thread: String,
+) -> Result<message::ThreadView, String> {
+    let token = token(&state, &account).await?;
+    let full = gmail::thread_full(&state.http, &token, &thread)
+        .await
+        .map_err(|e| api_problem(&state, &account, e).message)?;
+    let mut view = message::view(&account, &full);
+    for m in &mut view.messages {
+        let Some(html) = &m.html else { continue };
+        let mut fetched: HashMap<String, Vec<u8>> = HashMap::new();
+        let wanted = m.inline.iter().filter(|i| {
+            i.data.is_none()
+                && i.attachment_id.is_some()
+                && html.contains(&format!("cid:{}", i.cid))
+        });
+        for img in wanted.take(MAX_INLINE_FETCHES) {
+            let id = img.attachment_id.clone().unwrap_or_default();
+            if let Ok(bytes) = gmail::attachment(&state.http, &token, &m.id, &id).await {
+                fetched.insert(id, bytes);
+            }
+        }
+        m.html = Some(message::embed_inline(html, &m.inline, &|id| {
+            fetched.get(id).cloned()
+        }));
+    }
+    Ok(view)
+}
+
+#[tauri::command]
+async fn mark_read(
+    state: State<'_, AppState>,
+    account: String,
+    thread: String,
+) -> Result<(), String> {
+    modify(&state, &account, &thread, &[], &["UNREAD"]).await
+}
+
+/// Senders with images turned off.
+#[tauri::command]
+fn images_off(state: State<'_, AppState>) -> Vec<String> {
+    state.images.lock().unwrap().off.iter().cloned().collect()
+}
+
+#[tauri::command]
+fn set_images(state: State<'_, AppState>, sender: String, on: bool) -> Result<Vec<String>, String> {
+    let mut images = state.images.lock().unwrap();
+    images.set(&sender, on);
+    images.save(&state.images_path)?;
+    Ok(images.off.iter().cloned().collect())
+}
+
+/// Opens a link from a mail in the default browser or mail handler.
+#[tauri::command]
+fn open_link(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    let lower = url.to_ascii_lowercase();
+    if !["https://", "http://", "mailto:"]
+        .iter()
+        .any(|s| lower.starts_with(s))
+    {
+        return Err(format!("loft only opens web and mail links, not {url}"));
+    }
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+/// Gmail on the web, signed in as the conversation's account.
+#[tauri::command]
+fn open_in_gmail(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    account: String,
+    thread: String,
+) -> Result<(), String> {
+    let (config, _) = state.snapshot()?;
+    config
+        .account(&account)
+        .ok_or_else(|| format!("{account} is not in the config"))?;
+    if !gmail::is_id(&thread) {
+        return Err("not a Gmail thread id".into());
+    }
+    let url = format!(
+        "https://mail.google.com/mail/?authuser={}#all/{thread}",
+        account.replace('@', "%40")
+    );
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+/// A file named `name` in `dir` that doesn't exist yet: `a.pdf`, `a (1).pdf`, …
+fn free_path(dir: &std::path::Path, name: &str) -> PathBuf {
+    let first = dir.join(name);
+    if !first.exists() {
+        return first;
+    }
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
+        _ => (name.to_string(), String::new()),
+    };
+    (1..)
+        .map(|n| dir.join(format!("{stem} ({n}){ext}")))
+        .find(|p| !p.exists())
+        .unwrap()
+}
+
+async fn fetch_attachment(
+    state: &AppState,
+    account: &str,
+    a: &message::Attachment,
+) -> Result<Vec<u8>, String> {
+    let token = token(state, account).await?;
+    gmail::attachment(&state.http, &token, &a.message_id, &a.attachment_id)
         .await
         .map_err(|e| api_problem(state, account, e).message)
+}
+
+/// Saves an attachment to loft's cache folder and opens it in its app.
+#[tauri::command]
+async fn open_attachment(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    account: String,
+    attachment: message::Attachment,
+) -> Result<(), String> {
+    let bytes = fetch_attachment(&state, &account, &attachment).await?;
+    if !gmail::is_id(&attachment.message_id) {
+        return Err("not a Gmail message id".into());
+    }
+    let dir = dirs::cache_dir()
+        .ok_or("no cache folder")?
+        .join("io.github.pean.loft/attachments")
+        .join(&attachment.message_id);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(message::safe_filename(&attachment.filename));
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    app.opener()
+        .open_path(path.to_string_lossy(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+/// Saves attachments to ~/Downloads; returns the file names used.
+#[tauri::command]
+async fn download_attachments(
+    state: State<'_, AppState>,
+    account: String,
+    attachments: Vec<message::Attachment>,
+) -> Result<Vec<String>, String> {
+    let dir = dirs::download_dir().ok_or("no Downloads folder")?;
+    let mut saved = Vec::new();
+    for a in &attachments {
+        let bytes = fetch_attachment(&state, &account, a).await?;
+        let path = free_path(&dir, &message::safe_filename(&a.filename));
+        std::fs::write(&path, bytes).map_err(|e| format!("can't save {}: {e}", path.display()))?;
+        saved.push(
+            path.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+        );
+    }
+    Ok(saved)
 }
 
 #[tauri::command]
@@ -276,6 +456,8 @@ pub fn run() {
             .build()
             .expect("http client"),
         cache: Mutex::new(HashMap::new()),
+        images: Mutex::new(prefs::Images::load(&prefs::default_path())),
+        images_path: prefs::default_path(),
     };
     state.load();
     tauri::Builder::default()
@@ -287,7 +469,15 @@ pub fn run() {
             sign_in,
             inbox,
             archive,
-            unarchive
+            unarchive,
+            thread,
+            mark_read,
+            images_off,
+            set_images,
+            open_link,
+            open_in_gmail,
+            open_attachment,
+            download_attachments
         ])
         .run(tauri::generate_context!())
         .expect("error while running loft");

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type Account, type AppView, type Inbox, type Thread } from "./api";
+import { api, type Account, type AppView, type Attachment, type Conversation, type Inbox, type Thread } from "./api";
 import { groupColors } from "./format";
 import { key, remove, restore, selectAfterRemove, visible } from "./inbox";
 import { bindKeys } from "./keymap";
@@ -8,8 +8,15 @@ import { Icon } from "./components/Icon";
 import { Sidebar, type Mailbox } from "./components/Sidebar";
 import { ThreadList } from "./components/ThreadList";
 import { Status, type ErrorLine, type Note } from "./components/Status";
+import { Reader } from "./components/Reader";
+import { Tooltip } from "./components/Tooltip";
 
 const NOTE_MS = 4000;
+/** Wait before loading a conversation, so j/k through the list stays cheap. */
+const SHOW_DELAY_MS = 150;
+/** Like Gmail: a conversation on screen this long counts as read. */
+const READ_AFTER_MS = 3000;
+const SCROLL_STEP = 60;
 
 interface Undo {
   thread: Thread;
@@ -36,6 +43,12 @@ export function App() {
   const [failures, setFailures] = useState<ErrorLine[]>([]);
   const [signingIn, setSigningIn] = useState<string | null>(null);
   const undoStack = useRef<Undo[]>([]);
+  // Reader: whether keys drive the conversation, which messages are open,
+  // and which one is selected.
+  const [reading, setReading] = useState(false);
+  const [openMsgs, setOpenMsgs] = useState<Set<string>>(new Set());
+  const [focusMsg, setFocusMsg] = useState(0);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const accounts = useMemo(() => new Map((view?.accounts ?? []).map((a) => [a.email, a] as [string, Account])), [view]);
   const colors = useMemo(() => groupColors((view?.accounts ?? []).map((a) => a.group)), [view]);
@@ -55,6 +68,43 @@ export function App() {
       setSelected(key(threads[0]));
     }
   }, [threads, selected]);
+
+  const current = threads.find((t) => key(t) === selected) ?? null;
+
+  // The conversation on screen: loaded once the selection rests, and again
+  // only when the thread changes (new message).
+  const [shown, setShown] = useState<Thread | null>(null);
+  useEffect(() => {
+    const t = setTimeout(() => setShown(current), SHOW_DELAY_MS);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current?.account, current?.id, current?.date, current?.count]);
+  const conversationQuery = useQuery({
+    queryKey: ["thread", shown?.account, shown?.id, shown?.date, shown?.count],
+    queryFn: () => api.thread(shown!),
+    enabled: !!shown,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const conversation: Conversation | null =
+    current && conversationQuery.data?.id === current.id && conversationQuery.data.account === current.account
+      ? conversationQuery.data
+      : null;
+
+  // A newly shown conversation opens its unread messages and the newest one.
+  useEffect(() => {
+    if (!conversation) return;
+    const ms = conversation.messages;
+    const open = new Set(ms.filter((m) => m.unread).map((m) => m.id));
+    if (ms.length) open.add(ms[ms.length - 1].id);
+    setOpenMsgs(open);
+    const firstUnread = ms.findIndex((m) => m.unread);
+    setFocusMsg(firstUnread >= 0 ? firstUnread : Math.max(0, ms.length - 1));
+    scrollRef.current?.scrollTo?.({ top: 0 });
+  }, [conversation?.id, conversation?.account]);
+
+  const imagesQuery = useQuery({ queryKey: ["imagesOff"], queryFn: api.imagesOff, staleTime: Infinity });
+  const imagesOff = useMemo(() => new Set(imagesQuery.data ?? []), [imagesQuery.data]);
 
   useEffect(() => {
     if (!note) return;
@@ -108,6 +158,56 @@ export function App() {
     },
   });
 
+  const markRead = useMutation({
+    mutationFn: (t: Thread) => api.markRead(t),
+    onMutate: (t) => setThreads((list) => list.map((x) => (key(x) === key(t) ? { ...x, unread: false } : x))),
+    onError: (e, t) => {
+      setThreads((list) => list.map((x) => (key(x) === key(t) ? { ...x, unread: true } : x)));
+      fail(`read:${key(t)}`, `Couldn't mark "${t.subject}" read: ${e}`);
+    },
+  });
+  // Read after a few seconds on screen, or at once when opened with Enter.
+  useEffect(() => {
+    if (!current?.unread || !conversation) return;
+    if (reading) {
+      markRead.mutate(current);
+      return;
+    }
+    const t = setTimeout(() => markRead.mutate(current), READ_AFTER_MS);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current?.account, current?.id, current?.unread, conversation, reading]);
+
+  const setImages = useMutation({
+    mutationFn: ({ sender, on }: { sender: string; on: boolean }) => api.setImages(sender, on),
+    onSuccess: (off, { sender, on }) => {
+      qc.setQueryData(["imagesOff"], off);
+      setNote({ id: Date.now(), text: `Images ${on ? "on" : "off"} for ${sender}` });
+    },
+    onError: (e) => fail("images", `Couldn't save the images choice: ${e}`),
+  });
+
+  const openLink = useCallback((url: string) => {
+    api.openLink(url).catch((e) => fail("link", `Couldn't open the link: ${e}`));
+  }, [fail]);
+
+  const openAttachment = useCallback((account: string, a: Attachment) => {
+    api.openAttachment(account, a).catch((e) => fail(`open:${a.attachmentId}`, `Couldn't open ${a.filename}: ${e}`));
+  }, [fail]);
+
+  const downloadAll = useCallback((c: Conversation) => {
+    const all = c.messages.flatMap((m) => m.attachments);
+    if (all.length === 0) {
+      setNote({ id: Date.now(), text: "No attachments in this conversation" });
+      return;
+    }
+    setNote({ id: Date.now(), text: `Downloading ${all.length} ${all.length === 1 ? "file" : "files"}…` });
+    api.downloadAttachments(c.account, all).then(
+      (saved) => setNote({ id: Date.now(), text: `Saved ${saved.length === 1 ? saved[0] : `${saved.length} files`} to Downloads` }),
+      (e) => fail("download", `Couldn't download the attachments: ${e}`),
+    );
+  }, [fail]);
+
   const reloadConfig = useCallback(async () => {
     const v = await api.reloadConfig();
     qc.setQueryData(["app"], v);
@@ -132,24 +232,43 @@ export function App() {
   );
 
   // Keys see the latest state through a ref, so they are bound once.
-  const latest = useRef({ threads, selected, archive, unarchive, reloadConfig });
-  latest.current = { threads, selected, archive, unarchive, reloadConfig };
+  const latest = useRef({ threads, selected, current, conversation, reading, focusMsg, imagesOff, archive, unarchive,
+    reloadConfig, setImages, openAttachment, downloadAll });
+  latest.current = { threads, selected, current, conversation, reading, focusMsg, imagesOff, archive, unarchive,
+    reloadConfig, setImages, openAttachment, downloadAll };
   useEffect(
     () =>
       bindKeys(window, {
-        next: () => move(1),
-        prev: () => move(-1),
+        next: () => (latest.current.reading ? moveMessage(1) : move(1)),
+        prev: () => (latest.current.reading ? moveMessage(-1) : move(-1)),
         first: () => jump(0),
         last: () => jump(-1),
+        open: () => {
+          if (latest.current.current) setReading(true);
+        },
+        back: () => setReading(false),
+        toggleMessage: () => {
+          const m = latest.current.conversation?.messages[latest.current.focusMsg];
+          if (m) toggleMessage(m.id);
+        },
+        scrollDown: () => scrollRef.current?.scrollBy?.({ top: SCROLL_STEP }),
+        scrollUp: () => scrollRef.current?.scrollBy?.({ top: -SCROLL_STEP }),
+        images: () => toggleImages(),
+        openInGmail: () => openInGmail(),
+        openAttachments: () => {
+          const { conversation, focusMsg, openAttachment } = latest.current;
+          const m = conversation?.messages[focusMsg];
+          for (const a of m?.attachments ?? []) openAttachment(conversation!.account, a);
+        },
+        downloadAll: () => {
+          const { conversation, downloadAll } = latest.current;
+          if (conversation) downloadAll(conversation);
+        },
         archive: () => {
-          const { threads, selected, archive } = latest.current;
-          const t = threads.find((x) => key(x) === selected);
-          if (t) archive.mutate(t);
+          const { current, archive } = latest.current;
+          if (current) archive.mutate(current);
         },
-        undo: () => {
-          const u = undoStack.current.pop();
-          if (u) latest.current.unarchive.mutate(u);
-        },
+        undo: () => undo(),
         reloadConfig: () => latest.current.reloadConfig(),
       }),
     [],
@@ -161,8 +280,40 @@ export function App() {
     setSelected(key(threads[Math.max(0, Math.min(threads.length - 1, i + d))]));
   }
   function jump(i: number) {
-    const { threads } = latest.current;
+    const { threads, reading, conversation } = latest.current;
+    if (reading) {
+      const n = conversation?.messages.length ?? 0;
+      if (n) setFocusMsg(i < 0 ? n - 1 : i);
+      return;
+    }
     if (threads.length) setSelected(key(threads.at(i)!));
+  }
+  function moveMessage(d: number) {
+    const n = latest.current.conversation?.messages.length ?? 0;
+    if (n) setFocusMsg((f) => Math.max(0, Math.min(n - 1, f + d)));
+  }
+  function toggleMessage(id: string) {
+    setOpenMsgs((o) => {
+      const n = new Set(o);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  }
+  /** Images on/off for the sender of the selected message, remembered. */
+  function toggleImages() {
+    const { conversation, focusMsg, imagesOff, setImages } = latest.current;
+    const m = conversation?.messages[focusMsg];
+    if (!m?.fromEmail) return;
+    setImages.mutate({ sender: m.fromEmail, on: imagesOff.has(m.fromEmail) });
+  }
+  function openInGmail() {
+    const t = latest.current.current;
+    if (t) api.openInGmail(t).catch((e) => fail("gmail", `Couldn't open Gmail: ${e}`));
+  }
+  function undo() {
+    const u = undoStack.current.pop();
+    if (u) latest.current.unarchive.mutate(u);
   }
 
   // Red lines: config errors, per-account fetch problems, failed actions.
@@ -173,21 +324,27 @@ export function App() {
     errors.push({
       id: `problem:${p.account}`,
       text: `${name}: ${p.message}`,
-      action: p.signIn ? { label: "Sign in", run: () => signIn(p.account) } : undefined,
+      action: p.signIn ? { label: "Sign in", run: () => signIn(p.account), tip: `Sign in as ${p.account} in your browser` } : undefined,
     });
+  }
+  if (conversationQuery.error && shown && current && key(shown) === key(current)) {
+    errors.push({ id: "thread", text: `Couldn't load "${current.subject}": ${conversationQuery.error}`,
+      action: { label: "Retry", run: () => conversationQuery.refetch(), tip: "Load the conversation again" } });
   }
   errors.push(...failures);
 
   if (!view) return <div className="app" />;
 
-  const current = threads.find((t) => key(t) === selected) ?? null;
+  const currentAccount = current ? accounts.get(current.account) : undefined;
+  const focusedSender = conversation?.messages[focusMsg]?.fromEmail || null;
   const title = mailbox === null ? "All inboxes" : `${accounts.get(mailbox)?.name ?? mailbox}`;
 
   return (
     <div className="app">
+      <Tooltip />
       <header className="titlebar" data-tauri-drag-region>
         <span className="spacer" data-tauri-drag-region />
-        <button className="iconbtn" title="Reload config (Cmd-r)" aria-label="Reload config" onClick={reloadConfig}>
+        <button className="iconbtn" data-tip="Reload config (Cmd-r)" aria-label="Reload config" onClick={reloadConfig}>
           <Icon name="reload" size={15} />
         </button>
       </header>
@@ -202,35 +359,54 @@ export function App() {
         <div className="columns">
           <Sidebar accounts={view.accounts} colors={colors} counts={counts} total={all.length} mailbox={mailbox}
             onSelect={setMailbox} onSignIn={signIn} signingIn={signingIn} />
-          <ThreadList title={title} threads={threads} selected={selected} onSelect={setSelected}
+          <ThreadList title={title} threads={threads} selected={selected}
+            onSelect={(k) => { setSelected(k); setReading(false); }}
             accounts={accounts} colors={colors} loading={anySignedIn && inbox.isLoading}>
             <Status note={note} errors={errors} />
           </ThreadList>
           <main className="pane">
             <div className="toolbar" role="toolbar" aria-label="Conversation actions">
-              <button className="iconbtn" title="Archive (a)" aria-label="Archive" disabled={!current}
+              <button className="iconbtn" data-tip="Archive (a)" aria-label="Archive" aria-disabled={!current}
                 onClick={() => current && archive.mutate(current)}>
                 <Icon name="archive" color="var(--green)" />
               </button>
-              <button className="iconbtn" title="Undo (U)" aria-label="Undo"
-                onClick={() => {
-                  const u = undoStack.current.pop();
-                  if (u) unarchive.mutate(u);
-                }}>
+              <button className="iconbtn" data-tip="Undo (U)" aria-label="Undo" onClick={undo}>
                 <Icon name="undo" color="var(--subtext1)" />
               </button>
+              <span className="sep" />
+              <button className="iconbtn" aria-label="Images for this sender" aria-disabled={!focusedSender}
+                aria-pressed={focusedSender ? imagesOff.has(focusedSender) : undefined}
+                data-tip={focusedSender
+                  ? `Images ${imagesOff.has(focusedSender) ? "off" : "on"} for ${focusedSender}: turn ${imagesOff.has(focusedSender) ? "on" : "off"} (i)`
+                  : "Images on/off for this sender (i)"}
+                onClick={toggleImages}>
+                <Icon name={focusedSender && imagesOff.has(focusedSender) ? "imageOff" : "image"} color="var(--peach)" />
+              </button>
+              <button className="iconbtn" data-tip="Download all attachments to Downloads (D)" aria-label="Download all attachments"
+                aria-disabled={!conversation?.messages.some((m) => m.attachments.length)}
+                onClick={() => conversation && downloadAll(conversation)}>
+                <Icon name="download" color="var(--sky)" />
+              </button>
+              <button className="iconbtn" data-tip="Open in Gmail (B)" aria-label="Open in Gmail" aria-disabled={!current}
+                onClick={openInGmail}>
+                <Icon name="gmail" color="var(--lavender)" />
+              </button>
             </div>
-            <div className="pane-body">
-              {current ? (
-                <>
-                  <h2>{current.subject}</h2>
-                  <p className="muted">{current.from}</p>
-                  <p className="muted">The conversation view comes in the next slice.</p>
-                </>
-              ) : (
+            {current ? (
+              <Reader conversation={conversation} subject={current.subject}
+                chip={currentAccount ? { text: `${currentAccount.group} · ${currentAccount.name}`, color: colors.get(currentAccount.group) } : null}
+                open={openMsgs} focused={focusMsg} imagesOff={imagesOff} reading={reading}
+                onToggle={toggleMessage}
+                onFocus={(i) => { setFocusMsg(i); setReading(true); }}
+                onOpenLink={openLink}
+                onOpenAttachment={(a) => openAttachment(current.account, a)}
+                onDownloadAll={() => conversation && downloadAll(conversation)}
+                scrollRef={scrollRef} />
+            ) : (
+              <div className="pane-body">
                 <p className="muted">{anySignedIn ? "Nothing selected." : "Sign in to an account in the sidebar to see its inbox."}</p>
-              )}
-            </div>
+              </div>
+            )}
           </main>
         </div>
       )}

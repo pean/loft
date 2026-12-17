@@ -16,19 +16,30 @@ Four Gmail accounts in one unified inbox, keyboard first, dark only.
   settings screen. Edit the file and press `Cmd-r` to reload it.
 - OAuth refresh tokens live in the macOS Keychain (service `loft`), never in
   the config.
+- HTML mail is sanitised and shown in a frame that can't run scripts. With
+  images off for a sender, the mail can't load anything from the internet.
+  That choice is kept in `~/.local/state/loft/images.json`.
 
 ## Status
 
-First slice: config, sign-in, the unified inbox and archive with undo.
-The conversation view, labels, composer and the rest of the keys come next.
+Config, sign-in, the unified inbox, archive with undo, and the conversation view.
+Labels, the composer and the rest of the triage keys come next.
 
-| Key       | Action                  |
-| --------- | ----------------------- |
-| `j` / `k` | Next / previous         |
-| `gg`, `G` | First / last            |
-| `a`       | Archive                 |
-| `U`       | Undo the last archive   |
-| `Cmd-r`   | Reload the config       |
+| Key            | Action                                        |
+| -------------- | --------------------------------------------- |
+| `j` / `k`      | Next / previous (conversation, or message)    |
+| `gg`, `G`      | First / last                                  |
+| `Enter` / `l`  | Open the conversation: keys move by message   |
+| `Esc` / `h`    | Back to the list                              |
+| `o`            | Expand / collapse the selected message        |
+| `Ctrl-e` / `Ctrl-y` | Scroll the conversation                  |
+| `i`            | Images off / on, remembered for the sender    |
+| `O`            | Open the selected message's attachments       |
+| `D`            | Download all attachments to ~/Downloads       |
+| `B`            | Open in Gmail on the web                      |
+| `a`            | Archive                                       |
+| `U`            | Undo the last archive                         |
+| `Cmd-r`        | Reload the config                             |
 
 ## Setup
 

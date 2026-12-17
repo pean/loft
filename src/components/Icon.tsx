@@ -7,6 +7,13 @@ const PATHS = {
   chevron: "m9 6 6 6-6 6",
   star: "m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9Z",
   alert: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v6M12 17h.01",
+  image: "M3 4h18v16H3zM3 16l5-5 5 5M13 14l3-3 5 5M15.5 8.5h.01",
+  imageOff: "M3 4h18v16H3zM3 16l5-5 5 5M13 14l3-3 5 5M3 3l18 18",
+  download: "M12 3v12M7 10l5 5 5-5M5 21h14",
+  gmail: "M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5",
+  file: "M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8ZM14 3v5h5",
+  clip: "m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7",
+  back: "M15 6l-6 6 6 6",
 } as const;
 
 export type IconName = keyof typeof PATHS;

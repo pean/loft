@@ -11,7 +11,7 @@ export interface Note {
 export interface ErrorLine {
   id: string;
   text: string;
-  action?: { label: string; run: () => void };
+  action?: { label: string; run: () => void; tip?: string };
 }
 
 export function Status({ note, errors }: { note: Note | null; errors: ErrorLine[] }) {
@@ -21,7 +21,7 @@ export function Status({ note, errors }: { note: Note | null; errors: ErrorLine[
       {errors.map((e) => (
         <div key={e.id} className="error" role="alert">
           <span className="msg">{e.text}</span>
-          {e.action && <button onClick={e.action.run}>{e.action.label}</button>}
+          {e.action && <button onClick={e.action.run} data-tip={e.action.tip}>{e.action.label}</button>}
         </div>
       ))}
       {note && (
