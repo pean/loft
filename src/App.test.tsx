@@ -34,6 +34,7 @@ let imagesOff: string[];
 let sendFails: boolean;
 let inboxResult: () => Inbox | Promise<Inbox>;
 let cached: Inbox;
+let savedFolds: string[];
 
 const message = (id: string, from: string, fromEmail: string, text: string, unread: boolean) => ({
   id, from, fromEmail, to: "me", cc: "", date: 1000, snippet: text, unread, text, html: null, attachments: [],
@@ -65,6 +66,10 @@ function setup() {
       case "app_state": return view;
       case "inbox": return inboxResult ? inboxResult() : inbox;
       case "inbox_cached": return cached;
+      case "folded": return savedFolds;
+      case "set_folded":
+        savedFolds = (args as { keys: string[] }).keys;
+        return null;
       case "modify_labels": {
         const a = args as { remove: string[] };
         if (archiveFails && a.remove.includes("INBOX")) throw "network down";
@@ -107,9 +112,9 @@ describe("App", () => {
     archiveFails = false;
     imagesOff = [];
     sendFails = false;
-    localStorage.clear();
     inboxResult = undefined as unknown as typeof inboxResult;
     cached = { threads: [], problems: [] };
+    savedFolds = [];
   });
   afterEach(() => {
     cleanup();

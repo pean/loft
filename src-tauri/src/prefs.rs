@@ -24,6 +24,29 @@ pub fn default_path() -> PathBuf {
     state.join("loft/images.json")
 }
 
+/// Folded sidebar sections, kept in `folded.json` beside the images file.
+/// A file, not the web view's storage: WebKit can drop that on a hard quit.
+pub fn folded_path(images: &Path) -> PathBuf {
+    images.with_file_name("folded.json")
+}
+
+pub fn load_folded(path: &Path) -> Vec<String> {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_folded(path: &Path, keys: &[String]) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    let text = serde_json::to_string(keys).map_err(|e| e.to_string())?;
+    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|e| format!("can't save {}: {e}", path.display()))
+}
+
 impl Images {
     /// A missing or unreadable file means images on for everyone.
     pub fn load(path: &Path) -> Images {

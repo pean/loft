@@ -667,6 +667,19 @@ fn images_off(state: State<'_, AppState>) -> Vec<String> {
 }
 
 #[tauri::command]
+fn folded(state: State<'_, AppState>) -> Vec<String> {
+    prefs::load_folded(&prefs::folded_path(&state.images_path))
+}
+
+#[tauri::command]
+fn set_folded(state: State<'_, AppState>, keys: Vec<String>) -> Result<(), String> {
+    if keys.len() > 200 || keys.iter().any(|k| k.len() > 300) {
+        return Err("too many folded sections".into());
+    }
+    prefs::save_folded(&prefs::folded_path(&state.images_path), &keys)
+}
+
+#[tauri::command]
 fn set_images(state: State<'_, AppState>, sender: String, on: bool) -> Result<Vec<String>, String> {
     let mut images = state.images.lock().unwrap();
     images.set(&sender, on);
@@ -855,6 +868,8 @@ pub fn run() {
             inbox,
             inbox_cached,
             search,
+            folded,
+            set_folded,
             pick_files,
             save_draft,
             send_draft,

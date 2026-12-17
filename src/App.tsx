@@ -57,6 +57,7 @@ const HALF_PAGE = 8;
 export function App() {
   const qc = useQueryClient();
   const app = useQuery({ queryKey: ["app"], queryFn: api.appState });
+  const folded = useQuery({ queryKey: ["folded"], queryFn: api.folded, staleTime: Infinity, retry: false });
   const view: AppView | undefined = app.data;
   const anySignedIn = !!view?.accounts.some((a) => a.signedIn);
   // False until the first sync since launch answers: until then an empty
@@ -791,7 +792,7 @@ export function App() {
   }
   errors.push(...failures);
 
-  if (!view) return <div className="app" />;
+  if (!view || folded.isPending) return <div className="app" />;
 
   const currentAccount = current ? accounts.get(current.account) : undefined;
   const focusedSender = conversation?.messages[focusMsg]?.fromEmail || null;
@@ -849,7 +850,7 @@ export function App() {
       ) : (
         <div className="columns">
           <Sidebar accounts={view.accounts} colors={colors} counts={counts} total={all.length} labels={labels} mailbox={mailbox}
-            onSelect={setMailbox} onSignIn={signIn} signingIn={signingIn} />
+            onSelect={setMailbox} onSignIn={signIn} signingIn={signingIn} initialFolded={folded.data ?? []} />
           <ThreadList title={title} threads={threads} selected={selected} marked={marked}
             empty={search ? "No conversations match" : mailbox?.label ? "Nothing here" : "Inbox zero"}
             onSelect={(k) => { setSelected(k); setReading(false); }}

@@ -119,6 +119,8 @@ export const api = {
   signIn: (email: string) => invoke<AppView>("sign_in", { email }),
   inbox: () => invoke<Inbox>("inbox"),
   search: (query: string, account: string | null) => invoke<Inbox>("search", { query, account }),
+  folded: () => invoke<string[]>("folded"),
+  setFolded: (keys: string[]) => invoke<null>("set_folded", { keys }),
   inboxCached: () => invoke<Inbox>("inbox_cached"),
   modifyLabels: (t: Ref, add: string[], remove: string[]) =>
     invoke<void>("modify_labels", { account: t.account, thread: t.id, add, remove }),

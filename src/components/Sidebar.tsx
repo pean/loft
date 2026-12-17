@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { api } from "../api";
 
 /** Gmail's own mailboxes, per account, under its inbox. */
 const SPECIAL = [
@@ -6,24 +7,6 @@ const SPECIAL = [
   { id: "SENT", name: "Sent", icon: "send", color: "var(--green)" },
 ] as const;
 
-const FOLDED_KEY = "loft.sidebar.folded";
-
-function loadFolded(): Set<string> {
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]");
-    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function saveFolded(f: Set<string>) {
-  try {
-    localStorage.setItem(FOLDED_KEY, JSON.stringify([...f]));
-  } catch {
-    // only costs the fold state next launch
-  }
-}
 import type { Account, Label } from "../api";
 import { grouped } from "../format";
 import { Icon } from "./Icon";
@@ -31,8 +14,10 @@ import { Icon } from "./Icon";
 /** null = All inboxes; otherwise one account's inbox, or one of its labels. */
 export type Mailbox = { account: string; label?: Label } | null;
 
-export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSelect, onSignIn, signingIn }: {
+export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSelect, onSignIn, signingIn, initialFolded }: {
   accounts: Account[];
+  /** Folded sections saved last time. */
+  initialFolded: string[];
   colors: Map<string, string>;
   counts: Map<string, number>;
   total: number;
@@ -43,13 +28,13 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
   signingIn: string | null;
 }) {
   // Folded sections, by "g:<group>", "a:<email>" and "l:<email>". Kept across launches.
-  const [folded, setFolded] = useState<Set<string>>(loadFolded);
+  const [folded, setFolded] = useState<Set<string>>(() => new Set(initialFolded));
   const toggle = (k: string) =>
     setFolded((f) => {
       const n = new Set(f);
       if (n.has(k)) n.delete(k);
       else n.add(k);
-      saveFolded(n);
+      api.setFolded([...n]).catch(() => {}); // only costs the folds next launch
       return n;
     });
 
