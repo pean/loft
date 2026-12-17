@@ -7,40 +7,48 @@ Four Gmail accounts in one unified inbox, keyboard first, dark only.
 > someone else. Expect rough edges. The old terminal client lives on the
 > [`cli`](https://github.com/pean/loft/tree/cli) branch.
 
+## What it does
+
+- One unified inbox across your accounts; everything else is per account:
+  its inbox, Drafts, Sent and labels.
+- Triage from the keyboard: archive, delete, star, read/unread, move to a
+  label, bulk marks, and undo for all of it. No confirmation dialogs.
+- Gmail-style conversations. HTML mail is sanitised and shown in a frame
+  that can't run scripts. `i` turns images off for a sender, and it stays off.
+- A Markdown composer with vim keys: new mail, reply to everyone, forward,
+  attachments, drafts saved to Gmail.
+- Search with Gmail's own syntax (`from:anna has:attachment`).
+
+`?` in the app lists every key. Most actions also have a button.
+
 ## How it works
 
-- [Tauri 2](https://tauri.app): a React + TypeScript window over a small Rust
-  core.
+- [Tauri 2](https://tauri.app): a React + TypeScript window over a small
+  Rust core.
 - Gmail API only, no IMAP. Polling asks Gmail's history what changed, a
-  couple of quota units a minute per account.
-- Mail loft has loaded is kept in `~/Library/Caches/io.github.pean.loft/`,
-  one folder per account, readable only by you: thread metadata, and each
-  message's body once you've opened it. Sent mail never changes, so nothing
-  is fetched twice. Drafts aren't kept. In the background, loft fetches
-  inbox conversations you haven't opened yet, one every 3 seconds at most,
-  so opening them is instant. That never loads remote images. Removing an account from the config
-  deletes its folder.
+  couple of quota units a minute per account. `R` refreshes now.
 - All configuration is one file, `~/.config/loft/config.toml`. There is no
   settings screen. Edit the file and press `Cmd-r` to reload it.
-- OAuth refresh tokens live in one macOS Keychain item (service `loft`,
-  account `tokens`), read once per launch, never in
-  the config.
-- HTML mail is sanitised and shown in a frame that can't run scripts. With
-  images off for a sender, the mail can't load anything from the internet.
-  That choice is kept in `~/.local/state/loft/images.json`.
-- The composer writes Markdown, with vim keys, and sends it as both plain
-  text and HTML. `c` writes a new mail, `r` replies to everyone on From and
-  Cc, `f` forwards. Closing it or moving away saves it to Gmail Drafts, with
-  no dialogs. Each account has Drafts and Sent under its inbox, and a
-  conversation with a draft has a Continue draft button. loft only reads files you pick in the attach dialog.
+- Sent mail carries your name from Gmail's **Send mail as** setting.
 
-## Status
+## Your data
 
-Config, sign-in, the unified inbox, triage with undo, labels, the
-conversation view, the composer, and search. `/` searches with Gmail's own
-syntax (`from:anna has:attachment`), in the account whose inbox is open or in
-all of them. Esc goes back. `?` in the app lists
-every key.
+loft talks only to Google. Everything it keeps on your Mac:
+
+| What | Where |
+| --- | --- |
+| OAuth refresh tokens | one Keychain item: service `loft`, account `tokens` |
+| Config and OAuth client | `~/.config/loft/` |
+| Mail loft has loaded | `~/Library/Caches/io.github.pean.loft/`, a folder per account, readable only by you |
+| Image choices, folded sidebar sections | `~/.local/state/loft/` |
+
+The cache holds thread metadata and the bodies of messages you've opened or
+loft fetched ahead in the background (never their remote images). Mail
+doesn't change, so nothing is fetched twice. Drafts aren't cached. Removing
+an account from the config deletes its token and its cache folder. To remove
+loft entirely, delete those paths and the Keychain item.
+
+The composer only reads files you pick in the attach dialog.
 
 ## Setup
 
@@ -52,6 +60,11 @@ One client serves all your accounts.
 2. **Google Auth Platform → Get started**: audience **External**.
 3. **Audience → Publish app**. In testing mode, tokens expire after 7 days.
 4. **Clients → Create client → Desktop app**, then download the JSON.
+
+loft asks for one scope, `gmail.modify`: read, label, draft and send, but
+never delete for good. Google counts it as restricted, so your own,
+unverified client shows "Google hasn't verified this app" at sign-in. That's
+expected for a personal client: choose **Advanced → Go to loft**.
 
 ```fish
 mkdir -p ~/.config/loft
@@ -95,11 +108,12 @@ mise run dev
 
 Each account shows **Sign in** in the sidebar. It opens Google's consent page
 in your browser with that address filled in. loft checks that you signed in
-as the address in the config, then keeps the token in the Keychain. Remove an
-account from the config and reload, and its token is deleted.
+as the address in the config, then keeps the token in the Keychain.
 
 `mise run build` makes `loft.app` under
-`src-tauri/target/release/bundle/macos/`.
+`src-tauri/target/release/bundle/macos/`. The app isn't signed, so macOS
+asks once per new build before it lets loft read its Keychain item. Choose
+**Always Allow**.
 
 ## Development
 
@@ -110,3 +124,7 @@ mise tasks       # everything else
 ```
 
 CI runs all of it on Linux, since the code doesn't depend on macOS.
+
+## License
+
+[MIT](LICENSE)
