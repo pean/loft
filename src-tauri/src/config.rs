@@ -169,7 +169,7 @@ group = "Personal"
 name = "Private"
 
 [label_keys]
-v = "Vinted"
+r = "Receipts"
 "#;
 
     fn home() -> PathBuf {
@@ -187,7 +187,7 @@ v = "Vinted"
         assert_eq!(c.accounts[0].email, "me@acme.example");
         assert_eq!(c.accounts[0].group, "Work");
         assert_eq!(c.poll_seconds, 60);
-        assert_eq!(c.label_keys.get("v").map(String::as_str), Some("Vinted"));
+        assert_eq!(c.label_keys.get("r").map(String::as_str), Some("Receipts"));
     }
 
     #[test]
@@ -204,7 +204,7 @@ v = "Vinted"
 
     #[test]
     fn rejects_long_label_key() {
-        let t = OK.replace("v = \"Vinted\"", "vi = \"Vinted\"");
+        let t = OK.replace("r = \"Receipts\"", "re = \"Receipts\"");
         assert!(parse(&t, &home()).unwrap_err().contains("single character"));
     }
 

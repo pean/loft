@@ -69,7 +69,7 @@ name  = "Acme"
 poll_seconds = 60    # at least 15
 
 [label_keys]         # M then the key moves to the label (coming soon)
-v = "Vinted"
+r = "Receipts"
 ```
 
 ### 3. Run
