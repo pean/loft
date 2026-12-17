@@ -1,3 +1,5 @@
+<img src="src-tauri/icons/app-icon.png" alt="" width="128" align="right">
+
 # loft
 
 A small macOS mail client for getting to inbox zero and staying there.
