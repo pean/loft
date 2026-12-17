@@ -720,16 +720,6 @@ export function App() {
         last: () => (inSidebar() ? sidebarKeys.current?.jump(-1) : jump(-1)),
         halfDown: () => (latest.current.reading ? scrollHalf(1) : move(HALF_PAGE)),
         halfUp: () => (latest.current.reading ? scrollHalf(-1) : move(-HALF_PAGE)),
-        open: () => {
-          if (inSidebar()) {
-            if (sidebarKeys.current?.activate()) setPane("list");
-            return;
-          }
-          const { current, mailbox } = latest.current;
-          // in Drafts, Enter goes straight to writing
-          if (current?.draft && mailbox?.label?.id === "DRAFT") void continueDraft();
-          else if (current) setReading(true);
-        },
         back: () => {
           if (overlay.current) {
             setHelp(false);
@@ -744,17 +734,21 @@ export function App() {
           else if (pane === "list") {
             sidebarKeys.current?.reset();
             setPane("sidebar");
-          } else sidebarKeys.current?.fold("close");
+          }
         },
         right: () => {
-          const { pane, current } = latest.current;
+          const { pane, current, mailbox } = latest.current;
+          // a mailbox opens, and the keys move to its list
           if (pane === "sidebar") {
-            // l unfolds a section, or opens a mailbox and moves to its list
-            if (sidebarKeys.current?.activate(true)) setPane("list");
-          } else if (pane === "list" && current) setReading(true);
+            if (sidebarKeys.current?.open()) setPane("list");
+          } else if (pane === "list" && current) {
+            // in Drafts, l goes straight to writing
+            if (current.draft && mailbox?.label?.id === "DRAFT") void continueDraft();
+            else setReading(true);
+          }
         },
-        fold: (how) => (inSidebar() ? sidebarKeys.current?.fold(how) : undefined),
-        foldAll: (open) => (inSidebar() ? sidebarKeys.current?.foldAll(open) : undefined),
+        fold: (how) => (inSidebar() ? sidebarKeys.current?.fold(how) : foldMessage(how)),
+        foldAll: (open) => (inSidebar() ? sidebarKeys.current?.foldAll(open) : foldMessages(open)),
         search: () => {
           setReading(false);
           searchRef.current?.focus();
@@ -766,11 +760,6 @@ export function App() {
           if (a) setMailbox({ account: a.email });
         },
         goToLabel: () => openGoPicker(),
-        toggleMessage: () => {
-          if (inSidebar()) return sidebarKeys.current?.fold("toggle");
-          const m = latest.current.conversation?.messages[latest.current.focusMsg];
-          if (m) toggleMessage(m.id);
-        },
         scrollDown: () => scrollRef.current?.scrollBy?.({ top: SCROLL_STEP }),
         scrollUp: () => scrollRef.current?.scrollBy?.({ top: -SCROLL_STEP }),
         pageDown: () => scrollPage(1),
@@ -821,6 +810,23 @@ export function App() {
     if (el) el.scrollBy?.({ top: (d * el.clientHeight) / 2 });
   }
   /** A screen of the open message, keeping a little of the last one in view. */
+  /** za / zo / zc on the selected message. */
+  function foldMessage(how: "toggle" | "open" | "close") {
+    const m = latest.current.conversation?.messages[latest.current.focusMsg];
+    if (!m) return;
+    setOpenMsgs((o) => {
+      const n = new Set(o);
+      const open = how === "toggle" ? !n.has(m.id) : how === "open";
+      if (open) n.add(m.id);
+      else n.delete(m.id);
+      return n;
+    });
+  }
+  /** zR / zM: every message of the conversation open, or folded. */
+  function foldMessages(open: boolean) {
+    const ms = latest.current.conversation?.messages ?? [];
+    setOpenMsgs(new Set(open ? ms.map((m) => m.id) : []));
+  }
   function inSidebar() {
     return latest.current.pane === "sidebar";
   }

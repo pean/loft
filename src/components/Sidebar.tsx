@@ -30,9 +30,8 @@ interface Row {
 export interface SidebarKeys {
   move: (d: number) => void;
   jump: (i: number) => void;
-  /** Opens the row under the cursor; true when that chose a mailbox.
-   *  A section's line folds or unfolds; with `unfoldOnly` it only unfolds. */
-  activate: (unfoldOnly?: boolean) => boolean;
+  /** Opens the mailbox under the cursor (or signs in); true when it chose one. */
+  open: () => boolean;
   fold: (how: "toggle" | "open" | "close") => void;
   foldAll: (open: boolean) => void;
   /** Puts the cursor on the open mailbox. */
@@ -118,16 +117,11 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
   useImperativeHandle(keys, () => ({
     move: (d) => cursorAt(at + d),
     jump: (i) => cursorAt(i < 0 ? rows.length - 1 : i),
-    activate: (unfoldOnly) => {
-      if (row.fold) {
-        if (!unfoldOnly || folded.has(row.fold)) toggle(row.fold);
-      }
-      else if (row.signIn) onSignIn(row.signIn);
-      else {
-        onSelect(row.mailbox ?? null);
-        return true;
-      }
-      return false;
+    open: () => {
+      if (row.signIn) onSignIn(row.signIn);
+      if (row.fold || row.signIn) return false;
+      onSelect(row.mailbox ?? null);
+      return true;
     },
     fold: (how) => {
       // on a section's own line it folds that; elsewhere the section it's in

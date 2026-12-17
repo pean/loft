@@ -171,13 +171,14 @@ describe("App", () => {
     expect(calls).toContainEqual(["thread", { account: "me@acme.example", thread: "t1" }]);
   });
 
-  it("Enter marks read and lets j/k and o work on messages", async () => {
+  it("l marks read and lets j/k and za work on messages", async () => {
     setup();
     await screen.findByText("One note on hiring.");
-    await key("Enter", "Enter");
+    await press("l");
     await waitFor(() => expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t1", add: [], remove: ["UNREAD"] }]));
     await press("k");
-    await press("o");
+    await press("z");
+    await press("a");
     expect(await screen.findByText("https://example.com/agenda")).toBeTruthy();
     // j/k moved within the conversation, not the list
     expect(row(/Q1 planning/)?.getAttribute("aria-selected")).toBe("true");
@@ -286,7 +287,7 @@ describe("App", () => {
     expect(calls).not.toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t1", add: [], remove: ["STARRED"] }]);
   });
 
-  it("Space, Shift-Space, Ctrl-f and Ctrl-b scroll the message a screen from the list", async () => {
+  it("Space, Ctrl-f and Ctrl-b scroll the message a screen from the list", async () => {
     const scrolls: number[] = [];
     const orig = Element.prototype.scrollBy;
     Element.prototype.scrollBy = function (this: Element, o?: ScrollToOptions | number) {
@@ -299,11 +300,10 @@ describe("App", () => {
       Object.defineProperty(pane, "clientHeight", { value: 500, configurable: true });
       await key(" ", "Space");
       await act(async () => {
-        fireEvent.keyDown(window, { key: " ", code: "Space", shiftKey: true });
         fireEvent.keyDown(window, { key: "f", code: "KeyF", ctrlKey: true });
         fireEvent.keyDown(window, { key: "b", code: "KeyB", ctrlKey: true });
       });
-      expect(scrolls).toEqual([440, -440, 440, -440]);
+      expect(scrolls).toEqual([440, 440, -440]);
       // still in the list: j moves the selection, not the message
       await press("j");
       expect(screen.getByRole("option", { name: /Offsite venue/ }).getAttribute("aria-selected")).toBe("true");
@@ -462,7 +462,8 @@ describe("App", () => {
     const acme = screen.getByRole("button", { name: /^A\s*Acme/ });
     expect(acme.getAttribute("aria-expanded")).toBe("false");
     expect(cursor()).toMatch(/Acme/);
-    await press("l");
+    await press("z");
+    await press("o");
     expect(acme.getAttribute("aria-expanded")).toBe("true");
     await press("z");
     await press("M", true);
@@ -552,11 +553,11 @@ describe("App", () => {
     await waitFor(() => expect(calls).toContainEqual(["label_threads", { account: "me@acme.example", label: "STARRED" }]));
   });
 
-  it("Enter in Drafts opens the draft in the composer", async () => {
+  it("l in Drafts opens the draft in the composer", async () => {
     setup();
     fireEvent.click(await screen.findByRole("button", { name: "Drafts" }));
     await screen.findByRole("option", { name: /Half done/ });
-    await press("Enter");
+    await press("l");
     expect(((await screen.findByLabelText("Subject")) as HTMLInputElement).value).toBe("Half done");
     expect(calls).toContainEqual(["open_draft", { account: "me@acme.example", thread: "t8" }]);
   });
