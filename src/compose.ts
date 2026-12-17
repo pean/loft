@@ -3,7 +3,13 @@
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import type { Conversation, Draft, Message } from "./api";
-import { messageDate } from "./mail";
+/** A date that still reads right once the mail is sent: "Wed, 17 Dec 2026 at 11:45". */
+export function quoteDate(ms: number): string {
+  const d = new Date(ms);
+  const day = d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return `${day} at ${time}`;
+}
 
 export function newDraft(account: string): Draft {
   return { account, draftId: null, threadId: null, to: "", cc: "", subject: "", text: "", html: "",
@@ -73,7 +79,7 @@ export function replyDraft(c: Conversation, m: Message, me: string[]): Draft {
     to: to.filter((a) => !mine.has(addressOf(a)) || fromMe).join(", "),
     cc: cc.join(", "),
     subject: prefixed(m.reply.subject || c.subject, "Re"),
-    text: `\n\nOn ${messageDate(m.date)}, ${m.from} wrote:\n${quote(plainText(m))}\n`,
+    text: `\n\nOn ${quoteDate(m.date)}, ${m.from} wrote:\n${quote(plainText(m))}\n`,
     inReplyTo: m.reply.messageId,
     // the backend adds In-Reply-To to References
     references: m.reply.references,
@@ -84,7 +90,7 @@ export function forwardDraft(c: Conversation, m: Message): Draft {
   const head = [
     "---------- Forwarded message ----------",
     `From: ${m.reply.from}`,
-    `Date: ${messageDate(m.date)}`,
+    `Date: ${quoteDate(m.date)}`,
     `Subject: ${m.reply.subject || c.subject}`,
     `To: ${m.reply.to}`,
     ...(m.reply.cc ? [`Cc: ${m.reply.cc}`] : []),

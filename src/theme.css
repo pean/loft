@@ -177,7 +177,7 @@ iframe.html { display: block; width: calc(100% - 32px); margin: 0 16px 16px; hei
 .cheat { width: 760px; max-height: 76vh; overflow-y: auto; background: var(--mantle); border: 1px solid var(--surface1); border-radius: 10px; padding: 20px 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 32px; box-shadow: 0 12px 40px rgb(0 0 0 / .5); }
 .cheat h3 { margin: 8px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--mauve); }
 .cheat-row { display: flex; gap: 12px; padding: 3px 0; }
-.cheat-row .kbd { flex: none; min-width: 110px; text-align: center; }
+.cheat-row .kbd { flex: none; align-self: flex-start; min-width: 110px; text-align: center; }
 .cheat > p { grid-column: 1 / -1; margin: 8px 0 0; }
 .row.marked { background: #2a2b3d; }
 .row .dot .mark { display: block; width: 10px; height: 10px; border-radius: 3px; background: var(--mauve); margin-left: -1px; }
@@ -224,3 +224,4 @@ iframe.html { display: block; width: calc(100% - 32px); margin: 0 16px 16px; hei
 @keyframes spin { to { transform: rotate(360deg); } }
 .auth-warning { display: flex; gap: 8px; align-items: flex-start; margin: 0 16px 10px; padding: 8px 10px; border: 1px solid var(--red); border-radius: 7px; color: var(--red); background: color-mix(in srgb, var(--red) 10%, transparent); font-size: 13px; }
 .auth-warning svg { flex: none; margin-top: 1px; }
+.composer .preview:focus { outline: none; }

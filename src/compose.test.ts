@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Conversation, Message } from "./api";
-import { forwardDraft, isEmpty, newDraft, render, replyDraft, splitAddresses } from "./compose";
+import { quoteDate, forwardDraft, isEmpty, newDraft, render, replyDraft, splitAddresses } from "./compose";
 
 const msg = (over: Partial<Message["reply"]> = {}, rest: Partial<Message> = {}): Message => ({
   id: "m1", from: "Anna", fromEmail: "anna@x.se", to: "", cc: "", date: 0, snippet: "", unread: false,
@@ -62,5 +62,12 @@ describe("render and isEmpty", () => {
   it("an untouched draft is empty, a saved one is not", () => {
     expect(isEmpty(newDraft("a"))).toBe(true);
     expect(isEmpty({ ...newDraft("a"), draftId: "r1" })).toBe(false);
+  });
+});
+
+describe("quoteDate", () => {
+  it("never says Today, since the mail is read later", () => {
+    expect(quoteDate(Date.now())).not.toContain("Today");
+    expect(quoteDate(new Date(2026, 11, 17, 11, 45).getTime())).toBe("Thu, 17 Dec 2026 at 11:45");
   });
 });

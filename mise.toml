@@ -30,3 +30,8 @@ run = [
   "cargo fmt --manifest-path src-tauri/Cargo.toml --check",
   "cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
 ]
+
+[tasks.screenshots]
+description = "Retake the README screenshots from made-up mail (needs Playwright with Chromium)"
+depends = ["install"]
+run = "node screenshots/shoot.mjs"

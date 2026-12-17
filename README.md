@@ -7,6 +7,8 @@ Four Gmail accounts in one unified inbox, keyboard first, dark only.
 > someone else. Expect rough edges. The old terminal client lives on the
 > [`cli`](https://github.com/pean/loft/tree/cli) branch.
 
+![The unified inbox with a conversation open](docs/inbox.png)
+
 ## What it does
 
 - One unified inbox across your accounts; everything else is per account:
@@ -20,6 +22,15 @@ Four Gmail accounts in one unified inbox, keyboard first, dark only.
 - Search with Gmail's own syntax (`from:anna has:attachment`).
 
 `?` in the app lists every key. Most actions also have a button.
+
+| | |
+| --- | --- |
+| ![HTML mail on its light card](docs/html-mail.png) | ![Replying in the Markdown composer](docs/composer.png) |
+| HTML mail, sanitised, on a light card | Replying in Markdown, with vim keys |
+| ![The composer's preview](docs/preview.png) | ![The ? cheat sheet](docs/shortcuts.png) |
+| `Cmd-p` previews what will be sent | `?` lists every key |
+
+The screenshots use made-up mail: `mise run screenshots` retakes them.
 
 ## How it works
 
