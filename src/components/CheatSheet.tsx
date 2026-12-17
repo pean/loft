@@ -40,6 +40,7 @@ const SECTIONS: [string, [string, string][]][] = [
   ]],
   ["App", [
     ["?", "This list"],
+    ["R", "Refresh the list on screen"],
     ["Cmd-r", "Reload the config"],
   ]],
 ];

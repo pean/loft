@@ -31,6 +31,7 @@ export interface Actions {
   mark: () => void;
   undo: () => void;
   compose: () => void;
+  refresh: () => void;
   search: () => void;
   reply: () => void;
   forward: () => void;
@@ -85,6 +86,7 @@ export function bindKeys(target: Window, a: Actions, labelKeys: string[], blocke
     "Shift+u": run(a.undo),
     // Shift is optional: on Swedish and other keyboards / is Shift-7
     "[Shift]+/": run(a.search),
+    "Shift+r": run(a.refresh),
     c: run(a.compose),
     r: run(a.reply),
     f: run(a.forward),

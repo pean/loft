@@ -33,7 +33,7 @@ export function ThreadList({ title, threads, selected, marked, empty, onSelect, 
         <h1>{title}</h1>
         <span>{loading && threads.length === 0 ? "" : `${threads.length} conversations`}</span>
         <button className={`iconbtn refresh${refreshing ? " spinning" : ""}`} aria-label="Refresh"
-          data-tip={refreshing ? "Checking Gmail…" : "Refresh"} onClick={onRefresh}>
+          data-tip={refreshing ? "Checking Gmail…" : "Refresh (R)"} onClick={onRefresh}>
           <Icon name="refresh" size={14} color="var(--sky)" />
         </button>
       </div>

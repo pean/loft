@@ -698,6 +698,7 @@ export function App() {
         },
         undo: () => undo(),
         compose: () => composeNew(),
+        refresh: () => refresh(),
         reply: () => composeReply(),
         forward: () => composeReply(undefined, true),
         help: () => setHelp((h) => !h),

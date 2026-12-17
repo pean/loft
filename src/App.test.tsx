@@ -376,7 +376,7 @@ describe("App", () => {
       setup();
       await screen.findByRole("option", { name: /Q1 planning/ });
       inboxResult = () => ({ threads: [], problems: [{ account: "me@acme.example", message: "quota", signIn: false }] });
-      fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+      await press("R", true);
       await waitFor(() => expect(calls.filter(([c]) => c === "inbox").length).toBe(2));
       await waitFor(() => expect(screen.getByRole("button", { name: "Refresh" }).className).not.toContain("spinning"));
       expect(row(/Q1 planning/)).toBeTruthy();
