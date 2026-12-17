@@ -1,4 +1,23 @@
 import { useState } from "react";
+
+const FOLDED_KEY = "loft.sidebar.folded";
+
+function loadFolded(): Set<string> {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]");
+    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveFolded(f: Set<string>) {
+  try {
+    localStorage.setItem(FOLDED_KEY, JSON.stringify([...f]));
+  } catch {
+    // only costs the fold state next launch
+  }
+}
 import type { Account, Label } from "../api";
 import { grouped } from "../format";
 import { Icon } from "./Icon";
@@ -17,13 +36,14 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
   onSignIn: (email: string) => void;
   signingIn: string | null;
 }) {
-  // Folded sections, by "g:<group>", "a:<email>" and "l:<email>". Everything starts open.
-  const [folded, setFolded] = useState<Set<string>>(new Set());
+  // Folded sections, by "g:<group>", "a:<email>" and "l:<email>". Kept across launches.
+  const [folded, setFolded] = useState<Set<string>>(loadFolded);
   const toggle = (k: string) =>
     setFolded((f) => {
       const n = new Set(f);
       if (n.has(k)) n.delete(k);
       else n.add(k);
+      saveFolded(n);
       return n;
     });
 

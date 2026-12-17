@@ -98,6 +98,7 @@ describe("App", () => {
     archiveFails = false;
     imagesOff = [];
     sendFails = false;
+    localStorage.clear();
   });
   afterEach(() => {
     cleanup();
@@ -333,5 +334,16 @@ describe("App", () => {
       await waitFor(() => expect(calls).toContainEqual(["search", { query: "hotel", account: "me@acme.example" }]));
       expect(await screen.findByText(/“hotel” in Acme/)).toBeTruthy();
     });
+  });
+
+  it("remembers folded sidebar sections", async () => {
+    setup();
+    const work = await screen.findByRole("button", { name: /^Work/ });
+    fireEvent.click(work);
+    expect(work.getAttribute("aria-expanded")).toBe("false");
+    cleanup();
+    setup();
+    expect((await screen.findByRole("button", { name: /^Work/ })).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByRole("button", { name: /^Personal/ }).getAttribute("aria-expanded")).toBe("true");
   });
 });
