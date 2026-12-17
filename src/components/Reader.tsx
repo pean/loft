@@ -6,7 +6,7 @@ import { fileSize, linkify, messageDate, openable, srcdoc } from "../mail";
 import { Icon } from "./Icon";
 
 export function Reader({ conversation, subject, chip, open, focused, imagesOff, reading, onToggle, onFocus,
-  onOpenLink, onOpenAttachment, onDownloadAll, scrollRef }: {
+  onOpenLink, onOpenAttachment, onDownloadAll, hasDraft, onContinueDraft, onReply, onForward, scrollRef }: {
   conversation: Conversation | null;
   /** Shown while the conversation loads. */
   subject: string;
@@ -21,6 +21,10 @@ export function Reader({ conversation, subject, chip, open, focused, imagesOff, 
   onOpenLink: (url: string) => void;
   onOpenAttachment: (a: Attachment) => void;
   onDownloadAll: () => void;
+  hasDraft: boolean;
+  onContinueDraft: () => void;
+  onReply: (i: number) => void;
+  onForward: (i: number) => void;
   scrollRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const focusedRef = useRef<HTMLElement | null>(null);
@@ -33,6 +37,11 @@ export function Reader({ conversation, subject, chip, open, focused, imagesOff, 
       <div className="reader">
         <div className="reader-head">
           <h2>{conversation?.subject ?? subject}</h2>
+          {hasDraft && (
+            <button className="draftbtn" onClick={onContinueDraft} data-tip="Open the saved draft in the composer">
+              <Icon name="pen" size={13} /> Continue draft
+            </button>
+          )}
           {chip && <span className="chip big" style={{ color: chip.color }}>{chip.text}</span>}
         </div>
         {!conversation ? (
@@ -77,6 +86,10 @@ export function Reader({ conversation, subject, chip, open, focused, imagesOff, 
                         </button>
                       </div>
                     )}
+                    <div className="msg-actions">
+                      <button onClick={() => onReply(i)} data-tip="Reply to everyone on From and Cc (r)">Reply all</button>
+                      <button onClick={() => onForward(i)} data-tip="Forward (f)">Forward</button>
+                    </div>
                   </>
                 )}
               </article>

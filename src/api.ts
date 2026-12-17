@@ -72,6 +72,36 @@ export interface Message {
   text: string | null;
   html: string | null;
   attachments: Attachment[];
+  reply: ReplyHeaders;
+}
+
+export interface ReplyHeaders {
+  from: string;
+  to: string;
+  cc: string;
+  replyTo: string;
+  messageId: string;
+  references: string;
+  subject: string;
+}
+
+export type DraftAttachment =
+  | { kind: "file"; path: string; name: string; size: number }
+  | ({ kind: "gmail" } & Attachment);
+
+export interface Draft {
+  account: string;
+  draftId: string | null;
+  threadId: string | null;
+  to: string;
+  cc: string;
+  subject: string;
+  /** Markdown. */
+  text: string;
+  html: string;
+  inReplyTo: string;
+  references: string;
+  attachments: DraftAttachment[];
 }
 
 export interface Conversation {
@@ -102,6 +132,10 @@ export const api = {
   openInGmail: (t: Ref) => invoke<void>("open_in_gmail", { account: t.account, thread: t.id }),
   openAttachment: (account: string, attachment: Attachment) =>
     invoke<void>("open_attachment", { account, attachment }),
+  pickFiles: () => invoke<{ path: string; name: string; size: number }[]>("pick_files"),
+  saveDraft: (draft: Draft) => invoke<string>("save_draft", { draft }),
+  sendDraft: (draft: Draft) => invoke<void>("send_draft", { draft }),
+  openDraft: (t: Ref) => invoke<Draft | null>("open_draft", { account: t.account, thread: t.id }),
   downloadAttachments: (account: string, attachments: Attachment[]) =>
     invoke<string[]>("download_attachments", { account, attachments }),
 };

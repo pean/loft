@@ -31,9 +31,14 @@ const press = (key: string, shiftKey = false) =>
 const row = (name: RegExp) => screen.queryByRole("option", { name });
 let archiveFails: boolean;
 let imagesOff: string[];
+let sendFails: boolean;
 
 const message = (id: string, from: string, fromEmail: string, text: string, unread: boolean) => ({
   id, from, fromEmail, to: "me", cc: "", date: 1000, snippet: text, unread, text, html: null, attachments: [],
+  reply: {
+    from: `${from} <${fromEmail}>`, to: "me@acme.example, Cleo <cleo@x.se>", cc: "", replyTo: "",
+    messageId: `<${id}@x.se>`, references: "", subject: "Q1 planning",
+  },
 });
 const conversation = (id: string) => ({
   id, account: "me@acme.example", subject: id === "t1" ? "Q1 planning" : "Offsite venue",
@@ -76,6 +81,10 @@ function setup() {
         return imagesOff;
       }
       case "open_in_gmail": return null;
+      case "save_draft": return "r-1";
+      case "send_draft":
+        if (sendFails) throw "offline";
+        return null;
     }
   });
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -87,6 +96,7 @@ describe("App", () => {
     calls = [];
     archiveFails = false;
     imagesOff = [];
+    sendFails = false;
   });
   afterEach(() => {
     cleanup();
@@ -228,5 +238,62 @@ describe("App", () => {
     expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
     await key("Escape", "Escape");
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  describe("composer", () => {
+    it("c opens a new mail, and Cmd-w saves it to Drafts and closes", async () => {
+      setup();
+      await screen.findByRole("option", { name: /Q1 planning/ });
+      await press("c");
+      const to = await screen.findByLabelText("To");
+      fireEvent.change(to, { target: { value: "bo@x.se" } });
+      fireEvent.change(screen.getByLabelText("Subject"), { target: { value: "Lunch" } });
+      await act(async () => {
+        fireEvent.keyDown(to, { key: "w", code: "KeyW", metaKey: true });
+      });
+      await waitFor(() => expect(screen.queryByLabelText("To")).toBeNull());
+      const saved = calls.find(([c]) => c === "save_draft")?.[1] as { draft: { to: string; subject: string; account: string } };
+      expect(saved.draft).toMatchObject({ to: "bo@x.se", subject: "Lunch", account: "me@acme.example" });
+      expect(screen.getByText("Saved to Drafts")).toBeTruthy();
+    });
+
+    it("closes an empty composer without saving", async () => {
+      setup();
+      await screen.findByRole("option", { name: /Q1 planning/ });
+      await press("c");
+      await screen.findByLabelText("To");
+      fireEvent.click(screen.getByRole("button", { name: "Close composer" }));
+      await waitFor(() => expect(screen.queryByLabelText("To")).toBeNull());
+      expect(calls.some(([c]) => c === "save_draft")).toBe(false);
+    });
+
+    it("r replies to everyone and sends", async () => {
+      setup();
+      await screen.findByText("One note on hiring.");
+      await press("r");
+      expect(((await screen.findByLabelText("To")) as HTMLInputElement).value).toBe("Bo Ek <bo@x.se>");
+      expect((screen.getByLabelText("Cc") as HTMLInputElement).value).toBe("Cleo <cleo@x.se>");
+      expect((screen.getByLabelText("Subject") as HTMLInputElement).value).toBe("Re: Q1 planning");
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(screen.queryByLabelText("To")).toBeNull());
+      const sent = calls.find(([c]) => c === "send_draft")?.[1] as { draft: { threadId: string; inReplyTo: string; html: string } };
+      expect(sent.draft).toMatchObject({ threadId: "t1", inReplyTo: "<t1-m2@x.se>" });
+      expect(sent.draft.html).toContain("wrote:");
+      expect(screen.getByText(/Sent "Re: Q1 planning"/)).toBeTruthy();
+    });
+
+    it("keeps the composer and offers Retry when sending fails", async () => {
+      sendFails = true;
+      setup();
+      await screen.findByText("One note on hiring.");
+      await press("f");
+      fireEvent.change(await screen.findByLabelText("To"), { target: { value: "cleo@x.se" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect((await screen.findByRole("alert")).textContent).toContain("offline");
+      expect(screen.getByLabelText("To")).toBeTruthy();
+      sendFails = false;
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+      await waitFor(() => expect(screen.queryByLabelText("To")).toBeNull());
+    });
   });
 });

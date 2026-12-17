@@ -88,8 +88,23 @@ pub struct MessageView {
     pub text: Option<String>,
     pub html: Option<String>,
     pub attachments: Vec<Attachment>,
+    /// Raw headers, for replying.
+    #[serde(default)]
+    pub reply: ReplyHeaders,
     #[serde(skip)]
     pub inline: Vec<InlineImage>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplyHeaders {
+    pub from: String,
+    pub to: String,
+    pub cc: String,
+    pub reply_to: String,
+    pub message_id: String,
+    pub references: String,
+    pub subject: String,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -207,6 +222,35 @@ fn walk(message_id: &str, p: &Part, out: &mut Walk) {
     }
 }
 
+/// A draft's headers, text and attachments, to keep editing it.
+pub struct DraftParts {
+    pub to: String,
+    pub cc: String,
+    pub subject: String,
+    pub in_reply_to: String,
+    pub references: String,
+    pub text: String,
+    pub attachments: Vec<Attachment>,
+}
+
+pub fn draft_parts(m: &FullMessage) -> DraftParts {
+    let mut w = Walk::default();
+    let p = m.payload.as_ref();
+    if let Some(p) = p {
+        walk(&m.id, p, &mut w);
+    }
+    let h = |n: &str| p.and_then(|p| p.header(n)).unwrap_or("").to_string();
+    DraftParts {
+        to: h("To"),
+        cc: h("Cc"),
+        subject: h("Subject"),
+        in_reply_to: h("In-Reply-To"),
+        references: h("References"),
+        text: w.text.unwrap_or_default(),
+        attachments: w.attachments,
+    }
+}
+
 fn has(m: &FullMessage, label: &str) -> bool {
     m.label_ids.iter().any(|l| l == label)
 }
@@ -286,6 +330,15 @@ pub fn view(account: &str, t: &FullThread) -> ThreadView {
                 text: w.text,
                 html: w.html,
                 attachments: w.attachments,
+                reply: ReplyHeaders {
+                    from: from.clone(),
+                    to: h("To"),
+                    cc: h("Cc"),
+                    reply_to: h("Reply-To"),
+                    message_id: h("Message-ID"),
+                    references: h("References"),
+                    subject: h("Subject"),
+                },
                 inline: w.inline,
             }
         })

@@ -1,7 +1,9 @@
 mod auth;
+mod compose;
 mod config;
 mod gmail;
 mod message;
+mod mime;
 mod prefs;
 mod store;
 
@@ -33,6 +35,8 @@ struct AppState {
     disk: store::Disk,
     images_path: PathBuf,
     images: Mutex<prefs::Images>,
+    /// Files you picked in the attach dialog: the only files loft will read.
+    picked: Mutex<std::collections::HashSet<PathBuf>>,
 }
 
 impl AppState {
@@ -399,6 +403,85 @@ async fn load_thread(
     Ok(view)
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PickedFile {
+    path: String,
+    name: String,
+    size: u64,
+}
+
+/// The macOS file dialog, for attaching. Only files picked here can be sent.
+#[tauri::command]
+async fn pick_files(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Vec<PickedFile>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .set_title("Attach files")
+        .pick_files(move |f| {
+            let _ = tx.send(f);
+        });
+    let files = rx.await.map_err(|e| e.to_string())?.unwrap_or_default();
+    let mut out = Vec::new();
+    for f in files {
+        let Ok(path) = f.into_path() else { continue };
+        let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "attachment".into());
+        state.picked.lock().unwrap().insert(path.clone());
+        out.push(PickedFile {
+            path: path.to_string_lossy().into_owned(),
+            name,
+            size,
+        });
+    }
+    Ok(out)
+}
+
+/// Saves the composer to Gmail Drafts; returns the draft id.
+#[tauri::command]
+async fn save_draft(state: State<'_, AppState>, draft: compose::Draft) -> Result<String, String> {
+    let token = token(&state, &draft.account).await?;
+    let picked = state.picked.lock().unwrap().clone();
+    compose::save(&state.http, &token, &draft, &picked).await
+}
+
+/// Saves, then sends the draft.
+#[tauri::command]
+async fn send_draft(state: State<'_, AppState>, draft: compose::Draft) -> Result<(), String> {
+    if mime::emails(&draft.to).is_empty() && mime::emails(&draft.cc).is_empty() {
+        return Err("add someone to send it to".into());
+    }
+    let token = token(&state, &draft.account).await?;
+    let picked = state.picked.lock().unwrap().clone();
+    let id = compose::save(&state.http, &token, &draft, &picked).await?;
+    gmail::send_draft(&state.http, &token, &id)
+        .await
+        .map_err(|e| api_problem(&state, &draft.account, e).message)
+}
+
+/// The draft in a conversation, if any.
+#[tauri::command]
+async fn open_draft(
+    state: State<'_, AppState>,
+    account: String,
+    thread: String,
+) -> Result<Option<compose::Draft>, String> {
+    if !gmail::is_id(&thread) {
+        return Err("not a Gmail thread id".into());
+    }
+    let token = token(&state, &account).await?;
+    compose::open(&state.http, &token, &account, &thread)
+        .await
+        .map_err(|e| api_problem(&state, &account, e).message)
+}
+
 /// The inbox as last saved on disk, with no Gmail calls: shown at launch
 /// while the first sync runs.
 #[tauri::command]
@@ -628,6 +711,40 @@ async fn download_attachments(
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// The macOS menu: loft, and Edit (copy and paste need it in a webview).
+/// No Window menu, so Cmd-w reaches the composer instead of closing loft.
+fn menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, PredefinedMenuItem, Submenu};
+    let loft = Submenu::with_items(
+        app,
+        "loft",
+        true,
+        &[
+            &PredefinedMenuItem::about(app, None, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::hide(app, None)?,
+            &PredefinedMenuItem::hide_others(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::quit(app, None)?,
+        ],
+    )?;
+    let edit = Submenu::with_items(
+        app,
+        "Edit",
+        true,
+        &[
+            &PredefinedMenuItem::undo(app, None)?,
+            &PredefinedMenuItem::redo(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::cut(app, None)?,
+            &PredefinedMenuItem::copy(app, None)?,
+            &PredefinedMenuItem::paste(app, None)?,
+            &PredefinedMenuItem::select_all(app, None)?,
+        ],
+    )?;
+    Menu::with_items(app, &[&loft, &edit])
+}
+
 pub fn run() {
     let state = AppState {
         path: config::default_path(),
@@ -642,10 +759,13 @@ pub fn run() {
         disk: store::Disk::new(store::Disk::default_root()),
         images: Mutex::new(prefs::Images::load(&prefs::default_path())),
         images_path: prefs::default_path(),
+        picked: Mutex::new(Default::default()),
     };
     state.load();
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .menu(menu)
         .manage(state)
         .setup(|app| {
             tauri::async_runtime::spawn(prefetch(app.handle().clone()));
@@ -657,6 +777,10 @@ pub fn run() {
             sign_in,
             inbox,
             inbox_cached,
+            pick_files,
+            save_draft,
+            send_draft,
+            open_draft,
             modify_labels,
             trash,
             labels,

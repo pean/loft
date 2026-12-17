@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { api, type Account, type AppView, type Attachment, type Conversation, type Inbox, type Label, type Thread } from "./api";
+import { api, type Account, type AppView, type Attachment, type Conversation, type Draft, type Inbox, type Label, type Thread } from "./api";
 import { groupColors } from "./format";
 import { applyFlags, findLabel, inverse, key, remove, removesFrom, restore, selectAfterRemove, visible, type Op } from "./inbox";
 import { bindKeys } from "./keymap";
@@ -12,6 +12,8 @@ import { Reader } from "./components/Reader";
 import { Tooltip } from "./components/Tooltip";
 import { Picker, type Pick as PickResult } from "./components/Picker";
 import { CheatSheet } from "./components/CheatSheet";
+import { Composer } from "./components/Composer";
+import { forwardDraft, isEmpty, newDraft, render, replyDraft } from "./compose";
 
 const NOTE_MS = 4000;
 /** Wait before loading a conversation, so j/k through the list stays cheap. */
@@ -37,6 +39,16 @@ interface Undo {
 type PickerState =
   | { mode: "move"; account: string; targets: Thread[] }
   | { mode: "go"; account: string };
+
+/** Autosave to Drafts after this long without typing. */
+const AUTOSAVE_MS = 5000;
+
+interface Compose {
+  draft: Draft;
+  focus: "to" | "body";
+  /** The selection when it opened: moving away from it closes and saves. */
+  anchor: string | null;
+}
 
 const sameKey = (a: QueryKey, b: QueryKey) => JSON.stringify(a) === JSON.stringify(b);
 /** Rows moved by Ctrl-d / Ctrl-u. */
@@ -353,6 +365,133 @@ export function App() {
     else setMailbox({ account: pk.account, label });
   }
 
+  // ---- Composer: saved to Gmail Drafts on close, on leaving, and while idle ----
+
+  const [compose, setComposeState] = useState<Compose | null>(null);
+  const [composeStatus, setComposeStatus] = useState("");
+  const composeRef = useRef<Compose | null>(null);
+  const setCompose = (c: Compose | null) => {
+    composeRef.current = c;
+    setComposeState(c);
+  };
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
+  const autosave = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const myEmails = (view?.accounts ?? []).map((a) => a.email);
+
+  function updateDraft(patch: Partial<Draft>) {
+    const c = composeRef.current;
+    if (!c) return;
+    setCompose({ ...c, draft: { ...c.draft, ...patch } });
+    setComposeStatus("");
+    clearTimeout(autosave.current);
+    autosave.current = setTimeout(() => void saveDraft().catch(() => {}), AUTOSAVE_MS);
+  }
+
+  /** Saves what the composer holds now; one save at a time. */
+  function saveDraft(): Promise<void> {
+    const next = saving.current.catch(() => {}).then(async () => {
+      const c = composeRef.current;
+      if (!c || isEmpty(c.draft)) return;
+      setComposeStatus("Saving…");
+      const draft = c.draft;
+      const id = await api.saveDraft({ ...draft, html: render(draft.text) });
+      const now = composeRef.current;
+      if (now && now.draft === draft) setCompose({ ...now, draft: { ...draft, draftId: id } });
+      else if (now && now.draft.draftId === draft.draftId) setCompose({ ...now, draft: { ...now.draft, draftId: id } });
+      setComposeStatus("Saved to Drafts");
+    });
+    saving.current = next;
+    return next;
+  }
+
+  async function closeCompose() {
+    const c = composeRef.current;
+    if (!c) return;
+    clearTimeout(autosave.current);
+    if (isEmpty(c.draft)) {
+      setCompose(null);
+      return;
+    }
+    try {
+      await saveDraft();
+      setCompose(null);
+      clearFailure("draft");
+      setNote({ id: Date.now(), text: "Saved to Drafts" });
+      qc.invalidateQueries({ queryKey: ["inbox"] });
+    } catch (e) {
+      setComposeStatus("");
+      fail("draft", `Couldn't save the draft: ${e}`, { label: "Retry", run: () => void closeCompose(), tip: "Save to Drafts again" });
+    }
+  }
+
+  async function sendCompose() {
+    clearTimeout(autosave.current);
+    await saving.current.catch(() => {});
+    const c = composeRef.current;
+    if (!c) return;
+    setComposeStatus("Sending…");
+    try {
+      await api.sendDraft({ ...c.draft, html: render(c.draft.text) });
+      setCompose(null);
+      setComposeStatus("");
+      clearFailure("send");
+      setNote({ id: Date.now(), text: `Sent "${c.draft.subject || "(no subject)"}"` });
+      qc.invalidateQueries({ queryKey: ["inbox"] });
+      qc.invalidateQueries({ queryKey: ["thread"] });
+    } catch (e) {
+      setComposeStatus("Not sent");
+      fail("send", `Couldn't send: ${e}. The draft is kept.`, { label: "Retry", run: () => void sendCompose(), tip: "Send again" });
+    }
+  }
+
+  async function attach() {
+    try {
+      const files = await api.pickFiles();
+      const c = composeRef.current;
+      if (c && files.length) updateDraft({ attachments: [...c.draft.attachments, ...files.map((f) => ({ kind: "file" as const, ...f }))] });
+    } catch (e) {
+      fail("attach", `Couldn't attach: ${e}`);
+    }
+  }
+
+  /** Opens the composer, saving one that's already open. */
+  async function startCompose(draft: Draft, focus: Compose["focus"]) {
+    if (composeRef.current) await closeCompose();
+    if (composeRef.current) return; // its save failed: keep it
+    setReading(false);
+    setCompose({ draft, focus, anchor: latest.current.selected });
+  }
+
+  function composeNew() {
+    const { mailbox, current, view } = latest.current;
+    const account = mailbox?.account ?? current?.account ?? view?.accounts.find((a) => a.signedIn)?.email;
+    if (account) void startCompose(newDraft(account), "to");
+  }
+  function composeReply(i?: number, forward = false) {
+    const { conversation, focusMsg } = latest.current;
+    const m = conversation?.messages[i ?? focusMsg] ?? conversation?.messages.at(-1);
+    if (!conversation || !m) return;
+    void startCompose(forward ? forwardDraft(conversation, m) : replyDraft(conversation, m, myEmails), forward ? "to" : "body");
+  }
+  async function continueDraft() {
+    const t = latest.current.current;
+    if (!t) return;
+    try {
+      const d = await api.openDraft(t);
+      if (d) void startCompose(d, "body");
+      else setNote({ id: Date.now(), text: "No draft found in this conversation" });
+    } catch (e) {
+      fail("draft-open", `Couldn't open the draft: ${e}`);
+    }
+  }
+
+  // Moving to another conversation or mailbox closes the composer, saved.
+  useEffect(() => {
+    const c = composeRef.current;
+    if (c && selected !== c.anchor) void closeCompose();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, mailbox]);
+
   const keptUnread = useRef<string | null>(null);
   // Read after a few seconds on screen, or at once when opened with Enter.
   // A conversation you just marked unread stays unread while it's selected.
@@ -494,6 +633,9 @@ export function App() {
           move(1);
         },
         undo: () => undo(),
+        compose: () => composeNew(),
+        reply: () => composeReply(),
+        forward: () => composeReply(undefined, true),
         help: () => setHelp((h) => !h),
         reloadConfig: () => latest.current.reloadConfig(),
       }, labelKeyList ? labelKeyList.split("\n") : [], () => overlay.current),
@@ -577,6 +719,9 @@ export function App() {
     <div className="app">
       <Tooltip />
       <header className="titlebar" data-tauri-drag-region>
+        <button className="newmail" data-tip="New mail (c)" onClick={composeNew}>
+          <Icon name="pen" size={14} /> New mail
+        </button>
         <span className="spacer" data-tauri-drag-region />
         <button className="iconbtn" data-tip="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" onClick={() => setHelp(true)}>
           <Icon name="help" size={15} />
@@ -603,6 +748,13 @@ export function App() {
             <Status note={note} errors={errors} />
           </ThreadList>
           <main className="pane">
+            {compose ? (
+              <Composer key={compose.draft.draftId ?? `${compose.anchor}:${compose.focus}`} draft={compose.draft}
+                accounts={view.accounts.filter((a) => a.signedIn)} status={composeStatus} focus={compose.focus}
+                onChange={updateDraft}
+                onRemoveAttachment={(i) => updateDraft({ attachments: compose.draft.attachments.filter((_, j) => j !== i) })}
+                actions={{ send: () => void sendCompose(), close: () => void closeCompose(), attach: () => void attach() }} />
+            ) : (<>
             <div className="toolbar" role="toolbar" aria-label="Conversation actions">
               <button className="iconbtn" data-tip={`Archive${which} (a)`} aria-label="Archive" aria-disabled={!current}
                 onClick={() => perform(targets(), archiveOp, "Archived")}>
@@ -626,6 +778,15 @@ export function App() {
               </button>
               <button className="iconbtn" data-tip="Undo (U)" aria-label="Undo" onClick={undo}>
                 <Icon name="undo" color="var(--subtext1)" />
+              </button>
+              <span className="sep" />
+              <button className="iconbtn" data-tip="Reply all (r)" aria-label="Reply all" aria-disabled={!conversation}
+                onClick={() => composeReply()}>
+                <Icon name="reply" color="var(--sky)" />
+              </button>
+              <button className="iconbtn" data-tip="Forward (f)" aria-label="Forward" aria-disabled={!conversation}
+                onClick={() => composeReply(undefined, true)}>
+                <Icon name="forward" color="var(--teal)" />
               </button>
               <span className="sep" />
               <button className="iconbtn" aria-label="Images for this sender" aria-disabled={!focusedSender}
@@ -655,12 +816,15 @@ export function App() {
                 onOpenLink={openLink}
                 onOpenAttachment={(a) => openAttachment(current.account, a)}
                 onDownloadAll={() => conversation && downloadAll(conversation)}
+                hasDraft={current.draft} onContinueDraft={() => void continueDraft()}
+                onReply={(i) => composeReply(i)} onForward={(i) => composeReply(i, true)}
                 scrollRef={scrollRef} />
             ) : (
               <div className="pane-body">
                 <p className="muted">{anySignedIn ? "Nothing selected." : "Sign in to an account in the sidebar to see its inbox."}</p>
               </div>
             )}
+            </>)}
           </main>
         </div>
       )}

@@ -30,6 +30,9 @@ export interface Actions {
   unread: () => void;
   mark: () => void;
   undo: () => void;
+  compose: () => void;
+  reply: () => void;
+  forward: () => void;
   help: () => void;
   reloadConfig: () => void;
 }
@@ -44,7 +47,11 @@ export function bindKeys(target: Window, a: Actions, labelKeys: string[], blocke
     e.preventDefault();
     f();
   };
-  const bindings: Record<string, (e: KeyboardEvent) => void> = {
+  // tinykeys runs only the first binding that matches, so sequences (M r)
+  // come before the single keys they end with (r).
+  const bindings: Record<string, (e: KeyboardEvent) => void> = {};
+  for (const k of labelKeys) bindings[labelBinding(k)] = run(() => a.moveByKey(k));
+  Object.assign(bindings, {
     j: run(a.next),
     k: run(a.prev),
     "g g": run(a.first),
@@ -75,9 +82,11 @@ export function bindKeys(target: Window, a: Actions, labelKeys: string[], blocke
     u: run(a.unread),
     x: run(a.mark),
     "Shift+u": run(a.undo),
+    c: run(a.compose),
+    r: run(a.reply),
+    f: run(a.forward),
     "Shift+?": run(a.help, true),
     "$mod+r": run(a.reloadConfig),
-  };
-  for (const k of labelKeys) bindings[labelBinding(k)] = run(() => a.moveByKey(k));
+  });
   return tinykeys(target, bindings);
 }

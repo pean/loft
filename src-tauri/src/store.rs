@@ -4,7 +4,7 @@
 //! - `state.json`: thread metadata (senders, subjects, labels, never
 //!   bodies) and the Gmail historyId it is current to. Polling asks Gmail
 //!   only what changed since then.
-//! - `bodies/<message id>.json`: messages as the reader shows them. A sent
+//! - `bodies/v2/<message id>.json`: messages as the reader shows them. A sent
 //!   message never changes, so each is fetched once. Drafts aren't kept.
 //!
 //! Folders are created private to you (0700). Removing an account from the
@@ -225,6 +225,9 @@ async fn fetch(
     Ok(())
 }
 
+/// Bodies, by format: a new version leaves old files to be fetched afresh.
+const BODIES: &str = "bodies/v2";
+
 /// The cache folders.
 #[derive(Clone)]
 pub struct Disk {
@@ -268,7 +271,7 @@ impl Disk {
         }
         let path = self
             .account_dir(account)
-            .join("bodies")
+            .join(BODIES)
             .join(format!("{message}.json"));
         serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
     }
@@ -277,7 +280,7 @@ impl Disk {
         gmail::is_id(message)
             && self
                 .account_dir(account)
-                .join("bodies")
+                .join(BODIES)
                 .join(format!("{message}.json"))
                 .exists()
     }
@@ -288,7 +291,7 @@ impl Disk {
         }
         let path = self
             .account_dir(account)
-            .join("bodies")
+            .join(BODIES)
             .join(format!("{}.json", m.id));
         let text = serde_json::to_string(m).map_err(|e| e.to_string())?;
         write_private(&path, text.as_bytes())
@@ -308,8 +311,8 @@ fn write_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
     {
         use std::os::unix::fs::PermissionsExt;
         let mut d = dir.to_path_buf();
-        // the account folder and bodies/ under it
-        for _ in 0..2 {
+        // the account folder and the folders under it
+        for _ in 0..3 {
             let _ = std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700));
             if !d.pop() {
                 break;
@@ -420,6 +423,7 @@ mod tests {
             text: Some("hi".into()),
             html: None,
             attachments: vec![],
+            reply: Default::default(),
             inline: vec![],
         };
         disk.save_body("me@x.se", &view).unwrap();

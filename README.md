@@ -28,11 +28,15 @@ Four Gmail accounts in one unified inbox, keyboard first, dark only.
 - HTML mail is sanitised and shown in a frame that can't run scripts. With
   images off for a sender, the mail can't load anything from the internet.
   That choice is kept in `~/.local/state/loft/images.json`.
+- The composer writes Markdown, with vim keys, and sends it as both plain
+  text and HTML. `c` writes a new mail, `r` replies to everyone on From and
+  Cc, `f` forwards. Closing it or moving away saves it to Gmail Drafts, with
+  no dialogs. loft only reads files you pick in the attach dialog.
 
 ## Status
 
-Config, sign-in, the unified inbox, triage with undo, labels, and the
-conversation view. The composer and search come next. `?` in the app lists
+Config, sign-in, the unified inbox, triage with undo, labels, the
+conversation view, and the composer. Search comes next. `?` in the app lists
 every key.
 
 ## Setup

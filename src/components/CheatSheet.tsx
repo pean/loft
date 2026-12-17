@@ -28,6 +28,15 @@ const SECTIONS: [string, [string, string][]][] = [
     ["D", "Download all attachments"],
     ["B", "Open in Gmail"],
   ]],
+  ["Writing", [
+    ["c", "New mail"],
+    ["r", "Reply to everyone on From and Cc"],
+    ["f", "Forward"],
+    ["Cmd-Enter", "Send"],
+    ["Cmd-p", "Markdown / Preview"],
+    ["Cmd-Shift-a", "Attach files"],
+    ["Cmd-w", "Close; saves to Drafts"],
+  ]],
   ["App", [
     ["?", "This list"],
     ["Cmd-r", "Reload the config"],

@@ -494,6 +494,136 @@ pub async fn attachment(
     Ok(crate::message::decode_data(&b.data))
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftMessageRef {
+    #[serde(default)]
+    pub thread_id: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct DraftRef {
+    pub id: String,
+    pub message: DraftMessageRef,
+}
+
+#[derive(Deserialize)]
+struct DraftList {
+    #[serde(default)]
+    drafts: Vec<DraftRef>,
+}
+
+#[derive(Deserialize)]
+pub struct FullDraft {
+    pub id: String,
+    pub message: crate::message::FullMessage,
+}
+
+fn draft_body(raw: &[u8], thread: Option<&str>) -> serde_json::Value {
+    let raw = base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE, raw);
+    match thread {
+        Some(t) => serde_json::json!({ "message": { "raw": raw, "threadId": t } }),
+        None => serde_json::json!({ "message": { "raw": raw } }),
+    }
+}
+
+/// Creates a draft, or replaces draft `id`.
+pub async fn save_draft(
+    http: &reqwest::Client,
+    token: &str,
+    id: Option<&str>,
+    raw: &[u8],
+    thread: Option<&str>,
+) -> Result<DraftRef, ApiError> {
+    if let Some(t) = thread
+        && !is_id(t)
+    {
+        return Err(ApiError::Other("not a Gmail thread id".into()));
+    }
+    let req = match id {
+        Some(id) if is_draft_id(id) => http.put(format!("{API}/drafts/{id}")),
+        Some(_) => return Err(ApiError::Other("not a Gmail draft id".into())),
+        None => http.post(format!("{API}/drafts")),
+    };
+    let r = req
+        .bearer_auth(token)
+        .json(&draft_body(raw, thread))
+        .send()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))?;
+    check(r)
+        .await?
+        .json()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))
+}
+
+pub async fn send_draft(http: &reqwest::Client, token: &str, id: &str) -> Result<(), ApiError> {
+    if !is_draft_id(id) {
+        return Err(ApiError::Other("not a Gmail draft id".into()));
+    }
+    let r = http
+        .post(format!("{API}/drafts/send"))
+        .bearer_auth(token)
+        .json(&serde_json::json!({ "id": id }))
+        .send()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))?;
+    check(r).await.map(|_| ())
+}
+
+/// The draft in a conversation, if there is one. 5 quota units.
+pub async fn draft_in_thread(
+    http: &reqwest::Client,
+    token: &str,
+    thread: &str,
+) -> Result<Option<FullDraft>, ApiError> {
+    let r = http
+        .get(format!("{API}/drafts"))
+        .query(&[("maxResults", "500")])
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))?;
+    let list: DraftList = check(r)
+        .await?
+        .json()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))?;
+    let Some(d) = list
+        .drafts
+        .into_iter()
+        .find(|d| d.message.thread_id == thread)
+    else {
+        return Ok(None);
+    };
+    if !is_draft_id(&d.id) {
+        return Ok(None);
+    }
+    let r = http
+        .get(format!("{API}/drafts/{}", d.id))
+        .query(&[("format", "full")])
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))?;
+    check(r)
+        .await?
+        .json()
+        .await
+        .map(Some)
+        .map_err(|e| ApiError::Other(e.to_string()))
+}
+
+/// Draft ids look like r-123456789.
+pub fn is_draft_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
 /// Gmail ids are short hex strings. Anything else from the window is refused
 /// before it can become part of an API path.
 pub fn is_id(id: &str) -> bool {
