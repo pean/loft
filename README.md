@@ -1,4 +1,4 @@
-<img src="src-tauri/icons/app-icon.png" alt="" width="128" align="right">
+<img src="src-tauri/icons/app-icon.png" alt="loft app icon" width="128">
 
 # loft
 
