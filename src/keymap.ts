@@ -75,6 +75,7 @@ export function bindKeys(target: Window, a: Actions, labelKeys: string[], blocke
     "Control+d": run(a.halfDown),
     "Control+u": run(a.halfUp),
     l: run(a.right),
+    Enter: run(a.right),
     Escape: run(a.back, true),
     h: run(a.left),
     "g i": run(a.allInboxes),

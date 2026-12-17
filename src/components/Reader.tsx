@@ -14,7 +14,7 @@ export function Reader({ conversation, subject, chip, open, focused, imagesOff, 
   open: Set<string>;
   focused: number;
   imagesOff: Set<string>;
-  /** Keys go to the reader (l), not the list. */
+  /** Keys go to the reader (l or Enter), not the list. */
   reading: boolean;
   onToggle: (id: string) => void;
   onFocus: (i: number) => void;

@@ -553,11 +553,11 @@ describe("App", () => {
     await waitFor(() => expect(calls).toContainEqual(["label_threads", { account: "me@acme.example", label: "STARRED" }]));
   });
 
-  it("l in Drafts opens the draft in the composer", async () => {
+  it("Enter in Drafts opens the draft in the composer", async () => {
     setup();
     fireEvent.click(await screen.findByRole("button", { name: "Drafts" }));
     await screen.findByRole("option", { name: /Half done/ });
-    await press("l");
+    await key("Enter", "Enter");
     expect(((await screen.findByLabelText("Subject")) as HTMLInputElement).value).toBe("Half done");
     expect(calls).toContainEqual(["open_draft", { account: "me@acme.example", thread: "t8" }]);
   });

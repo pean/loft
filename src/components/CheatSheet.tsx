@@ -5,6 +5,7 @@ const SECTIONS: [string, [string, string][]][] = [
     ["gg / G", "First / last"],
     ["Ctrl-d / Ctrl-u", "Half a page down / up"],
     ["h / l", "Pane to the left / right: mailboxes, list, conversation. In Drafts, l writes"],
+    ["Enter", "Open, like l: a mailbox, a conversation, a draft"],
     ["Esc", "Back to the list; clears marks"],
     ["gi", "All inboxes"],
     ["g1 – g4", "One account's inbox"],
