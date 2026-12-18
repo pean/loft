@@ -25,6 +25,7 @@ are in the project's Claude Doc and Design canvas.
   issue tracks the port.
 - `CHANGELOG.md` has Desktop and Android headings under `[Unreleased]`.
 - Before committing Android changes: `mise run android:test`,
-  `mise run android:lint` and `mise run android:build` (JDK 21 and
-  `ANDROID_HOME` set; `mise run android:setup` installs the SDK pieces).
+  `mise run android:lint` and `mise run android:build` (mise installs JDK 21;
+  `android:setup` downloads the Android SDK into `~/.local/share/loft/android-sdk`,
+  or `ANDROID_HOME` if set).
 - Phone only, one gesture per action, no settings beyond adding accounts.

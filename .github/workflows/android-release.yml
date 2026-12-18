@@ -19,13 +19,12 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          install: false
+          install_args: java
       - name: build
         env:
           KEYSTORE_BASE64: ${{ secrets.LOFT_KEYSTORE_BASE64 }}
           LOFT_KEYSTORE_PASSWORD: ${{ secrets.LOFT_KEYSTORE_PASSWORD }}
         run: |
-          export JAVA_HOME="$JAVA_HOME_21_X64"
           mise run android:setup
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/loft.jks"
           export LOFT_KEYSTORE="$RUNNER_TEMP/loft.jks"
