@@ -33,7 +33,7 @@ jobs:
       - run: mise run lint
       - run: npm run build
 
-  # the Android app in android/: JDK and SDK are on the runner image
+  # the Android app in android/: java from mise.toml, the SDK from android:setup
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -43,13 +43,8 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          install: false
-      - name: sdk
-        run: |
-          export JAVA_HOME="$JAVA_HOME_21_X64"
-          mise run android:setup
+          install_args: java
       - run: |
-          export JAVA_HOME="$JAVA_HOME_21_X64"
           mise run android:test
           mise run android:lint
           mise run android:build
