@@ -1,0 +1,36 @@
+name: android-release
+
+# Tag android-v0.1.0 builds a signed APK and attaches it to a GitHub release,
+# where Obtainium on the phone picks it up.
+on:
+  push:
+    tags: ["android-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: java
+      - name: build
+        env:
+          KEYSTORE_BASE64: ${{ secrets.LOFT_KEYSTORE_BASE64 }}
+          LOFT_KEYSTORE_PASSWORD: ${{ secrets.LOFT_KEYSTORE_PASSWORD }}
+        run: |
+          mise run android:setup
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/loft.jks"
+          export LOFT_KEYSTORE="$RUNNER_TEMP/loft.jks"
+          (cd android && ./gradlew assembleRelease)
+          cp android/app/build/outputs/apk/release/app-release.apk "loft-${GITHUB_REF_NAME}.apk"
+      - name: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "loft-${GITHUB_REF_NAME}.apk" --title "loft for Android ${GITHUB_REF_NAME#android-v}" --notes "Install or update with Obtainium."
