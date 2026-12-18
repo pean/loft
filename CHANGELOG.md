@@ -33,6 +33,20 @@ releases or version numbers yet, so everything sits under Unreleased.
   `Shift-Space` is gone, and `h` in the list moves to the mailboxes
   instead of clearing marks and search (`Esc` still does that).
 
+### Android
+
+#### Added
+
+- The unified inbox on the phone, read-only for now: every account's
+  inbox in one list with sender, account chip, date, subject with
+  message count, snippet and a star. Pull to refresh, and it refreshes by
+  itself every minute while the app is open.
+- Add account from the first screen or the drawer: Android's account
+  picker, Google's one-time approval, then a short name for the chip.
+  Long-press an account in the drawer to rename or remove it. The drawer
+  also shows one account's inbox on its own.
+- The list is cached on the phone, so it shows at once and offline.
+
 [#2]: https://github.com/pean/loft/issues/2
 [#3]: https://github.com/pean/loft/issues/3
 [#7]: https://github.com/pean/loft/issues/7

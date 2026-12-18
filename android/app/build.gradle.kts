@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -52,7 +53,13 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.okhttp)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.compose.icons.core)
+    implementation(libs.room.runtime)
+    ksp(libs.room.compiler)
+    implementation(libs.coroutines.android)
     implementation(libs.play.services.auth)
 
     testImplementation(libs.junit)
+    testImplementation(libs.org.json)
 }
