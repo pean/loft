@@ -78,6 +78,6 @@ echo "SHA-1 for the Android OAuth client:"
 keytool -list -v -keystore "$out" -storepass "$pass" | grep "SHA1:"
 echo
 echo "Set the GitHub secrets for the release workflow:"
-echo "  base64 < $out | tr -d '\\n' | gh secret set LOFT_KEYSTORE_BASE64"
+echo "  base64 < $out | tr -d '[:space:]' | gh secret set LOFT_KEYSTORE_BASE64"
 echo "  gh secret set LOFT_KEYSTORE_PASSWORD < $out.password"
 """
