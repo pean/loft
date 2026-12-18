@@ -6,7 +6,9 @@ releases or version numbers yet, so everything sits under Unreleased.
 
 ## [Unreleased]
 
-### Added
+### Desktop
+
+#### Added
 
 - `.` repeats the last triage action (archive, delete, move, star,
   unread) on the selection or the marked conversations. Star and unread
@@ -23,7 +25,7 @@ releases or version numbers yet, so everything sits under Unreleased.
 - vim folds: `za` / `zo` / `zc` / `zR` / `zM` fold sections in the
   mailboxes and messages in a conversation.
 
-### Changed
+#### Changed
 
 - A new app icon: a bird on a stack of mail. The 1024px source is
   `src-tauri/icons/app-icon.png`; `npx tauri icon` regenerates the rest.

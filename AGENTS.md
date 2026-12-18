@@ -14,3 +14,17 @@
 - Before committing: `mise run test` and `mise run lint` (or `npm test`,
   `npm run typecheck`, and `cargo fmt --check` / `cargo clippy` in
   `src-tauri`).
+
+## The Android app
+
+`android/` is the native Android app (Kotlin, Compose). The plan and screens
+are in the project's Claude Doc and Design canvas.
+
+- A change that makes sense on both apps ships in both in the same commit.
+  Otherwise its CHANGELOG entry sits only under that app's heading, and an
+  issue tracks the port.
+- `CHANGELOG.md` has Desktop and Android headings under `[Unreleased]`.
+- Before committing Android changes: `mise run android:test`,
+  `mise run android:lint` and `mise run android:build` (JDK 21 and
+  `ANDROID_HOME` set; `mise run android:setup` installs the SDK pieces).
+- Phone only, one gesture per action, no settings beyond adding accounts.

@@ -35,3 +35,49 @@ run = [
 description = "Retake the README screenshots from made-up mail (needs Playwright with Chromium)"
 depends = ["install"]
 run = "node screenshots/shoot.mjs"
+
+[tasks."android:setup"]
+description = "Install the Android SDK pieces the app needs (JDK 21 and ANDROID_HOME must be set)"
+run = """
+set -e
+sdkmanager="${ANDROID_HOME:?set ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+yes | "$sdkmanager" --licenses > /dev/null || true
+"$sdkmanager" "platform-tools" "platforms;android-37.2" "build-tools;37.0.0"
+echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+"""
+
+[tasks."android:build"]
+description = "Build the debug APK: android/app/build/outputs/apk/debug/app-debug.apk"
+dir = "android"
+run = "./gradlew assembleDebug"
+
+[tasks."android:test"]
+description = "Android unit tests"
+dir = "android"
+run = "./gradlew testDebugUnitTest"
+
+[tasks."android:lint"]
+description = "Android lint"
+dir = "android"
+run = "./gradlew lintDebug"
+
+[tasks."android:keystore"]
+description = "Make the release signing key; prints its SHA-1 for Google and the GitHub secrets to set"
+run = """
+set -e
+out="${LOFT_KEYSTORE_OUT:-$HOME/.config/loft/loft-release.jks}"
+mkdir -p "$(dirname "$out")"
+[ -e "$out" ] && { echo "$out exists; keeping it"; } || {
+  pass="$(openssl rand -base64 24 | tr -d '/+=')"
+  keytool -genkeypair -keystore "$out" -alias loft -keyalg RSA -keysize 4096 -validity 36500 \
+    -storepass "$pass" -keypass "$pass" -dname "CN=loft" 2> /dev/null
+  echo "$pass" > "$out.password"; chmod 600 "$out" "$out.password"
+}
+pass="$(cat "$out.password")"
+echo "SHA-1 for the Android OAuth client:"
+keytool -list -v -keystore "$out" -storepass "$pass" | grep "SHA1:"
+echo
+echo "Set these GitHub secrets (gh secret set NAME):"
+echo "  LOFT_KEYSTORE_BASE64   = $(base64 -w0 "$out" | cut -c1-12)... (base64 -w0 $out)"
+echo "  LOFT_KEYSTORE_PASSWORD = contents of $out.password"
+"""

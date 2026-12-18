@@ -1,2 +1,9 @@
 /node_modules/
 /dist/
+
+# android
+/android/.gradle/
+/android/local.properties
+/android/build/
+/android/app/build/
+/android/.kotlin/
