@@ -7,10 +7,9 @@
 - Keep `CHANGELOG.md` ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/))
   up to date in the same commit as the change. List what a user of loft
   would notice; leave out refactors, tests and CI. Until there are versions,
-  entries go under the day they land (`## 2026-12-20`, newest first) and start
-  with the Swedish time (`- 00:24 …`). Edit or remove entries from the same
-  day when later work changes or undoes them; on a later day, add a new entry
-  instead.
+  entries go under the day they land (`## 2026-12-20`, newest first). Edit or
+  remove entries from the same day when later work changes or undoes them; on
+  a later day, add a new entry instead.
 - Keys: one key per action, vim's where there is one. New keys go in
   `src/keymap.ts` and the `?` cheat sheet (`src/components/CheatSheet.tsx`).
 - Before committing: `mise run test` and `mise run lint` (or `npm test`,
