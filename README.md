@@ -2,17 +2,49 @@
   <img src="src-tauri/icons/app-icon.png" alt="" width="160">
   <h1>loft</h1>
   <p>
-    A small macOS mail client for getting to inbox zero and staying there.<br>
-    Four Gmail accounts in one unified inbox, keyboard first, dark only.
+    A small Gmail client for getting to inbox zero and staying there.<br>
+    All your accounts in one unified inbox, dark only.
   </p>
 </div>
 
 > A personal tool. It does what I need and is shared in case it's useful to
 > someone else. Expect rough edges.
 
+| App | What it is | |
+| --- | --- | --- |
+| **macOS** | The full client, keyboard first | [macOS app](#macos-app) |
+| **Android** | The unified inbox on the phone, read-only for now | [Android app](#android-app) |
+
+Both need the [shared setup](#setup) first. loft talks only to Google.
+
+## Setup
+
+Both apps use one Google project, and it serves all your accounts. You do this
+once:
+
+1. In console.cloud.google.com, create a project and enable the **Gmail API**.
+2. **Google Auth Platform → Get started**: audience **External**.
+3. **Audience → Publish app**. In testing mode, tokens expire after 7 days.
+
+Each app then needs its own client in that project; its section says how.
+
+loft asks for one scope, `gmail.modify`: read, label, draft and send, but
+never delete for good. Google counts it as restricted, so your own,
+unverified client shows "Google hasn't verified this app" at sign-in. That's
+expected for a personal client: choose **Advanced → Go to loft**.
+
+Install [mise](https://mise.jdx.dev), then let it fetch the tools both apps
+are built with:
+
+```fish
+mise install
+```
+
+## macOS app
+
 ![The unified inbox with a conversation open](docs/inbox.png)
 
-## What it does
+### What it does
 
 - One unified inbox across your accounts; everything else is per account:
   its inbox, Drafts, Sent and labels.
@@ -35,50 +67,10 @@
 
 The screenshots use made-up mail: `mise run screenshots` retakes them.
 
-## How it works
+### 1. Add a Google client
 
-- [Tauri 2](https://tauri.app): a React + TypeScript window over a small
-  Rust core.
-- Gmail API only, no IMAP. Polling asks Gmail's history what changed, a
-  couple of quota units a minute per account. `R` refreshes now.
-- All configuration is one file, `~/.config/loft/config.toml`. There is no
-  settings screen. Edit the file and press `Cmd-r` to reload it.
-- Sent mail carries your name from Gmail's **Send mail as** setting.
-
-## Your data
-
-loft talks only to Google. Everything it keeps on your Mac:
-
-| What | Where |
-| --- | --- |
-| OAuth refresh tokens | one Keychain item: service `loft`, account `tokens` |
-| Config and OAuth client | `~/.config/loft/` |
-| Mail loft has loaded | `~/Library/Caches/io.github.pean.loft/`, a folder per account, readable only by you |
-| Image choices, folded sidebar sections | `~/.local/state/loft/` |
-
-The cache holds thread metadata and the bodies of messages you've opened or
-loft fetched ahead in the background (never their remote images). Mail
-doesn't change, so nothing is fetched twice. Drafts aren't cached. Removing
-an account from the config deletes its token and its cache folder. To remove
-loft entirely, delete those paths and the Keychain item.
-
-The composer only reads files you pick in the attach dialog.
-
-## Setup
-
-### 1. Google OAuth client (once)
-
-One client serves all your accounts.
-
-1. In console.cloud.google.com, create a project and enable the **Gmail API**.
-2. **Google Auth Platform → Get started**: audience **External**.
-3. **Audience → Publish app**. In testing mode, tokens expire after 7 days.
-4. **Clients → Create client → Desktop app**, then download the JSON.
-
-loft asks for one scope, `gmail.modify`: read, label, draft and send, but
-never delete for good. Google counts it as restricted, so your own,
-unverified client shows "Google hasn't verified this app" at sign-in. That's
-expected for a personal client: choose **Advanced → Go to loft**.
+In your Google project, choose **Clients → Create client → Desktop app** and
+download the JSON. Then:
 
 ```fish
 mkdir -p ~/.config/loft
@@ -86,7 +78,7 @@ mv ~/Downloads/client_secret_*.json ~/.config/loft/client_secret.json
 chmod 600 ~/.config/loft/client_secret.json
 ```
 
-### 2. Config
+### 2. Write the config
 
 `~/.config/loft/config.toml` (or the path in `LOFT_CONFIG`):
 
@@ -111,12 +103,9 @@ poll_seconds = 60    # at least 15
 r = "Receipts"
 ```
 
-### 3. Run
-
-[mise](https://mise.jdx.dev) installs node and rust and runs the tasks:
+### 3. Run it
 
 ```fish
-mise install
 mise run dev
 ```
 
@@ -129,16 +118,46 @@ as the address in the config, then keeps the token in the Keychain.
 asks once per new build before it lets loft read its Keychain item. Choose
 **Always Allow**.
 
-### 4. Android (optional)
+### How it works
 
-`android/` is a native phone app, read-only for now. It needs Android 17
-(API 37) and doesn't use the desktop config: you add accounts in the app.
+- [Tauri 2](https://tauri.app): a React + TypeScript window over a small
+  Rust core.
+- Gmail API only, no IMAP. Polling asks Gmail's history what changed, a
+  couple of quota units a minute per account. `R` refreshes now.
+- All configuration is one file, `~/.config/loft/config.toml`. There is no
+  settings screen. Edit the file and press `Cmd-r` to reload it.
+- Sent mail carries your name from Gmail's **Send mail as** setting.
+
+### Your data on the Mac
+
+Everything loft keeps on your Mac:
+
+| What | Where |
+| --- | --- |
+| OAuth refresh tokens | one Keychain item: service `loft`, account `tokens` |
+| Config and OAuth client | `~/.config/loft/` |
+| Mail loft has loaded | `~/Library/Caches/io.github.pean.loft/`, a folder per account, readable only by you |
+| Image choices, folded sidebar sections | `~/.local/state/loft/` |
+
+The cache holds thread metadata and the bodies of messages you've opened or
+loft fetched ahead in the background (never their remote images). Mail
+doesn't change, so nothing is fetched twice. Drafts aren't cached. Removing
+an account from the config deletes its token and its cache folder. To remove
+loft entirely, delete those paths and the Keychain item.
+
+The composer only reads files you pick in the attach dialog.
+
+## Android app
+
+A native phone app in `android/`, read-only for now. It needs Android 17
+(API 37). It doesn't use the Mac app's config: you add accounts in the app.
+
+### 1. Install it
 
 Turn on **USB debugging** in the phone's Developer options and plug it in, or
 use **Wireless debugging** with `adb pair` and `adb connect`. Then:
 
 ```fish
-mise install
 mise run android:build   # downloads the Android SDK the first time
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -146,10 +165,10 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 `adb` is in the SDK's `platform-tools` folder. The SDK is in
 `~/.local/share/loft/android-sdk`, or `ANDROID_HOME` if set.
 
-To update, run the last two commands again. Your accounts stay.
+### 2. Add a Google client
 
-Google ties sign-in to the key the app is signed with. In the Google project
-from step 1, choose **Clients → Create client → Android**, with package name
+Google ties sign-in to the key the app is signed with. In your Google
+project, choose **Clients → Create client → Android**, with package name
 `io.github.pean.loft` and the key's SHA-1. You do this once per key, not per
 build; each computer has its own debug key. This prints its SHA-1:
 
@@ -159,6 +178,27 @@ mise exec -- keytool -list -v -keystore ~/.android/debug.keystore -alias android
 
 If you pick an account and loft says "No account added", Google doesn't know
 the key. Check the SHA-1, and give a new client a few minutes to start working.
+
+### 3. Add your accounts
+
+Open loft, tap **Add account**, pick one and give it a short name. Add more
+from the mailboxes menu; long-press one there to rename or remove it.
+
+### Update it
+
+Build and install again. Your accounts stay:
+
+```fish
+mise run android:build
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+A debug build can't update a release build, or the other way round, and `adb`
+fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. Uninstall the old one first
+with `adb uninstall io.github.pean.loft`, which also removes the accounts you
+added in it.
+
+### Release builds
 
 Release builds use their own key and need their own Android client.
 `mise run android:keystore` makes the key and prints its SHA-1. To build and
@@ -172,19 +212,24 @@ mise exec -- ./gradlew assembleRelease
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-A debug build can't update a release build, or the other way round, and `adb`
-fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. Uninstall the old one first
-with `adb uninstall io.github.pean.loft`, which also removes the accounts you
-added in it.
+### Your data on the phone
+
+loft keeps the inbox list and your account names in its own storage on the
+phone. Google Play services handles sign-in, so loft doesn't store tokens.
+Removing an account deletes its list and gives up loft's access to it.
 
 ## Development
 
 ```fish
-mise run test    # typecheck, vitest (UI with a mocked backend), cargo test
-mise run lint    # cargo fmt --check, clippy
-mise run android:test
-mise run android:lint
-mise tasks       # everything else
+# macOS
+mise run test           # typecheck, vitest (UI with a mocked backend), cargo test
+mise run lint           # cargo fmt --check, clippy
+
+# Android
+mise run android:test   # unit tests
+mise run android:lint   # Android lint
+
+mise tasks              # everything else
 ```
 
 CI runs all of it on Linux, since the code doesn't depend on macOS.
