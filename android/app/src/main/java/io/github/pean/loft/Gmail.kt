@@ -80,6 +80,13 @@ class GmailClient(private val http: OkHttpClient = OkHttpClient()) {
     suspend fun inbox(token: String): List<ThreadStub> =
         parseThreadList(get(token, "$base/threads?labelIds=INBOX&maxResults=50"))
 
+    /** A whole conversation, as Gmail sends it. */
+    suspend fun fullThread(token: String, id: String): JSONObject = JSONObject(get(token, "$base/threads/$id?format=full"))
+
+    /** An attachment's bytes, still in Gmail's base64url. */
+    suspend fun attachment(token: String, messageId: String, attachmentId: String): String =
+        JSONObject(get(token, "$base/messages/$messageId/attachments/$attachmentId")).getString("data")
+
     /** Fetches the given threads, a few at a time. A thread that is gone by now is left out. */
     suspend fun threads(token: String, account: String, ids: List<String>): List<ThreadRow> = coroutineScope {
         val gate = Semaphore(6)

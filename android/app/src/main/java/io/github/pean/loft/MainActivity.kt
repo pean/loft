@@ -42,6 +42,10 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                // Fetch conversations that aren't on the phone yet, so they open at once and offline.
+                LaunchedEffect(owner) {
+                    owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.prefetch() }
+                }
                 LoftApp(vm, rememberAddAccount(vm))
             }
         }

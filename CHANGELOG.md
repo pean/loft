@@ -37,6 +37,14 @@ releases or version numbers yet, so everything sits under Unreleased.
 
 #### Added
 
+- Tap a conversation to read it: earlier messages are folded to a line and
+  the newest is open. HTML mail is sanitised and shown on a light card that
+  runs no scripts, shrunk to fit the phone. Opening mail doesn't mark it
+  read yet.
+- Images are on; a conversation's menu turns them off for a sender, and they
+  stay off.
+- Attachments open in the phone's other apps, and links in the browser.
+- A warning on mail whose sender failed Gmail's checks.
 - The unified inbox on the phone, read-only for now: every account's
   inbox in one list with an unread dot, sender, account chip, date, subject
   with message count, snippet and a star. Pull to refresh, and it refreshes
@@ -48,7 +56,8 @@ releases or version numbers yet, so everything sits under Unreleased.
   picker, Google's one-time approval, then a short name for the chip.
   Long-press an account in the drawer to rename or remove it. The drawer
   also shows one account's inbox on its own.
-- The list is cached on the phone, so it shows at once and offline.
+- The inbox and its conversations are kept on the phone, so they show at
+  once and offline.
 
 [#2]: https://github.com/pean/loft/issues/2
 [#3]: https://github.com/pean/loft/issues/3

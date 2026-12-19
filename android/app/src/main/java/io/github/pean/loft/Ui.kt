@@ -3,6 +3,7 @@ package io.github.pean.loft
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -79,9 +81,9 @@ private val AccountPastels = listOf(0xFFF5C2E7, 0xFF94E2D5, 0xFFFAB387, 0xFF89DC
 /** The inbox chip: the account's pastel as text on Mocha's surface. */
 private val ChipSurface = Color(0xFF313244)
 /** Text on a solid pastel, for the drawer's avatars. */
-private val AvatarText = Color(0xFF11111B)
+internal val AvatarText = Color(0xFF11111B)
 
-private fun accountPastel(index: Int): Color = AccountPastels[Math.floorMod(index, AccountPastels.size)]
+internal fun accountPastel(index: Int): Color = AccountPastels[Math.floorMod(index, AccountPastels.size)]
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -115,6 +117,35 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
             FirstRun(onAddAccount, Modifier.padding(padding))
         }
         return
+    }
+
+    // Outside the conversation, so the list is where you left it on the way back.
+    val list = rememberLazyListState()
+    val opened by vm.opened.collectAsStateWithLifecycle()
+    opened?.let { was ->
+        // The row as it is now, or as it was if the conversation has left the inbox meanwhile.
+        val at = state.threads.indexOfFirst { it.account == was.account && it.id == was.id }
+        val row = state.threads.getOrNull(at) ?: was
+        val account = state.accounts.firstOrNull { it.email == row.account }
+        if (account != null) {
+            val conversation by vm.conversation.collectAsStateWithLifecycle()
+            val imagesOff by vm.imagesOff.collectAsStateWithLifecycle()
+            LaunchedEffect(row.account, row.id, row.historyId) { vm.load(row) }
+            ConversationScreen(
+                row = row,
+                account = account,
+                place = if (at >= 0) "${at + 1} of ${state.threads.size}" else "",
+                conversation = conversation,
+                imagesOff = imagesOff,
+                snackbar = snackbar,
+                onBack = vm::close,
+                onRetry = { vm.load(row) },
+                onImages = vm::setImages,
+                onLink = vm::openLink,
+                onAttachment = { vm.openAttachment(row.account, it) },
+            )
+            return
+        }
     }
 
     ModalNavigationDrawer(
@@ -163,11 +194,12 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
                             state.threads.isNotEmpty() ->
                                 LazyColumn(
                                     Modifier.fillMaxSize(),
+                                    state = list,
                                     // The last conversation scrolls clear of the floating bar.
                                     contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + BarSpace + 16.dp),
                                 ) {
                                     items(state.threads, key = { it.account + "/" + it.id }) { row ->
-                                        ThreadItem(row, state.accounts.first { it.email == row.account })
+                                        ThreadItem(row, state.accounts.first { it.email == row.account }, onClick = { vm.open(row) })
                                     }
                                 }
                             state.synced && state.error == null -> InboxZero()
@@ -272,12 +304,12 @@ private fun InboxZero() {
 }
 
 @Composable
-private fun ThreadItem(row: ThreadRow, account: AccountRow) {
+private fun ThreadItem(row: ThreadRow, account: AccountRow, onClick: () -> Unit) {
     val weight = if (row.unread) FontWeight.Bold else FontWeight.Normal
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     // Tighter than Material's body text, so more conversations fit.
     val text = LocalTextStyle.current.copy(lineHeight = 1.2.em, letterSpacing = 0.sp)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
             Modifier.padding(top = 7.dp).size(8.dp).then(
                 if (row.unread) Modifier.clip(CircleShape).background(UnreadBlue).semantics { contentDescription = "Unread" } else Modifier,

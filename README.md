@@ -28,7 +28,7 @@ The macOS app does all of this today. The Android app is getting there.
 | App | What it is | |
 | --- | --- | --- |
 | **macOS** | The full client, keyboard first | [macOS app](#macos-app) |
-| **Android** | The unified inbox on the phone, read-only for now | [Android app](#android-app) |
+| **Android** | The unified inbox and its conversations on the phone, read-only for now | [Android app](#android-app) |
 
 Both need the [shared setup](#setup) first. loft talks only to Google.
 
@@ -181,11 +181,13 @@ Today:
 
 - The unified inbox, or one account's, with unread and starred conversations
   marked. It's kept on the phone, so it shows at once and offline.
+- Conversations, with HTML mail, inline images and attachments. The menu turns
+  images off for a sender. Opening mail doesn't mark it read yet.
 - Refreshes every minute while it's open, and when you pull down.
 - Adds accounts with Google's account picker. Rename or remove them in the
   drawer.
 
-Not built yet: reading conversations, swipes and undo, labels, search, and
+Not built yet: swipes and undo, labels, search, and
 writing mail.
 
 ### 1. Install it
@@ -250,9 +252,9 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 ### Your data on the phone
 
-loft keeps the inbox list and your account names in its own storage on the
-phone. Google Play services handles sign-in, so loft doesn't store tokens.
-Removing an account deletes its list and gives up loft's access to it.
+loft keeps the inbox, its conversations and your account names in its own
+storage on the phone. Attachments you open are kept in its cache. Google Play services handles sign-in, so loft doesn't store tokens.
+Removing an account deletes its mail from the phone and gives up loft's access to it.
 
 ## Development
 

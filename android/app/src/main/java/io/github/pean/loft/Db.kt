@@ -52,6 +52,8 @@ interface LoftDao {
 
     @Query("SELECT * FROM threads ORDER BY dateMs DESC") fun threads(): Flow<List<ThreadRow>>
 
+    @Query("SELECT * FROM threads ORDER BY dateMs DESC") suspend fun threadList(): List<ThreadRow>
+
     @Query("SELECT id, historyId FROM threads WHERE account = :account")
     suspend fun known(account: String): List<Known>
 
