@@ -146,6 +146,8 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 `adb` is in the SDK's `platform-tools` folder. The SDK is in
 `~/.local/share/loft/android-sdk`, or `ANDROID_HOME` if set.
 
+To update, run the last two commands again. Your accounts stay.
+
 Google ties sign-in to the key the app is signed with. In the Google project
 from step 1, choose **Clients → Create client → Android**, with package name
 `io.github.pean.loft` and the key's SHA-1. You do this once per key, not per
@@ -154,6 +156,9 @@ build; each computer has its own debug key. This prints its SHA-1:
 ```fish
 mise exec -- keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android
 ```
+
+If you pick an account and loft says "No account added", Google doesn't know
+the key. Check the SHA-1, and give a new client a few minutes to start working.
 
 Release builds use their own key and need their own Android client.
 `mise run android:keystore` makes the key and prints its SHA-1. To build and
@@ -167,8 +172,10 @@ mise exec -- ./gradlew assembleRelease
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-A debug build can't update a release build, or the other way round. Uninstall
-the old one first, which also removes the accounts you added in it.
+A debug build can't update a release build, or the other way round, and `adb`
+fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. Uninstall the old one first
+with `adb uninstall io.github.pean.loft`, which also removes the accounts you
+added in it.
 
 ## Development
 
