@@ -7,6 +7,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,15 +22,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -54,21 +59,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 
 private val StarYellow = Color(0xFFF9E2AF)
 
-/** Solid pastel chips with dark text, Catppuccin Mocha's: pink, teal, then colours that are not swipe actions. */
-private val ChipPastels = listOf(0xFFF5C2E7, 0xFF94E2D5, 0xFFFAB387, 0xFF89DCEB, 0xFFB4BEFE, 0xFFF2CDCD).map { Color(it) }
-private val ChipText = Color(0xFF11111B)
+private val UnreadBlue = Color(0xFF89B4FA)
 
-private fun chipColors(index: Int): Pair<Color, Color> = ChipPastels[Math.floorMod(index, ChipPastels.size)] to ChipText
+/** An account's colour, Catppuccin Mocha's pastels: pink, teal, then colours that are not swipe actions. */
+private val AccountPastels = listOf(0xFFF5C2E7, 0xFF94E2D5, 0xFFFAB387, 0xFF89DCEB, 0xFFB4BEFE, 0xFFF2CDCD).map { Color(it) }
+/** The inbox chip: the account's pastel as text on Mocha's surface. */
+private val ChipSurface = Color(0xFF313244)
+/** Text on a solid pastel, for the drawer's avatars. */
+private val AvatarText = Color(0xFF11111B)
+
+private fun accountPastel(index: Int): Color = AccountPastels[Math.floorMod(index, AccountPastels.size)]
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,7 +111,9 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
     }
 
     if (state.accounts.isEmpty()) {
-        FirstRun(onAddAccount)
+        Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+            FirstRun(onAddAccount, Modifier.padding(padding))
+        }
         return
     }
 
@@ -121,50 +136,106 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
         },
     ) {
         val account = state.accounts.firstOrNull { it.email == state.selected }
-        Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
-            Column(Modifier.padding(padding).fillMaxSize()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = { scope.launch { drawer.open() } }) {
-                        Icon(Icons.Default.Menu, contentDescription = "Open mailboxes")
+        // The snackbar sits above the floating bar.
+        Scaffold(snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = BarSpace)) }) { padding ->
+            Box(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
+                Column(Modifier.fillMaxSize()) {
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
+                        Text(
+                            account?.name ?: "All inboxes",
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).alignByBaseline(),
+                        )
+                        if (state.threads.isNotEmpty()) {
+                            val unread = if (account == null) state.unread.values.sum() else state.unread[account.email] ?: 0
+                            Text(
+                                "$unread unread · ${state.threads.size}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.alignByBaseline(),
+                            )
+                        }
                     }
-                    Text(
-                        account?.name ?: "All inboxes",
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.weight(1f),
-                    )
-                    val unread = if (account == null) state.unread.values.sum() else state.unread[account.email] ?: 0
-                    Text(
-                        "$unread unread · ${state.threads.size}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(end = 16.dp),
-                    )
-                }
-                PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = vm::refresh, modifier = Modifier.weight(1f)) {
-                    when {
-                        state.threads.isNotEmpty() ->
-                            LazyColumn(Modifier.fillMaxSize()) {
-                                items(state.threads, key = { it.account + "/" + it.id }) { row ->
-                                    ThreadItem(row, state.accounts.first { it.email == row.account })
+                    PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = vm::refresh, modifier = Modifier.weight(1f)) {
+                        when {
+                            state.threads.isNotEmpty() ->
+                                LazyColumn(
+                                    Modifier.fillMaxSize(),
+                                    // The last conversation scrolls clear of the floating bar.
+                                    contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + BarSpace + 16.dp),
+                                ) {
+                                    items(state.threads, key = { it.account + "/" + it.id }) { row ->
+                                        ThreadItem(row, state.accounts.first { it.email == row.account })
+                                    }
                                 }
-                            }
-                        state.synced && state.error == null -> InboxZero()
-                        else -> LazyColumn(Modifier.fillMaxSize()) {} // lets the pull gesture work while empty
+                            state.synced && state.error == null -> InboxZero()
+                            else -> LazyColumn(Modifier.fillMaxSize()) {} // lets the pull gesture work while empty
+                        }
                     }
                 }
+                BottomBar(
+                    onMenu = { scope.launch { drawer.open() } },
+                    onSearch = { vm.message.value = "Search isn't in the Android app yet" },
+                    onCompose = { vm.message.value = "Writing mail isn't in the Android app yet" },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding()),
+                )
             }
         }
     }
 }
 
+/** The floating bar and the gap under it. */
+private val BarSpace = 72.dp
+
+/** Mailboxes, search and compose, within reach of the thumb. */
 @Composable
-private fun FirstRun(onAdd: () -> Unit) {
-    Surface(Modifier.fillMaxSize()) {
+private fun BottomBar(onMenu: () -> Unit, onSearch: () -> Unit, onCompose: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            onClick = onSearch,
+            modifier = Modifier.weight(1f).height(56.dp),
+            shape = CircleShape,
+            color = colors.surfaceContainerHigh,
+            contentColor = colors.onSurfaceVariant,
+            shadowElevation = 6.dp,
+        ) {
+            Row(
+                Modifier.padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                IconButton(onClick = onMenu, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.Menu, contentDescription = "Open mailboxes")
+                }
+                Text("Search mail", Modifier.weight(1f), fontSize = 16.sp, maxLines = 1)
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Search, contentDescription = null)
+                }
+            }
+        }
+        FloatingActionButton(
+            onClick = onCompose,
+            shape = RoundedCornerShape(16.dp),
+            containerColor = colors.primaryContainer,
+            contentColor = colors.onPrimaryContainer,
+        ) {
+            Icon(Icons.Outlined.Edit, contentDescription = "Compose")
+        }
+    }
+}
+
+@Composable
+private fun FirstRun(onAdd: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(modifier.fillMaxSize()) {
         Column(
-            Modifier.padding(horizontal = 24.dp, vertical = 72.dp),
+            Modifier.padding(horizontal = 24.dp, vertical = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -202,41 +273,39 @@ private fun InboxZero() {
 
 @Composable
 private fun ThreadItem(row: ThreadRow, account: AccountRow) {
-    val (chipBg, chipFg) = chipColors(account.hue)
     val weight = if (row.unread) FontWeight.Bold else FontWeight.Normal
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(chipBg), contentAlignment = Alignment.Center) {
-            Text(row.sender.firstOrNull()?.uppercase() ?: "?", color = chipFg, fontWeight = FontWeight.Medium)
-        }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    // Tighter than Material's body text, so more conversations fit.
+    val text = LocalTextStyle.current.copy(lineHeight = 1.2.em, letterSpacing = 0.sp)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(
+            Modifier.padding(top = 7.dp).size(8.dp).then(
+                if (row.unread) Modifier.clip(CircleShape).background(UnreadBlue).semantics { contentDescription = "Unread" } else Modifier,
+            ),
+        )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(row.sender, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = weight, fontSize = 16.sp)
+                Text(row.sender, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = weight, fontSize = 16.sp, style = text)
                 Text(
                     account.name,
-                    Modifier.clip(RoundedCornerShape(6.dp)).background(chipBg).padding(horizontal = 6.dp, vertical = 2.dp),
-                    color = chipFg,
+                    Modifier.clip(RoundedCornerShape(4.dp)).background(ChipSurface).padding(horizontal = 6.dp, vertical = 1.dp),
+                    color = accountPastel(account.hue),
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
+                    style = text,
                 )
                 Text(
                     listDate(row.dateMs),
                     fontSize = 12.sp,
                     fontWeight = weight,
-                    color = if (row.unread) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (row.unread) MaterialTheme.colorScheme.primary else muted,
+                    style = text,
                 )
             }
             val subject = if (row.count > 1) "${row.subject} (${row.count})" else row.subject
-            Text(subject, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = weight, fontSize = 14.sp)
+            Text(subject, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = weight, fontSize = 14.sp, style = text)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    row.snippet,
-                    Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text(row.snippet, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, color = muted, style = text)
                 if (row.starred) Icon(Icons.Default.Star, contentDescription = "Starred", tint = StarYellow, modifier = Modifier.size(18.dp))
             }
         }
@@ -298,9 +367,8 @@ private fun DrawerRow(
             when {
                 icon -> Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 hue != null -> {
-                    val (bg, fg) = chipColors(hue)
-                    Box(Modifier.size(28.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
-                        Text(label.firstOrNull()?.uppercase() ?: "?", color = fg, fontSize = 13.sp)
+                    Box(Modifier.size(28.dp).clip(CircleShape).background(accountPastel(hue)), contentAlignment = Alignment.Center) {
+                        Text(label.firstOrNull()?.uppercase() ?: "?", color = AvatarText, fontSize = 13.sp)
                     }
                 }
                 else -> Spacer(Modifier.size(28.dp))

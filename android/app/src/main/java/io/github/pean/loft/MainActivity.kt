@@ -1,17 +1,17 @@
 package io.github.pean.loft
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
@@ -29,7 +29,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         setContent {
             LoftTheme {
                 // Poll while the app is on screen: now, then every minute. Nothing runs in the background.
@@ -50,9 +50,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun LoftTheme(content: @Composable () -> Unit) {
-    val context = LocalContext.current
-    val scheme = if (isSystemInDarkTheme()) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    MaterialTheme(colorScheme = scheme, content = content)
+    // Dark only, like the desktop app, in the wallpaper's colours.
+    MaterialTheme(colorScheme = dynamicDarkColorScheme(LocalContext.current), content = content)
 }
 
 /** Opens Google's account picker and consent for gmail.modify; the approved token goes to the view model. */
@@ -65,7 +64,12 @@ private fun rememberAddAccount(vm: MainViewModel): () -> Unit {
     }
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { activityResult ->
-            val intent = activityResult.data ?: return@rememberLauncherForActivityResult
+            val intent = activityResult.data
+            if (intent == null) {
+                // Backing out and a signing key Google doesn't know can both end here, without a reason.
+                vm.message.value = "No account added. If you picked one, Google may not know this build's signing key."
+                return@rememberLauncherForActivityResult
+            }
             try {
                 done(Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(intent))
             } catch (e: Exception) {
@@ -73,7 +77,12 @@ private fun rememberAddAccount(vm: MainViewModel): () -> Unit {
             }
         }
     return {
-        val request = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(GMAIL_MODIFY))).build()
+        // Without the prompt, Google hands back the account it approved last and a second one can't be added.
+        val request =
+            AuthorizationRequest.builder()
+                .setRequestedScopes(listOf(Scope(GMAIL_MODIFY)))
+                .setPrompt(AuthorizationRequest.Prompt.SELECT_ACCOUNT)
+                .build()
         Identity.getAuthorizationClient(context)
             .authorize(request)
             .addOnSuccessListener { result ->
