@@ -129,11 +129,53 @@ as the address in the config, then keeps the token in the Keychain.
 asks once per new build before it lets loft read its Keychain item. Choose
 **Always Allow**.
 
+### 4. Android (optional)
+
+`android/` is a native phone app, read-only for now. It needs Android 17
+(API 37) and doesn't use the desktop config: you add accounts in the app.
+
+Turn on **USB debugging** in the phone's Developer options and plug it in, or
+use **Wireless debugging** with `adb pair` and `adb connect`. Then:
+
+```fish
+mise install
+mise run android:build   # downloads the Android SDK the first time
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+`adb` is in the SDK's `platform-tools` folder. The SDK is in
+`~/.local/share/loft/android-sdk`, or `ANDROID_HOME` if set.
+
+Google ties sign-in to the key the app is signed with. In the Google project
+from step 1, choose **Clients → Create client → Android**, with package name
+`io.github.pean.loft` and the key's SHA-1. For debug builds, this prints it:
+
+```fish
+mise exec -- keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android
+```
+
+Release builds use their own key and need their own Android client.
+`mise run android:keystore` makes the key and prints its SHA-1. To build and
+install one:
+
+```fish
+cd android
+set -x LOFT_KEYSTORE ~/.config/loft/loft-release.jks
+set -x LOFT_KEYSTORE_PASSWORD (cat ~/.config/loft/loft-release.jks.password)
+mise exec -- ./gradlew assembleRelease
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+A debug build can't update a release build, or the other way round. Uninstall
+the old one first, which also removes the accounts you added in it.
+
 ## Development
 
 ```fish
 mise run test    # typecheck, vitest (UI with a mocked backend), cargo test
 mise run lint    # cargo fmt --check, clippy
+mise run android:test
+mise run android:lint
 mise tasks       # everything else
 ```
 
