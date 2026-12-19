@@ -6,9 +6,11 @@
   `Closes #n` in the body when a commit closes an issue.
 - Keep `CHANGELOG.md` ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/))
   up to date in the same commit as the change. List what a user of loft
-  would notice; leave out refactors, tests and CI. Edit or remove entries
-  when later work changes or undoes them. Everything is under
-  `[Unreleased]` until there are versions.
+  would notice; leave out refactors, tests and CI. Until there are versions,
+  entries go under the day they land (`## 2026-12-20`, newest first) and start
+  with the Swedish time (`- 00:24 …`). Edit or remove entries from the same
+  day when later work changes or undoes them; on a later day, add a new entry
+  instead.
 - Keys: one key per action, vim's where there is one. New keys go in
   `src/keymap.ts` and the `?` cheat sheet (`src/components/CheatSheet.tsx`).
 - Before committing: `mise run test` and `mise run lint` (or `npm test`,
@@ -23,7 +25,7 @@ are in the project's Claude Doc and Design canvas.
 - A change that makes sense on both apps ships in both in the same commit.
   Otherwise its CHANGELOG entry sits only under that app's heading, and an
   issue tracks the port.
-- `CHANGELOG.md` has Desktop and Android headings under `[Unreleased]`.
+- `CHANGELOG.md` has Desktop and Android headings under each day.
 - Before committing Android changes: `mise run android:test`,
   `mise run android:lint` and `mise run android:build` (mise installs JDK 21;
   `android:setup` downloads the Android SDK into `~/.local/share/loft/android-sdk`,
