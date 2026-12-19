@@ -10,6 +10,21 @@
 > A personal tool. It does what I need and is shared in case it's useful to
 > someone else. Expect rough edges.
 
+## What it does
+
+Both apps have the same goal: an empty inbox, with as little effort as
+possible.
+
+- **One inbox.** Mail from all your Gmail accounts in one list, each
+  conversation marked with its account.
+- **Quick triage.** One key or one gesture per action, and undo instead of
+  confirmation dialogs.
+- **Gmail underneath.** Labels, stars, drafts and search are Gmail's own, so
+  everything matches what you see there.
+- **Little to set up.** Add your accounts and go; there is no settings screen.
+
+The macOS app does all of this today. The Android app is getting there.
+
 | App | What it is | |
 | --- | --- | --- |
 | **macOS** | The full client, keyboard first | [macOS app](#macos-app) |
@@ -44,10 +59,10 @@ mise install
 
 ![The unified inbox with a conversation open](docs/inbox.png)
 
-### What it does
+### What the macOS app does
 
-- One unified inbox across your accounts; everything else is per account:
-  its inbox, Drafts, Sent and labels.
+- The unified inbox, and for each account its own inbox, Drafts, Sent and
+  labels.
 - Triage from the keyboard: archive, delete, star, read/unread, move to a
   label, bulk marks, and undo for all of it. No confirmation dialogs.
 - Gmail-style conversations. HTML mail is sanitised and shown in a frame
@@ -158,9 +173,20 @@ A native phone app in `android/`, read-only for now. It needs Android 17
 | The unified inbox | Reading a conversation | Swipe to archive, move, delete or star | Mailboxes and labels |
 
 These pictures are the design, with made-up mail, and show where the app is
-heading. Today it has the inbox list, and a drawer to switch between, rename
-and remove accounts. Reading, search, swipes, undo, labels and writing mail
-aren't built yet.
+heading.
+
+### What the Android app does
+
+Today:
+
+- The unified inbox, or one account's, with unread and starred conversations
+  marked. It's kept on the phone, so it shows at once and offline.
+- Refreshes every minute while it's open, and when you pull down.
+- Adds accounts with Google's account picker. Rename or remove them in the
+  drawer.
+
+Not built yet: reading conversations, swipes and undo, labels, search, and
+writing mail.
 
 ### 1. Install it
 
