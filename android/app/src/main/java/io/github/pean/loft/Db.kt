@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.Flow
 data class AccountRow(
     @PrimaryKey val email: String,
     val name: String,
-    /** Hue in degrees for the account's chip and avatar. */
+    /** Index of the account's chip and avatar colour. */
     val hue: Int,
     val position: Int,
 )

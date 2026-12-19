@@ -38,7 +38,7 @@ releases or version numbers yet, so everything sits under Unreleased.
 #### Added
 
 - The unified inbox on the phone, read-only for now: every account's
-  inbox in one list with sender, account chip, date, subject with
+  inbox in one list with sender, pastel account chip, date, subject with
   message count, snippet and a star. Pull to refresh, and it refreshes by
   itself every minute while the app is open.
 - Add account from the first screen or the drawer: Android's account

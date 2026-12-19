@@ -4,7 +4,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,16 +62,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 
-private val StarYellow = Color(0xFFF4C25B)
+private val StarYellow = Color(0xFFF9E2AF)
 
-/** Chip colours for an account's hue: a tinted container and its text. */
-@Composable
-private fun chipColors(hue: Int): Pair<Color, Color> {
-    val dark = isSystemInDarkTheme()
-    val h = hue.toFloat()
-    return if (dark) Color.hsv(h, 0.55f, 0.30f) to Color.hsv(h, 0.35f, 1f)
-    else Color.hsv(h, 0.20f, 1f) to Color.hsv(h, 0.80f, 0.40f)
-}
+/** Solid pastel chips with dark text, Catppuccin Mocha's: pink, teal, then colours that are not swipe actions. */
+private val ChipPastels = listOf(0xFFF5C2E7, 0xFF94E2D5, 0xFFFAB387, 0xFF89DCEB, 0xFFB4BEFE, 0xFFF2CDCD).map { Color(it) }
+private val ChipText = Color(0xFF11111B)
+
+private fun chipColors(index: Int): Pair<Color, Color> = ChipPastels[Math.floorMod(index, ChipPastels.size)] to ChipText
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
