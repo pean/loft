@@ -6,7 +6,9 @@ releases or version numbers yet, so everything sits under Unreleased.
 
 ## [Unreleased]
 
-### Added
+### Desktop
+
+#### Added
 
 - `.` repeats the last triage action (archive, delete, move, star,
   unread) on the selection or the marked conversations. Star and unread
@@ -23,13 +25,27 @@ releases or version numbers yet, so everything sits under Unreleased.
 - vim folds: `za` / `zo` / `zc` / `zR` / `zM` fold sections in the
   mailboxes and messages in a conversation.
 
-### Changed
+#### Changed
 
 - A new app icon: a bird on a stack of mail. The 1024px source is
   `src-tauri/icons/app-icon.png`; `npx tauri icon` regenerates the rest.
 - One key per action, vim's where there is one. `o` is replaced by `za`,
   `Shift-Space` is gone, and `h` in the list moves to the mailboxes
   instead of clearing marks and search (`Esc` still does that).
+
+### Android
+
+#### Added
+
+- The unified inbox on the phone, read-only for now: every account's
+  inbox in one list with sender, pastel account chip, date, subject with
+  message count, snippet and a star. Pull to refresh, and it refreshes by
+  itself every minute while the app is open.
+- Add account from the first screen or the drawer: Android's account
+  picker, Google's one-time approval, then a short name for the chip.
+  Long-press an account in the drawer to rename or remove it. The drawer
+  also shows one account's inbox on its own.
+- The list is cached on the phone, so it shows at once and offline.
 
 [#2]: https://github.com/pean/loft/issues/2
 [#3]: https://github.com/pean/loft/issues/3

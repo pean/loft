@@ -1,0 +1,89 @@
+package io.github.pean.loft
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.AuthorizationResult
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.Scope
+import kotlinx.coroutines.delay
+
+class MainActivity : ComponentActivity() {
+    private val vm: MainViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            LoftTheme {
+                // Poll while the app is on screen: now, then every minute. Nothing runs in the background.
+                val owner = LocalLifecycleOwner.current
+                LaunchedEffect(owner) {
+                    owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                        while (true) {
+                            vm.refresh()
+                            delay(60_000)
+                        }
+                    }
+                }
+                LoftApp(vm, rememberAddAccount(vm))
+            }
+        }
+    }
+}
+
+@Composable
+fun LoftTheme(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val scheme = if (isSystemInDarkTheme()) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    MaterialTheme(colorScheme = scheme, content = content)
+}
+
+/** Opens Google's account picker and consent for gmail.modify; the approved token goes to the view model. */
+@Composable
+private fun rememberAddAccount(vm: MainViewModel): () -> Unit {
+    val context = LocalContext.current
+    fun done(result: AuthorizationResult) {
+        val token = result.accessToken
+        if (token == null) vm.message.value = "Google did not return access" else vm.authorized(token)
+    }
+    val launcher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { activityResult ->
+            val intent = activityResult.data ?: return@rememberLauncherForActivityResult
+            try {
+                done(Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(intent))
+            } catch (e: Exception) {
+                vm.message.value = "Could not add the account: ${e.message}"
+            }
+        }
+    return {
+        val request = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(GMAIL_MODIFY))).build()
+        Identity.getAuthorizationClient(context)
+            .authorize(request)
+            .addOnSuccessListener { result ->
+                val pending = result.pendingIntent
+                if (result.hasResolution() && pending != null) {
+                    launcher.launch(IntentSenderRequest.Builder(pending.intentSender).build())
+                } else {
+                    done(result)
+                }
+            }
+            .addOnFailureListener { vm.message.value = "Could not add the account: ${it.message}" }
+    }
+}

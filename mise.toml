@@ -1,6 +1,7 @@
 [tools]
 node = "24"
 rust = { version = "stable", components = "clippy,rustfmt" }
+java = "temurin-21"
 
 [tasks.install]
 description = "Install npm packages"
@@ -35,3 +36,62 @@ run = [
 description = "Retake the README screenshots from made-up mail (needs Playwright with Chromium)"
 depends = ["install"]
 run = "node screenshots/shoot.mjs"
+
+[tasks."android:setup"]
+description = "Install the Android SDK pieces the app needs (idempotent)"
+run = """
+set -e
+sdk="${ANDROID_HOME:-$HOME/.local/share/loft/android-sdk}"
+sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+if [ ! -x "$sdkmanager" ]; then
+  case "$(uname -s)" in Darwin) os=mac ;; *) os=linux ;; esac
+  mkdir -p "$sdk/cmdline-tools" "$sdk/tmp"
+  curl -fsSL -o "$sdk/tmp/clt.zip" "https://dl.google.com/android/repository/commandlinetools-$os-13114758_latest.zip"
+  unzip -q -o "$sdk/tmp/clt.zip" -d "$sdk/tmp"
+  rm -rf "$sdk/cmdline-tools/latest"
+  mv "$sdk/tmp/cmdline-tools" "$sdk/cmdline-tools/latest"
+  rm -rf "$sdk/tmp"
+fi
+yes | "$sdkmanager" --sdk_root="$sdk" --licenses > /dev/null || true
+"$sdkmanager" --sdk_root="$sdk" "platform-tools" "platforms;android-37.2" "build-tools;37.0.0"
+echo "sdk.dir=$sdk" > android/local.properties
+"""
+
+[tasks."android:build"]
+depends = ["android:setup"]
+description = "Build the debug APK: android/app/build/outputs/apk/debug/app-debug.apk"
+dir = "android"
+run = "./gradlew assembleDebug"
+
+[tasks."android:test"]
+depends = ["android:setup"]
+description = "Android unit tests"
+dir = "android"
+run = "./gradlew testDebugUnitTest"
+
+[tasks."android:lint"]
+depends = ["android:setup"]
+description = "Android lint"
+dir = "android"
+run = "./gradlew lintDebug"
+
+[tasks."android:keystore"]
+description = "Make the release signing key; prints its SHA-1 for Google and the GitHub secrets to set"
+run = """
+set -e
+out="${LOFT_KEYSTORE_OUT:-$HOME/.config/loft/loft-release.jks}"
+mkdir -p "$(dirname "$out")"
+[ -e "$out" ] && { echo "$out exists; keeping it"; } || {
+  pass="$(openssl rand -base64 24 | tr -d '/+=')"
+  keytool -genkeypair -keystore "$out" -alias loft -keyalg RSA -keysize 4096 -validity 36500 \
+    -storepass "$pass" -keypass "$pass" -dname "CN=loft" 2> /dev/null
+  echo "$pass" > "$out.password"; chmod 600 "$out" "$out.password"
+}
+pass="$(cat "$out.password")"
+echo "SHA-1 for the Android OAuth client:"
+keytool -list -v -keystore "$out" -storepass "$pass" | grep "SHA1:"
+echo
+echo "Set the GitHub secrets for the release workflow:"
+echo "  base64 < $out | tr -d '[:space:]' | gh secret set LOFT_KEYSTORE_BASE64"
+echo "  gh secret set LOFT_KEYSTORE_PASSWORD < $out.password"
+"""
