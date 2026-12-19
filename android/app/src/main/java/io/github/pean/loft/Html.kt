@@ -1,0 +1,48 @@
+package io.github.pean.loft
+
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import org.jsoup.safety.Cleaner
+import org.jsoup.safety.Safelist
+
+// Turning a mail's HTML into something safe to show, like the desktop's src/mail.ts.
+// The WebView runs no scripts; the mail is sanitised first and carries its own
+// Content-Security-Policy, so with images off nothing is fetched from the internet.
+
+private val mailSafelist: Safelist =
+    Safelist.relaxed()
+        .addTags("style", "center", "font", "hr", "s", "del", "ins", "address", "article", "aside", "section", "header", "footer", "main", "nav", "figure", "figcaption", "big", "tt", "wbr")
+        .addAttributes(":all", "style", "class", "id", "align", "valign", "bgcolor", "background", "width", "height", "dir", "lang", "title", "border", "cellpadding", "cellspacing", "role")
+        .addAttributes("font", "color", "face", "size")
+        .addAttributes("td", "nowrap")
+        .addAttributes("hr", "color", "size")
+        .addProtocols("img", "src", "data")
+        .removeProtocols("a", "href", "ftp")
+
+/** The whole document for the WebView. */
+fun mailDocument(html: String, imagesOn: Boolean): String {
+    val dirty = Jsoup.parse(html)
+    // The cleaner only reads the body; styles usually sit in the head.
+    dirty.head().select("style").reversed().forEach { dirty.body().prependChild(it) }
+    val clean: Document = Cleaner(mailSafelist).clean(dirty)
+    clean.outputSettings().prettyPrint(false)
+    if (!imagesOn) clean.select("img").filter { it.attr("src").trim().startsWith("http", ignoreCase = true) }.forEach { it.remove() }
+    val remote = if (imagesOn) " https: http:" else ""
+    val csp = "default-src 'none'; style-src 'unsafe-inline'; img-src data:$remote; font-src data:$remote; upgrade-insecure-requests"
+    return """<!doctype html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="$csp">
+<meta name="viewport" content="width=device-width">
+<style>
+html { color-scheme: light; }
+body { margin: 0; padding: 16px; font: 15px/1.5 sans-serif; color: #4c4f69; background: #eff1f5; overflow-wrap: anywhere; }
+img { max-width: 100%; height: auto; }
+a { color: #1e66f5; }
+</style></head><body>${clean.body().html()}</body></html>"""
+}
+
+/** A link loft hands to the browser or mail app. Never intent: or other apps' schemes. */
+fun openable(url: String): Boolean = Regex("^(https?:|mailto:)", RegexOption.IGNORE_CASE).containsMatchIn(url.trim())
+
+/** Where the links are in plain text, without trailing punctuation. */
+fun linkRanges(s: String): List<IntRange> =
+    Regex("""\bhttps?://[^\s<>"')\]]+[^\s<>"')\].,;:!?]""", RegexOption.IGNORE_CASE).findAll(s).map { it.range }.toList()

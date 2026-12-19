@@ -35,6 +35,9 @@ android {
         }
     }
 
+    // The made-up mail both apps test with, for the debug build's DemoActivity.
+    sourceSets.getByName("debug").assets.directories.add("../../fixtures/threads")
+
     buildFeatures {
         compose = true
     }
@@ -53,6 +56,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.okhttp)
+    implementation(libs.jsoup)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.compose.icons.core)
     implementation(libs.room.runtime)

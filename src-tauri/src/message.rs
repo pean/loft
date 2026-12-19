@@ -496,6 +496,29 @@ mod tests {
         assert_eq!(m.attachments[0].attachment_id, "att1");
     }
 
+    /// The made-up mail in fixtures/, which the Android tests read too.
+    #[test]
+    fn reads_the_shared_fixtures() {
+        let t: FullThread =
+            serde_json::from_str(include_str!("../../fixtures/threads/planning.json")).unwrap();
+        let v = view("me@acme.example", &t);
+        let ids: Vec<_> = v.messages.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["p1", "p2", "p3"]);
+        assert!(
+            v.messages[1]
+                .text
+                .as_deref()
+                .unwrap()
+                .ends_with("räksmörgåskontoret")
+        );
+        assert_eq!(v.messages[2].attachments.len(), 2);
+        let t: FullThread =
+            serde_json::from_str(include_str!("../../fixtures/threads/newsletter.json")).unwrap();
+        let m = &view("me@acme.example", &t).messages[0];
+        assert!(m.auth_warning.is_some());
+        assert_eq!(m.inline[0].cid, "logo@rail.example");
+    }
+
     #[test]
     fn leaves_out_drafts() {
         let t = thread(serde_json::json!({"id": "t", "messages": [

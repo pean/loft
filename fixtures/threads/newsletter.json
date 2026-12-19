@@ -1,0 +1,97 @@
+{
+  "id": "newsletter",
+  "historyId": "100",
+  "messages": [
+    {
+      "id": "n1",
+      "labelIds": [
+        "INBOX",
+        "UNREAD"
+      ],
+      "snippet": "Stockholm to Berlin, every evening from 10 January.",
+      "internalDate": "1797520800000",
+      "historyId": "100",
+      "payload": {
+        "filename": "",
+        "mimeType": "multipart/related",
+        "body": {
+          "size": 0
+        },
+        "parts": [
+          {
+            "mimeType": "multipart/alternative",
+            "filename": "",
+            "headers": [],
+            "body": {
+              "size": 0
+            },
+            "parts": [
+              {
+                "mimeType": "text/plain",
+                "filename": "",
+                "headers": [
+                  {
+                    "name": "Content-Type",
+                    "value": "text/plain; charset=\"utf-8\""
+                  }
+                ],
+                "body": {
+                  "size": 21,
+                  "data": "TmlnaHQgdHJhaW5zIGFyZSBiYWNr"
+                }
+              },
+              {
+                "mimeType": "text/html",
+                "filename": "",
+                "headers": [
+                  {
+                    "name": "Content-Type",
+                    "value": "text/html; charset=\"utf-8\""
+                  }
+                ],
+                "body": {
+                  "size": 1016,
+                  "data": "PGh0bWw-PGhlYWQ-PHN0eWxlPgoubGVhZHtjb2xvcjojMjA1MDMwfSBAbWVkaWEgKHByZWZlcnMtY29sb3Itc2NoZW1lOiBkYXJrKXsgLmxlYWR7Y29sb3I6I2ZmZmZmZiAhaW1wb3J0YW50fSB9Cjwvc3R5bGU-PHNjcmlwdD5kb2N1bWVudC50aXRsZSA9ICJwd25lZCI8L3NjcmlwdD48L2hlYWQ-Cjxib2R5IG9ubG9hZD0ic3RlYWwoKSI-PHRhYmxlIHdpZHRoPSI2MDAiIGNlbGxwYWRkaW5nPSIwIiBjZWxsc3BhY2luZz0iMCIgYWxpZ249ImNlbnRlciIgYmdjb2xvcj0iI2ZmZmZmZiI-PHRyPjx0ZCBzdHlsZT0icGFkZGluZzoyNHB4Ij4KPGltZyBzcmM9ImNpZDpsb2dvQHJhaWwuZXhhbXBsZSIgd2lkdGg9IjEyMCIgaGVpZ2h0PSI0MCIgYWx0PSJOb3JkIFJhaWwiPgo8aDEgb25jbGljaz0ic3RlYWwoKSI-TmlnaHQgdHJhaW5zIGFyZSBiYWNrPC9oMT4KPHAgY2xhc3M9ImxlYWQiPlN0b2NraG9sbSB0byBCZXJsaW4sIGV2ZXJ5IGV2ZW5pbmcgZnJvbSAxMCBKYW51YXJ5LiBCb29rIGJlZm9yZSB0aGUgMzFzdCBmb3IgdGhlIGVhcmx5IHByaWNlLjwvcD4KPHRhYmxlIHdpZHRoPSI1NTIiPjx0cj48dGQgd2lkdGg9IjI3NiIgYmdjb2xvcj0iI2VlZWVlZSIgc3R5bGU9InBhZGRpbmc6MTJweCI-Q291Y2hldHRlPGJyPjxiPjU5MCBrcjwvYj48L3RkPjx0ZCB3aWR0aD0iMjc2IiBiZ2NvbG9yPSIjZGRkZGRkIiBzdHlsZT0icGFkZGluZzoxMnB4Ij5TbGVlcGVyPGJyPjxiPjEgMTkwIGtyPC9iPjwvdGQ-PC90cj48L3RhYmxlPgo8cD48YSBocmVmPSJodHRwczovL3JhaWwuZXhhbXBsZS9ib29rIj5Cb29rIGEgYmVydGg8L2E-IMK3IDxhIGhyZWY9ImphdmFzY3JpcHQ6YWxlcnQoMSkiPlVuc2FmZTwvYT48L3A-Cjxmb3JtIGFjdGlvbj0iaHR0cHM6Ly9ldmlsLmV4YW1wbGUiPjxpbnB1dCBuYW1lPSJwYXNzd29yZCI-PC9mb3JtPgo8aW1nIHNyYz0iaHR0cHM6Ly90cmFjay5leGFtcGxlL3AuZ2lmIiB3aWR0aD0iMSIgaGVpZ2h0PSIxIj4KPC90ZD48L3RyPjwvdGFibGU-PC9ib2R5PjwvaHRtbD4"
+                }
+              }
+            ]
+          },
+          {
+            "mimeType": "image/png",
+            "filename": "",
+            "headers": [
+              {
+                "name": "Content-ID",
+                "value": "<logo@rail.example>"
+              }
+            ],
+            "body": {
+              "size": 70,
+              "attachmentId": "att-logo",
+              "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8v5ThPwAG7wKklwQ_bwAAAABJRU5ErkJggg"
+            }
+          }
+        ],
+        "headers": [
+          {
+            "name": "From",
+            "value": "Nord Rail <news@rail.example>"
+          },
+          {
+            "name": "To",
+            "value": "me@acme.example"
+          },
+          {
+            "name": "Subject",
+            "value": "Night trains are back"
+          },
+          {
+            "name": "Authentication-Results",
+            "value": "mx.google.com; dkim=fail; spf=pass; dmarc=fail (p=NONE) header.from=rail.example"
+          }
+        ]
+      },
+      "threadId": "newsletter"
+    }
+  ]
+}

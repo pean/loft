@@ -36,3 +36,24 @@ fun listDate(ms: Long, now: Instant = Instant.now(), zone: ZoneId = ZoneId.syste
         else -> day.format(DateTimeFormatter.ofPattern("d MMM yyyy", locale))
     }
 }
+
+/** An open message's date: "Today, 11:46" or "16 Dec, 09:12". */
+fun messageDate(ms: Long, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String {
+    val at = Instant.ofEpochMilli(ms).atZone(zone)
+    val today = now.atZone(zone).toLocalDate()
+    val time = at.format(DateTimeFormatter.ofPattern("HH:mm", locale))
+    val day = when {
+        at.toLocalDate() == today -> if (locale.language == "sv") "Idag" else "Today"
+        at.year == today.year -> at.format(DateTimeFormatter.ofPattern("d MMM", locale))
+        else -> at.format(DateTimeFormatter.ofPattern("d MMM yyyy", locale))
+    }
+    return "$day, $time"
+}
+
+/** 184320 gives "180 KB". */
+fun fileSize(n: Long): String =
+    when {
+        n < 1024 -> "$n B"
+        n < 1024 * 1024 -> "${Math.round(n / 1024.0)} KB"
+        else -> String.format(Locale.ROOT, "%.1f MB", n / 1024.0 / 1024.0)
+    }
