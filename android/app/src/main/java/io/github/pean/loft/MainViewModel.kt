@@ -25,8 +25,8 @@ import kotlin.coroutines.resumeWithException
 
 const val GMAIL_MODIFY = "https://www.googleapis.com/auth/gmail.modify"
 
-/** Hues for the account chips, handed out in this order. */
-private val HUES = listOf(25, 215, 140, 300, 190, 340)
+/** Chip colours are handed out in order: an index into the pastels in Ui.kt. */
+private const val CHIP_COLOURS = 6
 
 class NeedsConsent(email: String) : Exception("$email needs access again")
 
@@ -149,7 +149,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         pending.value = null
         viewModelScope.launch {
             val accounts = dao.accountList()
-            val hue = HUES[accounts.size % HUES.size]
+            val hue = accounts.size % CHIP_COLOURS
             dao.putAccount(AccountRow(p.email, name.trim().ifEmpty { p.suggestedName }, hue, (accounts.maxOfOrNull { it.position } ?: -1) + 1))
             refresh()
         }
