@@ -148,7 +148,8 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 Google ties sign-in to the key the app is signed with. In the Google project
 from step 1, choose **Clients → Create client → Android**, with package name
-`io.github.pean.loft` and the key's SHA-1. For debug builds, this prints it:
+`io.github.pean.loft` and the key's SHA-1. You do this once per key, not per
+build; each computer has its own debug key. This prints its SHA-1:
 
 ```fish
 mise exec -- keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android
