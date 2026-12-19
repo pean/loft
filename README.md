@@ -152,6 +152,16 @@ The composer only reads files you pick in the attach dialog.
 A native phone app in `android/`, read-only for now. It needs Android 17
 (API 37). It doesn't use the Mac app's config: you add accounts in the app.
 
+| | | | |
+| --- | --- | --- | --- |
+| ![The design of the unified inbox](docs/android-inbox.png) | ![The design of an open conversation](docs/android-conversation.png) | ![The design of the four swipe actions](docs/android-swipes.png) | ![The design of the mailboxes drawer](docs/android-mailboxes.png) |
+| The unified inbox | Reading a conversation | Swipe to archive, move, delete or star | Mailboxes and labels |
+
+These pictures are the design, with made-up mail, and show where the app is
+heading. Today it has the inbox list, and a drawer to switch between, rename
+and remove accounts. Reading, search, swipes, undo, labels and writing mail
+aren't built yet.
+
 ### 1. Install it
 
 Turn on **USB debugging** in the phone's Developer options and plug it in, or
