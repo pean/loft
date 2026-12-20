@@ -1,7 +1,7 @@
 name: android-release
 
 # Two channels, both on GitHub Releases, where Obtainium on the phone picks them up:
-#  - beta: a push to the beta branch builds a pre-release (android-beta.N). To test a pull request, merge its
+#  - beta: a push to the beta branch builds a pre-release (android-v0.1.N-betaN). To test a pull request, merge its
 #    branch into beta by hand;
 #  - stable: a push to main builds a regular release (android-v0.1.N), so merging a tested pull request is the release.
 # In Obtainium the stable channel is the default; turn on "Include prereleases" for the beta one.
@@ -37,9 +37,11 @@ jobs:
             echo "TITLE=loft for Android 0.1.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
             echo "PRERELEASE=" >> "$GITHUB_ENV"
           else
-            echo "TAG=android-beta.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
-            echo "LOFT_VERSION_NAME=beta.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
-            echo "TITLE=loft for Android beta $GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+            # The same 0.1.N as a stable build, with a pre-release suffix, so the tag, the release and the app's
+            # versionName agree and Obtainium can compare them (0.1.8-beta8 sorts below 0.1.8). Obtainium only knows -beta followed by digits, with no dot, as a version shape.
+            echo "TAG=android-v0.1.$GITHUB_RUN_NUMBER-beta$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+            echo "LOFT_VERSION_NAME=0.1.$GITHUB_RUN_NUMBER-beta$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+            echo "TITLE=loft for Android 0.1.$GITHUB_RUN_NUMBER beta $GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
             echo "PRERELEASE=--prerelease" >> "$GITHUB_ENV"
           fi
       - name: build
