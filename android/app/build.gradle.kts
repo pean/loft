@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.pean.loft"
         minSdk = 37
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = System.getenv("LOFT_VERSION_CODE")?.toIntOrNull() ?: 1
+        versionName = System.getenv("LOFT_VERSION_NAME") ?: "0.1.0"
     }
 
     // Release builds are signed with the key in these variables (see mise run android:keystore).

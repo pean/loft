@@ -37,6 +37,11 @@ class DemoActivity : ComponentActivity() {
                     onImages = { sender, on -> imagesOff = if (on) imagesOff - sender else imagesOff + sender },
                     onLink = {},
                     onAttachment = {},
+                    onArchive = {},
+                    onDelete = {},
+                    onMove = {},
+                    onStar = {},
+                    onUnread = {},
                 )
             }
         }

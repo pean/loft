@@ -11,14 +11,31 @@ landed. The headings under a day follow
 
 #### Added
 
+- Beta and stable updates through Obtainium: a test build from the beta branch is a
+  pre-release, and a change merged into main a regular release, so the phone
+  updates without a computer.
 - Tap a conversation to read it: earlier messages are folded to a line and the
   newest is open. HTML mail is sanitised and shown on a light card that runs
-  no scripts, shrunk to fit the phone. Opening mail doesn't mark it read yet.
+  no scripts, shrunk to fit the phone. Opening mail marks it read.
 - Images are on; a conversation's menu turns them off for a sender, and they
   stay off.
 - Attachments open in the phone's other apps, and links in the browser.
 - A warning on mail whose sender failed Gmail's checks.
 - Inbox conversations are kept on the phone, so they open at once and offline.
+- Triage by swiping a conversation: right archives, right and further opens
+  the label sheet to move it, left deletes, left and further stars, or unstars when it already has a star (the swipe says Unstar).
+  A swipe counts from a quarter of the row, a long one from half, where the
+  colour and icon change with a tick (a faint hint until the swipe counts, then the colour fills in, the icon grows and the phone ticks), and a row keeps its colour as it slides away.
+- The menu opens only from its button, not by swiping from the edge, so it can't get in the way of a swipe on a row.
+- Every action shows Undo and goes to Gmail a few seconds later, in order. If
+  the phone is offline it waits and is sent when loft next opens.
+- Long-press a conversation to mark it; tap to mark more. The bar at the
+  bottom archives, deletes, labels, stars or marks unread what is marked, and
+  can mark all conversations from the same sender or all in view.
+- A conversation's bottom bar has archive, delete, move, star and unread;
+  archive, delete and unread return to the list.
+- The label sheet lists the account's recently used labels, then a filter over
+  all of them, and makes a new label.
 
 ## 2026-12-19
 

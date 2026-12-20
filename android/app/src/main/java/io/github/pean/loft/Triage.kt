@@ -1,0 +1,357 @@
+package io.github.pean.loft
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.unit.sp
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+
+/** A stroke icon from the design's path data, drawn like the design's 24px line icons. */
+private fun strokeIcon(path: String): ImageVector =
+    ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        .addPath(
+            addPathNodes(path),
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        )
+        .build()
+
+internal object TriageIcons {
+    val Archive = strokeIcon("M3 5h18v4H3zM5 9v10h14V9M10 13h4")
+    val Delete = strokeIcon("M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13")
+    val Label = strokeIcon("M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01")
+    val Star = strokeIcon("M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z")
+    val Mail = strokeIcon("M3 5h18v14H3zM3 6l9 7 9-7")
+}
+
+/** The four swipe slots: Mocha's green, mauve, red and yellow with dark text. */
+enum class Swipe(val label: String, val colour: Color, val icon: ImageVector) {
+    ARCHIVE("Archive", Color(0xFFA6E3A1), TriageIcons.Archive),
+    MOVE("Move to…", Color(0xFFCBA6F7), TriageIcons.Label),
+    DELETE("Delete", Color(0xFFF38BA8), TriageIcons.Delete),
+    STAR("Star", Color(0xFFF9E2AF), TriageIcons.Star),
+}
+
+/** How far across the row a swipe has to go, as a share of its width. */
+private const val SHORT_SWIPE = 0.25f
+private const val LONG_SWIPE = 0.5f
+
+/** Star toggles: a starred conversation's swipe says Unstar. */
+private fun labelOf(swipe: Swipe, starred: Boolean) = if (swipe == Swipe.STAR && starred) "Unstar" else swipe.label
+
+internal val OnAction = Color(0xFF11111B)
+
+/**
+ * A row with four swipe slots: a short and a long swipe each way. Past a quarter of the width is short, past half
+ * is long; the colour, icon and a haptic tick change at the long threshold, before you let go.
+ */
+@Composable
+fun SwipeRow(enabled: Boolean, starred: Boolean, onSwipe: (Swipe) -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val offset = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    var width by remember { mutableIntStateOf(1) }
+    var wasLong by remember { mutableStateOf(false) }
+    var wasShort by remember { mutableStateOf(false) }
+    // The action chosen on release, so the row keeps its colour while it slides away.
+    var chosen by remember { mutableStateOf<Swipe?>(null) }
+
+    fun pick(x: Float): Swipe? {
+        val f = abs(x) / width
+        val right = x > 0
+        return when {
+            f >= LONG_SWIPE -> if (right) Swipe.MOVE else Swipe.STAR
+            f >= SHORT_SWIPE -> if (right) Swipe.ARCHIVE else Swipe.DELETE
+            else -> null
+        }
+    }
+
+    Box(modifier.onSizeChanged { width = maxOf(it.width, 1) }.clip(RectangleShape)) {
+        val x = offset.value
+        if (x != 0f) {
+            val shown = chosen ?: pick(x) ?: if (x > 0) Swipe.ARCHIVE else Swipe.DELETE
+            // Until the swipe counts it is a faint hint; past the threshold the colour fills in and the icon pops.
+            val armed = chosen != null || pick(x) != null
+            val ink = if (armed) OnAction else MaterialTheme.colorScheme.onSurfaceVariant
+            val pop by androidx.compose.animation.core.animateFloatAsState(if (armed) 1.3f else 0.9f, label = "pop")
+            Row(
+                Modifier.matchParentSize().background(if (armed) shown.colour else shown.colour.copy(alpha = 0.22f)).padding(horizontal = 24.dp),
+                horizontalArrangement = if (x > 0) Arrangement.Start else Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (x > 0) {
+                    Icon(shown.icon, contentDescription = null, tint = ink, modifier = Modifier.scale(pop))
+                    Text(labelOf(shown, starred), Modifier.padding(start = 12.dp), color = ink, fontSize = 16.sp)
+                } else {
+                    Text(labelOf(shown, starred), Modifier.padding(end = 12.dp), color = ink, fontSize = 16.sp)
+                    Icon(shown.icon, contentDescription = null, tint = ink, modifier = Modifier.scale(pop))
+                }
+            }
+        }
+        Box(
+            Modifier.offset { IntOffset(offset.value.roundToInt(), 0) }
+                .background(MaterialTheme.colorScheme.surface)
+                .pointerInput(enabled) {
+                    if (!enabled) return@pointerInput
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            wasLong = false
+                            wasShort = false
+                            chosen = null
+                        },
+                        onDragCancel = { scope.launch { offset.animateTo(0f) } },
+                        onDragEnd = {
+                            val swipe = pick(offset.value)
+                            val x = offset.value
+                            chosen = swipe
+                            scope.launch {
+                                if (swipe == null) {
+                                    offset.animateTo(0f)
+                                } else {
+                                    // Archive and delete take the row away; move and star leave it where it was.
+                                    if (swipe == Swipe.ARCHIVE || swipe == Swipe.DELETE) {
+                                        offset.animateTo(if (x > 0) width.toFloat() else -width.toFloat())
+                                    } else {
+                                        offset.animateTo(0f)
+                                    }
+                                    onSwipe(swipe)
+                                    // A row that slid away keeps its colour until it is gone.
+                                    if (swipe == Swipe.MOVE || swipe == Swipe.STAR) chosen = null
+                                }
+                            }
+                        },
+                        onHorizontalDrag = { change, dx ->
+                            change.consume()
+                            scope.launch {
+                                offset.snapTo(offset.value + dx)
+                                val long = abs(offset.value) / width >= LONG_SWIPE
+                                val short = abs(offset.value) / width >= SHORT_SWIPE
+                                // A tick when the swipe starts to count, and another when it becomes the long one.
+                                if (long != wasLong || short != wasShort) {
+                                    wasLong = long
+                                    wasShort = short
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            }
+                        },
+                    )
+                }
+        ) {
+            content()
+        }
+    }
+}
+
+/** Triage buttons for [count] marked conversations, in the order the design has them. */
+@Composable
+fun SelectionBar(
+    count: Int,
+    from: String?,
+    onClear: () -> Unit,
+    onFrom: () -> Unit,
+    onAll: () -> Unit,
+    onArchive: () -> Unit,
+    onDelete: () -> Unit,
+    onMove: () -> Unit,
+    onStar: () -> Unit,
+    onUnread: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
+        Column(Modifier.navigationBarsPadding().padding(top = 4.dp)) {
+            Row(Modifier.height(56.dp).padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                IconButton(onClick = onClear) { Icon(Icons.Default.Close, contentDescription = "Clear selection") }
+                Text("$count selected", Modifier.weight(1f), fontSize = 18.sp, maxLines = 1)
+                if (from != null) Pill("From $from", onFrom)
+                Pill("All", onAll)
+            }
+            Row(Modifier.padding(horizontal = 4.dp)) {
+                BarButton(TriageIcons.Archive, "Archive", onArchive)
+                BarButton(TriageIcons.Delete, "Delete", onDelete)
+                BarButton(TriageIcons.Label, "Label", onMove)
+                BarButton(TriageIcons.Star, "Star", onStar)
+                BarButton(TriageIcons.Mail, "Unread", onUnread)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Pill(text: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.height(32.dp),
+        shape = RoundedCornerShape(8.dp),
+        color = Color.Transparent,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Text(text, fontSize = 13.sp, maxLines = 1) }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.BarButton(icon: ImageVector, label: String, onClick: () -> Unit, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    Column(
+        Modifier.weight(1f).height(64.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, contentDescription = label, tint = tint)
+        Text(label, fontSize = 12.sp, color = tint)
+    }
+}
+
+/** The action buttons of a conversation's bottom bar. */
+@Composable
+fun ConversationActions(starred: Boolean, onArchive: () -> Unit, onDelete: () -> Unit, onMove: () -> Unit, onStar: () -> Unit, onUnread: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        BarButton(TriageIcons.Archive, "Archive", onArchive)
+        BarButton(TriageIcons.Delete, "Delete", onDelete)
+        BarButton(TriageIcons.Label, "Move to label", onMove)
+        BarButton(TriageIcons.Star, if (starred) "Unstar" else "Star", onStar, tint = if (starred) Color(0xFFF9E2AF) else MaterialTheme.colorScheme.onSurfaceVariant)
+        BarButton(TriageIcons.Mail, "Mark unread", onUnread)
+    }
+}
+
+/** The label sheet: recent labels as chips, a filter over all of the account's labels, and a new label. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun LabelSheet(
+    subtitle: String,
+    account: String,
+    recents: List<Label>,
+    load: suspend () -> List<Label>,
+    onPick: (Label) -> Unit,
+    onCreate: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var labels by remember { mutableStateOf<List<Label>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var filter by remember { mutableStateOf("") }
+    var creating by remember { mutableStateOf(false) }
+    LaunchedEffect(account) {
+        try {
+            labels = load()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed = true
+        }
+    }
+    if (creating) {
+        var name by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { creating = false },
+            title = { Text("New label") },
+            text = { OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true) },
+            confirmButton = { TextButton(onClick = { if (name.isNotBlank()) onCreate(name.trim()) }) { Text("Create and move") } },
+        )
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(bottom = 24.dp)) {
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                Text("Move to", fontSize = 22.sp)
+                Text(subtitle, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+            if (recents.isNotEmpty()) {
+                Text("Recent", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    recents.forEach { l ->
+                        Surface(onClick = { onPick(l) }, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.height(40.dp)) {
+                            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(TriageIcons.Label, contentDescription = null, Modifier.size(18.dp))
+                                Text(l.name, fontSize = 14.sp)
+                            }
+                        }
+                    }
+                }
+            }
+            OutlinedTextField(
+                filter,
+                { filter = it },
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                placeholder = { Text("Filter labels") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                singleLine = true,
+                shape = RoundedCornerShape(24.dp),
+            )
+            val shown = labels?.filter { it.name.contains(filter, ignoreCase = true) }.orEmpty()
+            when {
+                failed -> Text("Could not load labels. Check the connection.", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                labels == null -> Text("Loading labels…", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else ->
+                    LazyColumn(Modifier.height(280.dp)) {
+                        items(shown, key = { it.id }) { l ->
+                            Row(Modifier.fillMaxWidth().height(56.dp).clickable { onPick(l) }.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                Icon(TriageIcons.Label, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(l.name, fontSize = 16.sp, maxLines = 1)
+                            }
+                        }
+                    }
+            }
+            Row(Modifier.fillMaxWidth().height(56.dp).clickable { creating = true }.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text("New label", fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+}

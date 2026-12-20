@@ -8,8 +8,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 
 class GmailException(val code: Int, message: String) : IOException(message)
@@ -64,15 +67,52 @@ fun unescapeHtml(s: String): String =
 class GmailClient(private val http: OkHttpClient = OkHttpClient()) {
     private val base = "https://gmail.googleapis.com/gmail/v1/users/me"
 
-    private suspend fun get(token: String, url: String): String =
+    private suspend fun call(request: Request): String =
         withContext(Dispatchers.IO) {
-            val request = Request.Builder().url(url).header("Authorization", "Bearer $token").build()
             http.newCall(request).execute().use { response ->
                 val body = response.body.string()
                 if (!response.isSuccessful) throw GmailException(response.code, "Gmail answered ${response.code}")
                 body
             }
         }
+
+    private suspend fun get(token: String, url: String): String =
+        call(Request.Builder().url(url).header("Authorization", "Bearer $token").build())
+
+    private suspend fun post(token: String, url: String, json: String = "{}"): String =
+        call(Request.Builder().url(url).header("Authorization", "Bearer $token").post(json.toRequestBody("application/json".toMediaType())).build())
+
+    /** Does a triage action to a whole conversation. */
+    suspend fun perform(token: String, threadId: String, kind: Kind, arg: String) {
+        val thread = "$base/threads/$threadId"
+        when (kind) {
+            Kind.TRASH -> post(token, "$thread/trash")
+            Kind.UNTRASH -> {
+                post(token, "$thread/untrash")
+                modify(token, thread, kind.change(arg))
+            }
+            else -> modify(token, thread, kind.change(arg))
+        }
+    }
+
+    private suspend fun modify(token: String, thread: String, change: LabelChange) {
+        val json = JSONObject().put("addLabelIds", JSONArray(change.add)).put("removeLabelIds", JSONArray(change.remove))
+        post(token, "$thread/modify", json.toString())
+    }
+
+    /** The account's own labels, by name. */
+    suspend fun labels(token: String): List<Label> {
+        val all = JSONObject(get(token, "$base/labels")).optJSONArray("labels") ?: return emptyList()
+        return (0 until all.length()).map { all.getJSONObject(it) }
+            .filter { it.optString("type") == "user" }
+            .map { Label(it.getString("id"), it.getString("name")) }
+            .sortedBy { it.name.lowercase() }
+    }
+
+    suspend fun createLabel(token: String, name: String): Label {
+        val made = JSONObject(post(token, "$base/labels", JSONObject().put("name", name).toString()))
+        return Label(made.getString("id"), made.getString("name"))
+    }
 
     suspend fun profileEmail(token: String): String =
         JSONObject(get(token, "$base/profile")).getString("emailAddress")

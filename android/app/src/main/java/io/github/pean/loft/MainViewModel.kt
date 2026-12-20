@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import kotlin.coroutines.resume
@@ -45,6 +47,14 @@ private const val CHIP_COLOURS = 6
 private const val PREFETCH_EVERY = 3_000L
 
 private const val IMAGES_OFF = "images_off"
+
+/** How long an action waits before it goes to Gmail, which is how long Undo can still cancel it. */
+private const val UNDO_MS = 8_000L
+
+private const val RECENT_LABELS = 5
+
+/** The last action, which the snackbar offers to undo. */
+data class UndoState(val batch: Long, val text: String, val rows: List<ThreadRow>, val kind: Kind, val arg: String)
 
 class NeedsConsent(email: String) : Exception("$email needs access again")
 
@@ -64,7 +74,7 @@ data class InboxState(
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
-    private val db = Room.databaseBuilder(app, LoftDb::class.java, "loft.db").build()
+    private val db = Room.databaseBuilder(app, LoftDb::class.java, "loft.db").addMigrations(Migration1To2).build()
     private val dao = db.dao()
     private val gmail = GmailClient()
     private val bodies = Bodies(File(app.filesDir, "conversations"))
@@ -94,6 +104,111 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         selected.value = email
     }
 
+    val undo = MutableStateFlow<UndoState?>(null)
+    private var batchSeq = System.currentTimeMillis()
+    private val drainLock = Mutex()
+    private val labelCache = mutableMapOf<String, List<Label>>()
+
+    /**
+     * Does [kind] to [rows]: the inbox changes at once, and the action goes to Gmail in order, after a pause when
+     * [verb] is given so it can be undone. Without a verb it is quiet and goes straight away.
+     */
+    fun act(rows: List<ThreadRow>, kind: Kind, arg: String = "", verb: String? = null) {
+        if (rows.isEmpty()) return
+        val batch = ++batchSeq
+        viewModelScope.launch {
+            val wait = if (verb != null) UNDO_MS else 0L
+            dao.enqueue(rows.map { PendingRow(0, batch, it.account, it.id, kind.name, arg, System.currentTimeMillis() + wait) })
+            applyHere(rows, kind)
+            if (verb != null) undo.value = UndoState(batch, doneText(verb, rows), rows, kind, arg)
+            delay(wait + 100)
+            drain()
+        }
+    }
+
+    private suspend fun applyHere(rows: List<ThreadRow>, kind: Kind) {
+        dao.putThreads(rows.mapNotNull { kind.applyTo(it) })
+        rows.filter { kind.applyTo(it) == null }.groupBy { it.account }.forEach { (a, rs) -> dao.dropThreads(a, rs.map { it.id }) }
+    }
+
+    /** Takes the last action back: cancelled if it hasn't gone to Gmail yet, otherwise reversed there. */
+    fun undoLast() {
+        val u = undo.value ?: return
+        undo.value = null
+        viewModelScope.launch {
+            val waiting = dao.inBatch(u.batch).map { it.threadId }.toSet()
+            dao.cancel(u.batch)
+            dao.putThreads(u.rows)
+            val sent = u.rows.filter { it.id !in waiting }
+            if (sent.isNotEmpty()) {
+                val batch = ++batchSeq
+                dao.enqueue(sent.map { PendingRow(0, batch, it.account, it.id, u.kind.inverse().name, u.arg, 0) })
+                drain()
+            }
+        }
+    }
+
+    fun undoGone(batch: Long) {
+        if (undo.value?.batch == batch) undo.value = null
+    }
+
+    /** Sends the queue to Gmail in order. What can't go for lack of network stays for the next try. */
+    suspend fun drain() =
+        drainLock.withLock {
+            while (true) {
+                val p = dao.nextReady(System.currentTimeMillis()) ?: break
+                try {
+                    gmail.perform(tokenFor(p.account), p.threadId, Kind.valueOf(p.kind), p.arg)
+                    dao.done(p.id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: GmailException) {
+                    // A refusal that will not change (the conversation is gone, say) is dropped; the rest waits.
+                    if (e.code in 400..499 && e.code != 401 && e.code != 403 && e.code != 429) {
+                        dao.done(p.id)
+                        message.value = "Gmail refused to ${p.kind.lowercase()} a conversation: ${e.message}"
+                    } else {
+                        break
+                    }
+                } catch (_: Exception) {
+                    break
+                }
+            }
+        }
+
+    fun recents(account: String): List<Label> =
+        prefs.getString("recent_$account", "").orEmpty().lines().filter { it.contains('\t') }.map { Label(it.substringBefore('\t'), it.substringAfter('\t')) }
+
+    private fun remember(account: String, label: Label) {
+        val list = (listOf(label) + recents(account).filter { it.id != label.id }).take(RECENT_LABELS)
+        prefs.edit { putString("recent_$account", list.joinToString("\n") { it.id + "\t" + it.name }) }
+    }
+
+    /** The account's labels, from Gmail the first time. */
+    suspend fun labels(account: String): List<Label> =
+        labelCache[account] ?: gmail.labels(tokenFor(account)).also { labelCache[account] = it }
+
+    fun move(rows: List<ThreadRow>, label: Label) {
+        val account = rows.firstOrNull()?.account ?: return
+        remember(account, label)
+        act(rows, Kind.MOVE, label.id, "Moved to ${label.name}:")
+    }
+
+    fun createLabelAndMove(rows: List<ThreadRow>, name: String) {
+        val account = rows.firstOrNull()?.account ?: return
+        viewModelScope.launch {
+            try {
+                val label = gmail.createLabel(tokenFor(account), name)
+                labelCache.remove(account)
+                move(rows, label)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message.value = "Could not create the label: ${e.message}"
+            }
+        }
+    }
+
     /** The conversation on screen, as its row was when it was tapped. */
     val opened = MutableStateFlow<ThreadRow?>(null)
     val conversation = MutableStateFlow(Conversation())
@@ -106,6 +221,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         loading?.cancel()
         conversation.value = Conversation()
         opened.value = row
+        if (row.unread) act(listOf(row), Kind.READ)
     }
 
     fun close() {
@@ -243,6 +359,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             var error: String? = null
             try {
+                drain()
                 val accounts = dao.accountList()
                 coroutineScope {
                     accounts.map { a ->
@@ -267,9 +384,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val token = tokenFor(a.email)
         val stubs = gmail.inbox(token)
         val known = dao.known(a.email).associate { it.id to it.historyId }
-        val stale = stubs.filter { known[it.id] != it.historyId }.map { it.id }
+        // Conversations with actions on their way stay as the phone has them.
+        val busy = dao.busy(a.email).toSet()
+        val stale = stubs.filter { it.id !in busy && known[it.id] != it.historyId }.map { it.id }
         dao.putThreads(gmail.threads(token, a.email, stale))
-        val gone = known.keys - stubs.map { it.id }.toSet()
+        val gone = known.keys - stubs.map { it.id }.toSet() - busy
         gone.chunked(500).forEach { dao.dropThreads(a.email, it) }
         withContext(Dispatchers.IO) { bodies.keepOnly(a.email, stubs.map { it.id }.toSet()) }
     }
@@ -311,6 +430,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (selected.value == email) selected.value = null
         viewModelScope.launch {
             dao.deleteThreads(email)
+            dao.deletePending(email)
             dao.deleteAccount(email)
             withContext(Dispatchers.IO) { bodies.deleteAccount(email) }
             try {
