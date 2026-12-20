@@ -107,6 +107,8 @@ fun SwipeRow(enabled: Boolean, onSwipe: (Swipe) -> Unit, modifier: Modifier = Mo
     val haptic = LocalHapticFeedback.current
     var width by remember { mutableIntStateOf(1) }
     var wasLong by remember { mutableStateOf(false) }
+    // The action chosen on release, so the row keeps its colour while it slides away.
+    var chosen by remember { mutableStateOf<Swipe?>(null) }
 
     fun pick(x: Float): Swipe? {
         val f = abs(x) / width
@@ -121,7 +123,7 @@ fun SwipeRow(enabled: Boolean, onSwipe: (Swipe) -> Unit, modifier: Modifier = Mo
     Box(modifier.onSizeChanged { width = maxOf(it.width, 1) }.clip(RectangleShape)) {
         val x = offset.value
         if (x != 0f) {
-            val shown = pick(x) ?: if (x > 0) Swipe.ARCHIVE else Swipe.DELETE
+            val shown = chosen ?: pick(x) ?: if (x > 0) Swipe.ARCHIVE else Swipe.DELETE
             Row(
                 Modifier.matchParentSize().background(shown.colour).padding(horizontal = 24.dp),
                 horizontalArrangement = if (x > 0) Arrangement.Start else Arrangement.End,
@@ -142,11 +144,15 @@ fun SwipeRow(enabled: Boolean, onSwipe: (Swipe) -> Unit, modifier: Modifier = Mo
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
                     detectHorizontalDragGestures(
-                        onDragStart = { wasLong = false },
+                        onDragStart = {
+                            wasLong = false
+                            chosen = null
+                        },
                         onDragCancel = { scope.launch { offset.animateTo(0f) } },
                         onDragEnd = {
                             val swipe = pick(offset.value)
                             val x = offset.value
+                            chosen = swipe
                             scope.launch {
                                 if (swipe == null) {
                                     offset.animateTo(0f)
@@ -158,6 +164,8 @@ fun SwipeRow(enabled: Boolean, onSwipe: (Swipe) -> Unit, modifier: Modifier = Mo
                                         offset.animateTo(0f)
                                     }
                                     onSwipe(swipe)
+                                    // A row that slid away keeps its colour until it is gone.
+                                    if (swipe == Swipe.MOVE || swipe == Swipe.STAR) chosen = null
                                 }
                             }
                         },

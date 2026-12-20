@@ -25,7 +25,7 @@ landed. The headings under a day follow
 - Triage by swiping a conversation: right archives, right and further opens
   the label sheet to move it, left deletes, left and further stars or unstars.
   A swipe counts from a quarter of the row, a long one from half, where the
-  colour and icon change with a tick.
+  colour and icon change with a tick, and a row keeps its colour as it slides away.
 - Every action shows Undo and goes to Gmail a few seconds later, in order. If
   the phone is offline it waits and is sent when loft next opens.
 - Long-press a conversation to mark it; tap to mark more. The bar at the
