@@ -94,6 +94,8 @@ fun ConversationScreen(
     onMove: () -> Unit,
     onStar: () -> Unit,
     onUnread: () -> Unit,
+    /** Set when the conversation is read from a folder: its one action is to go back to the inbox. */
+    onInbox: (() -> Unit)? = null,
 ) {
     BackHandler(onBack = onBack)
     val messages = conversation.messages
@@ -104,7 +106,7 @@ fun ConversationScreen(
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
-                ConversationBar(place, messages.orEmpty(), imagesOff, row.starred, onBack, onImages, onArchive, onDelete, onMove, onStar, onUnread)
+                ConversationBar(place, messages.orEmpty(), imagesOff, row.starred, onBack, onImages, onArchive, onDelete, onMove, onStar, onUnread, onInbox)
             },
         ) { padding ->
             Column(
@@ -160,6 +162,7 @@ private fun ConversationBar(
     onMove: () -> Unit,
     onStar: () -> Unit,
     onUnread: () -> Unit,
+    onInbox: (() -> Unit)?,
 ) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
         Column(Modifier.navigationBarsPadding()) {
@@ -188,7 +191,7 @@ private fun ConversationBar(
                 }
             }
         }
-        ConversationActions(starred, onArchive, onDelete, onMove, onStar, onUnread)
+        if (onInbox != null) FolderActions(onInbox) else ConversationActions(starred, onArchive, onDelete, onMove, onStar, onUnread)
         }
     }
 }

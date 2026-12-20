@@ -8,6 +8,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -102,6 +105,14 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
     val drawer = rememberDrawerState(androidx.compose.material3.DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
+    val folder by vm.folder.collectAsStateWithLifecycle()
+    val browsed by vm.browsed.collectAsStateWithLifecycle()
+    // The selected account's own labels, for the drawer.
+    var labels by remember { mutableStateOf(emptyList<Label>()) }
+    LaunchedEffect(state.selected) {
+        labels = emptyList()
+        state.selected?.let { email -> labels = try { vm.labels(email) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() } }
+    }
     val undo by vm.undo.collectAsStateWithLifecycle()
     LaunchedEffect(undo) {
         val u = undo ?: return@LaunchedEffect
@@ -143,8 +154,9 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
     val opened by vm.opened.collectAsStateWithLifecycle()
     opened?.let { was ->
         // The row as it is now, or as it was if the conversation has left the inbox meanwhile.
-        val at = state.threads.indexOfFirst { it.account == was.account && it.id == was.id }
-        val row = state.threads.getOrNull(at) ?: was
+        val listed = if (folder == null) state.threads else browsed.rows
+        val at = listed.indexOfFirst { it.account == was.account && it.id == was.id }
+        val row = listed.getOrNull(at) ?: was
         val account = state.accounts.firstOrNull { it.email == row.account }
         if (account != null) {
             val conversation by vm.conversation.collectAsStateWithLifecycle()
@@ -154,7 +166,7 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
             ConversationScreen(
                 row = row,
                 account = account,
-                place = if (at >= 0) "${at + 1} of ${state.threads.size}" else "",
+                place = if (at >= 0) "${at + 1} of ${listed.size}" else "",
                 conversation = conversation,
                 imagesOff = imagesOff,
                 snackbar = snackbar,
@@ -171,6 +183,7 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
                     vm.act(listOf(row), if (on) Kind.STAR else Kind.UNSTAR, verb = if (on) "Starred" else "Unstarred")
                 },
                 onUnread = { vm.act(listOf(row), Kind.UNREAD, verb = "Marked unread"); vm.close() },
+                onInbox = if (folder == null) null else ({ vm.toInbox(listOf(row)); vm.close() }),
             )
             return
         }
@@ -181,6 +194,13 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
         drawerContent = {
             DrawerContent(
                 state = state,
+                folder = folder,
+                labels = labels,
+                onFolder = { f ->
+                    vm.showFolder(f)
+                    marked = emptySet()
+                    scope.launch { drawer.close() }
+                },
                 onSelect = { email ->
                     vm.select(email)
                     scope.launch { drawer.close() }
@@ -195,6 +215,9 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
         },
     ) {
         val account = state.accounts.firstOrNull { it.email == state.selected }
+        // What the list shows: the inbox from the phone, or a folder as Gmail has it.
+        val shown = if (folder == null) state.threads else browsed.rows
+        BackHandler(enabled = folder != null) { vm.showFolder(null) }
         val keys = state.threads.map { it.account + "/" + it.id }.toSet()
         // Conversations that have left the list can't stay marked.
         val picked = state.threads.filter { it.account + "/" + it.id in marked }
@@ -217,13 +240,17 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
                         Text(
-                            account?.name ?: "All inboxes",
+                            (folder?.let { f -> "${f.name} · " } ?: "") + (account?.name ?: if (folder == null) "All inboxes" else "All accounts"),
                             style = MaterialTheme.typography.titleLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f).alignByBaseline(),
                         )
-                        if (state.threads.isNotEmpty()) {
+                        if (folder != null) {
+                            if (shown.isNotEmpty()) {
+                                Text("${shown.size}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
+                            }
+                        } else if (state.threads.isNotEmpty()) {
                             val unread = if (account == null) state.unread.values.sum() else state.unread[account.email] ?: 0
                             Text(
                                 "$unread unread · ${state.threads.size}",
@@ -233,22 +260,24 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
                             )
                         }
                     }
-                    PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = vm::refresh, modifier = Modifier.weight(1f)) {
+                    PullToRefreshBox(isRefreshing = if (folder == null) state.refreshing else browsed.loading, onRefresh = if (folder == null) vm::refresh else vm::reloadFolder, modifier = Modifier.weight(1f)) {
                         when {
-                            state.threads.isNotEmpty() ->
+                            shown.isNotEmpty() ->
                                 LazyColumn(
                                     Modifier.fillMaxSize(),
                                     state = list,
                                     // The last conversation scrolls clear of the floating bar.
                                     contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + barSpace + 16.dp),
                                 ) {
-                                    items(state.threads, key = { it.account + "/" + it.id }) { row ->
+                                    items(shown, key = { it.account + "/" + it.id }) { row ->
                                         val key = row.account + "/" + row.id
                                         SwipeRow(
                                             enabled = !selecting,
                                             starred = row.starred,
+                                            inbox = folder != null,
                                             onSwipe = { swipe ->
                                                 when (swipe) {
+                                                    Swipe.INBOX -> vm.toInbox(listOf(row))
                                                     Swipe.ARCHIVE -> vm.act(listOf(row), Kind.ARCHIVE, verb = "Archived")
                                                     Swipe.DELETE -> vm.act(listOf(row), Kind.TRASH, verb = "Deleted")
                                                     Swipe.MOVE -> moving = listOf(row)
@@ -265,17 +294,18 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
                                                 state.accounts.first { it.email == row.account },
                                                 marked = key in marked,
                                                 onClick = { if (selecting) mark(listOf(row), key !in marked) else vm.open(row) },
-                                                onLongClick = { mark(listOf(row), key !in marked) },
+                                                onLongClick = { if (folder == null) mark(listOf(row), key !in marked) },
                                             )
                                         }
                                     }
                                 }
+                            folder != null -> if (!browsed.loading) FolderEmpty(browsed.error ?: "Nothing in ${folder?.name}")
                             state.synced && state.error == null -> InboxZero()
                             else -> LazyColumn(Modifier.fillMaxSize()) {} // lets the pull gesture work while empty
                         }
                     }
                 }
-                if (selecting) {
+                if (selecting && folder == null) {
                     val from = lastMarked?.sender
                     val fromRows = if (from == null) emptyList() else state.threads.filter { it.sender == from }
                     SelectionBar(
@@ -400,6 +430,13 @@ private fun FirstRun(onAdd: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
+private fun FolderEmpty(text: String) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(32.dp))
+    }
+}
+
+@Composable
 private fun InboxZero() {
     Column(
         Modifier.fillMaxSize().padding(bottom = 120.dp),
@@ -468,6 +505,9 @@ private fun ThreadItem(row: ThreadRow, account: AccountRow, marked: Boolean, onC
 @Composable
 private fun DrawerContent(
     state: InboxState,
+    folder: Folder?,
+    labels: List<Label>,
+    onFolder: (Folder?) -> Unit,
     onSelect: (String?) -> Unit,
     onRename: (String, String) -> Unit,
     onRemove: (String) -> Unit,
@@ -492,7 +532,16 @@ private fun DrawerContent(
                     }
                 }
             }
-            Spacer(Modifier.weight(1f))
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                DrawerRow("Inbox", folder == null, 0, null, onClick = { onFolder(null) })
+                DrawerRow("Archive", folder == Folder.Archive, 0, null, onClick = { onFolder(Folder.Archive) })
+                DrawerRow("Trash", folder == Folder.Trash, 0, null, onClick = { onFolder(Folder.Trash) })
+                labels.forEach { l ->
+                    val f = Folder.of(l)
+                    DrawerRow(l.name, folder == f, 0, null, onClick = { onFolder(f) })
+                }
+            }
             HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             DrawerRow("Add account", false, 0, null, onClick = onAdd, icon = true)
         }

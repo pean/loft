@@ -117,8 +117,19 @@ class GmailClient(private val http: OkHttpClient = OkHttpClient()) {
     suspend fun profileEmail(token: String): String =
         JSONObject(get(token, "$base/profile")).getString("emailAddress")
 
-    suspend fun inbox(token: String): List<ThreadStub> =
-        parseThreadList(get(token, "$base/threads?labelIds=INBOX&maxResults=50"))
+    suspend fun inbox(token: String): List<ThreadStub> = list(token, Folder("Inbox", label = "INBOX"))
+
+    /** The newest 50 conversations in [folder]. */
+    suspend fun list(token: String, folder: Folder): List<ThreadStub> {
+        fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+        val url = buildString {
+            append("$base/threads?maxResults=50")
+            folder.label?.let { append("&labelIds=${enc(it)}") }
+            folder.query?.let { append("&q=${enc(it)}") }
+            if (folder.label == "TRASH") append("&includeSpamTrash=true")
+        }
+        return parseThreadList(get(token, url))
+    }
 
     /** A whole conversation, as Gmail sends it. */
     suspend fun fullThread(token: String, id: String): JSONObject = JSONObject(get(token, "$base/threads/$id?format=full"))
