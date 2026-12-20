@@ -284,7 +284,11 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
                         count = picked.size,
                         from = from?.takeIf { picked.any { it.sender == from } },
                         onClear = { marked = emptySet() },
-                        onFrom = { mark(fromRows, !fromRows.all { it.account + "/" + it.id in marked }) },
+                        onFrom = {
+                            // A second tap lets go of the others from this sender, but the one you marked stays marked.
+                            if (fromRows.all { it.account + "/" + it.id in marked }) mark(fromRows.filter { it.account != lastMarked?.account || it.id != lastMarked?.id }, false)
+                            else mark(fromRows, true)
+                        },
                         onAll = { if (picked.size == state.threads.size) marked = emptySet() else mark(state.threads, true) },
                         onArchive = { triage(Kind.ARCHIVE, "Archived") },
                         onDelete = { triage(Kind.TRASH, "Deleted") },
