@@ -58,6 +58,6 @@ jobs:
         run: |
           gh release create "$TAG" "loft-$TAG.apk" $PRERELEASE --target "$GITHUB_SHA" --title "$TITLE" --notes "Install or update with Obtainium."
           # Keep the five newest betas; stable releases stay.
-          gh release list --limit 100 --json tagName,isPrerelease --jq '.[]|select(.isPrerelease)|.tagName' | tail -n +6 | while read -r old; do
+          gh release list --limit 100 --json tagName,isPrerelease --jq '.[]|select(.isPrerelease)|.tagName|select(startswith("android-beta."))' | tail -n +6 | while read -r old; do
             gh release delete "$old" --cleanup-tag --yes
           done

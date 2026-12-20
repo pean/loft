@@ -133,6 +133,40 @@ as the address in the config, then keeps the token in the Keychain.
 asks once per new build before it lets loft read its Keychain item. Choose
 **Always Allow**.
 
+### Install with Homebrew
+
+```fish
+brew tap pean/loft https://github.com/pean/loft
+brew install --cask pean/loft/loft
+```
+
+GitHub builds `loft.app` for Apple Silicon and Intel and attaches it to a
+release. It isn't signed with an Apple Developer ID, so the cask clears
+macOS's quarantine flag for you; a copy downloaded by hand needs
+`xattr -dr com.apple.quarantine /Applications/loft.app`.
+
+loft updates itself: it looks for a new build at launch and asks before it
+installs. **loft > Check for Updates…** looks right away.
+
+There are two channels, and they are the same app with the same accounts and
+settings, so switching loses nothing. **loft > Beta Channel** switches to the
+beta builds and offers the newest right away; untick it to go back to stable.
+(`brew upgrade` leaves loft alone: it updates itself.)
+
+- **Stable:** a push to `main` publishes a release (`desktop-v0.1.N`) and the
+  cask follows it.
+- **Beta:** a push to the `beta` branch publishes a pre-release
+  (`desktop-beta.N`). To test a change, merge its branch into `beta` by hand.
+  The five newest betas are kept.
+
+Obtainium for the phone lists the desktop releases too: in its settings for
+loft, set *Filter Release Titles* to `Android`.
+
+Setting this up once: `mise run release:key` makes the key that signs
+updates and prints the `gh secret set` and `gh variable set` commands that
+give it to GitHub. Keep `~/.config/loft/updater.key`: installed copies only
+accept updates signed with it.
+
 ### How it works
 
 - [Tauri 2](https://tauri.app): a React + TypeScript window over a small

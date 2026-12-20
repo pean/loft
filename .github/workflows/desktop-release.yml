@@ -1,0 +1,106 @@
+name: desktop-release
+
+# Two channels, both on GitHub Releases. They are the same app and share its settings;
+# loft's menu switches between them (loft > Beta Channel):
+#  - beta: a push to the beta branch builds a pre-release (desktop-beta.N). To test a change, merge its branch
+#    into beta by hand;
+#  - stable: a push to main builds a release (desktop-v0.1.N) and points the Homebrew cask at it.
+# Each channel also has a release that only holds latest.json (desktop-feed-beta, desktop-feed-stable), which the
+# app reads to look for updates.
+#
+# One-time setup: `mise run release:key`, then add what it prints as the secret TAURI_SIGNING_PRIVATE_KEY and the
+# variable LOFT_UPDATER_PUBKEY in the repository's settings.
+on:
+  push:
+    branches: [main, beta]
+    paths:
+      - "src/**"
+      - "src-tauri/**"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.ts"
+      - "tsconfig.json"
+      - ".github/workflows/desktop-release.yml"
+
+permissions:
+  contents: write
+
+# One build at a time, so releases come out in order.
+concurrency: desktop-release
+
+jobs:
+  release:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: node rust
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+      - name: channel
+        run: |
+          if [ "$GITHUB_REF_NAME" = main ]; then
+            echo "CHANNEL=stable" >> "$GITHUB_ENV"
+            echo "VERSION=0.1.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+            echo "TAG=desktop-v0.1.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+            echo "PRERELEASE=" >> "$GITHUB_ENV"
+          else
+            echo "CHANNEL=beta" >> "$GITHUB_ENV"
+            echo "VERSION=0.1.$GITHUB_RUN_NUMBER-beta" >> "$GITHUB_ENV"
+            echo "TAG=desktop-beta.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+            echo "PRERELEASE=--prerelease" >> "$GITHUB_ENV"
+          fi
+      - name: build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+          LOFT_UPDATER_PUBKEY: ${{ vars.LOFT_UPDATER_PUBKEY }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ] || [ -z "$LOFT_UPDATER_PUBKEY" ]; then
+            echo "Missing the updater key: run 'mise run release:key' and follow what it prints." >&2
+            exit 1
+          fi
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          npm ci
+          npx tauri build --target universal-apple-darwin --bundles app,dmg \
+            --config "{\"version\":\"$VERSION\",\"bundle\":{\"createUpdaterArtifacts\":true}}"
+      - name: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bundle=src-tauri/target/universal-apple-darwin/release/bundle
+          mkdir out
+          cp "$bundle"/dmg/*.dmg "out/loft_${VERSION}_universal.dmg"
+          cp "$bundle/macos/loft.app.tar.gz" "out/loft_${VERSION}_universal.app.tar.gz"
+          jq -n --arg v "$VERSION" --arg sig "$(cat "$bundle/macos/loft.app.tar.gz.sig")" \
+            --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/loft_${VERSION}_universal.app.tar.gz" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{version: $v, notes: "", pub_date: $date, platforms: {"darwin-aarch64": {signature: $sig, url: $url}, "darwin-x86_64": {signature: $sig, url: $url}}}' > out/latest.json
+          gh release create "$TAG" out/loft_*.dmg out/loft_*.app.tar.gz $PRERELEASE --latest=false --target "$GITHUB_SHA" \
+            --title "loft for macOS $VERSION" \
+            --notes "Install with Homebrew: \`brew tap pean/loft https://github.com/pean/loft && brew install --cask pean/loft/loft\`. loft updates itself."
+          # the feed the app reads, at an address that never changes
+          gh release view "desktop-feed-$CHANNEL" > /dev/null 2>&1 || gh release create "desktop-feed-$CHANNEL" --prerelease --latest=false \
+            --target "$GITHUB_SHA" --title "loft for macOS update feed ($CHANNEL)" --notes "Read by loft to look for updates. Nothing to download here."
+          gh release upload "desktop-feed-$CHANNEL" out/latest.json --clobber
+          # Keep the five newest betas; stable releases stay.
+          gh release list --limit 100 --json tagName --jq '.[].tagName | select(startswith("desktop-beta."))' | tail -n +6 | while read -r old; do
+            gh release delete "$old" --cleanup-tag --yes
+          done
+      - name: cask
+        if: env.CHANNEL == 'stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(shasum -a 256 "out/loft_${VERSION}_universal.dmg" | cut -d' ' -f1)
+          sed -i '' -e "s/^  version \".*\"/  version \"$VERSION\"/" -e "s/^  sha256 \".*\"/  sha256 \"$sha\"/" Casks/loft.rb
+          old=$(gh api "repos/$GITHUB_REPOSITORY/contents/Casks/loft.rb?ref=main" --jq .sha)
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/contents/Casks/loft.rb" \
+            -f message="chore: cask for loft $VERSION" -f branch=main -f sha="$old" \
+            -f content="$(base64 < Casks/loft.rb)"

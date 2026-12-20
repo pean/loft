@@ -32,6 +32,20 @@ run = [
   "cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
 ]
 
+[tasks."release:key"]
+description = "Make the key that signs desktop updates, and print what GitHub needs"
+run = '''
+set -e
+key=~/.config/loft/updater.key
+mkdir -p ~/.config/loft
+[ -e "$key" ] || npx tauri signer generate -w "$key" -p "" --ci
+echo
+echo "Add the private key as a secret (keep $key, losing it ends updates for installed copies):"
+echo "  gh secret set TAURI_SIGNING_PRIVATE_KEY < $key"
+echo "Add the public key as a variable:"
+echo "  gh variable set LOFT_UPDATER_PUBKEY < $key.pub"
+'''
+
 [tasks.screenshots]
 description = "Retake the README screenshots from made-up mail (needs Playwright with Chromium)"
 depends = ["install"]

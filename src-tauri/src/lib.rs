@@ -6,6 +6,7 @@ mod message;
 mod mime;
 mod prefs;
 mod store;
+mod updates;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -803,7 +804,7 @@ async fn download_attachments(
 /// The macOS menu: loft, and Edit (copy and paste need it in a webview).
 /// No Window menu, so Cmd-w reaches the composer instead of closing loft.
 fn menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
-    use tauri::menu::{Menu, PredefinedMenuItem, Submenu};
+    use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
     let loft = Submenu::with_items(
         app,
         "loft",
@@ -817,6 +818,30 @@ fn menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> 
             &PredefinedMenuItem::quit(app, None)?,
         ],
     )?;
+    if updates::PUBKEY.is_some() {
+        let beta = updates::Channel::load(&updates::channel_path()) == updates::Channel::Beta;
+        loft.insert_items(
+            &[
+                &MenuItem::with_id(
+                    app,
+                    "check-updates",
+                    "Check for Updates…",
+                    true,
+                    None::<&str>,
+                )?,
+                &CheckMenuItem::with_id(
+                    app,
+                    "beta-channel",
+                    "Beta Channel",
+                    true,
+                    beta,
+                    None::<&str>,
+                )?,
+                &PredefinedMenuItem::separator(app)?,
+            ],
+            1,
+        )?;
+    }
     let edit = Submenu::with_items(
         app,
         "Edit",
@@ -852,13 +877,42 @@ pub fn run() {
         names: Mutex::new(Default::default()),
     };
     state.load();
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_dialog::init());
+    if let Some(key) = updates::PUBKEY {
+        builder = builder
+            .plugin(tauri_plugin_updater::Builder::new().pubkey(key).build())
+            .on_menu_event(|app, event| {
+                let channel = updates::Channel::load(&updates::channel_path());
+                let channel = match event.id().as_ref() {
+                    "check-updates" => channel,
+                    // the menu item has already flipped its tick
+                    "beta-channel" => {
+                        let new = channel.other();
+                        if new.save(&updates::channel_path()).is_err() {
+                            return;
+                        }
+                        new
+                    }
+                    _ => return,
+                };
+                tauri::async_runtime::spawn(updates::check(app.clone(), channel, true));
+            });
+    }
+    builder
         .menu(menu)
         .manage(state)
         .setup(|app| {
             tauri::async_runtime::spawn(prefetch(app.handle().clone()));
+            if updates::PUBKEY.is_some() {
+                let app = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+                    let channel = updates::Channel::load(&updates::channel_path());
+                    updates::check(app, channel, false).await;
+                });
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
