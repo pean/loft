@@ -35,11 +35,4 @@ class ActionsTest {
         assertEquals("Archived “Plans”", doneText("Archived", listOf(row)))
         assertEquals("Deleted 2 conversations", doneText("Deleted", listOf(row, row)))
     }
-
-    @Test
-    fun foldersGoBackToTheInbox() {
-        assertEquals(Kind.UNARCHIVE, Folder.Archive.toInbox)
-        assertEquals(Kind.UNTRASH, Folder.Trash.toInbox)
-        assertEquals(Kind.UNMOVE, Folder.of(Label("Label_1", "Receipts")).toInbox)
-    }
 }

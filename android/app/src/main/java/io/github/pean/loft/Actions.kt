@@ -48,23 +48,6 @@ data class LabelChange(val add: List<String> = emptyList(), val remove: List<Str
 
 data class Label(val id: String, val name: String)
 
-/**
- * Somewhere other than the inbox to read: Archive, Trash or one of the account's labels. Conversations in it
- * can go back to the inbox, and nothing else.
- */
-data class Folder(val name: String, val label: String? = null, val query: String? = null, val user: Boolean = false) {
-    /** What puts a conversation of this folder back in the inbox. */
-    val toInbox: Kind
-        get() = if (label == "TRASH") Kind.UNTRASH else if (user) Kind.UNMOVE else Kind.UNARCHIVE
-
-    companion object {
-        val Archive = Folder("Archive", query = "-in:inbox -in:trash -in:spam -in:drafts")
-        val Trash = Folder("Trash", label = "TRASH")
-
-        fun of(label: Label) = Folder(label.name, label = label.id, user = true)
-    }
-}
-
 /** The snackbar text after [verb] was done to [rows]. */
 fun doneText(verb: String, rows: List<ThreadRow>): String =
     if (rows.size == 1) "$verb “${rows[0].subject}”" else "$verb ${rows.size} conversations"

@@ -73,9 +73,6 @@ data class InboxState(
     val error: String? = null,
 )
 
-/** What a folder view shows: the conversations, read from Gmail when it is opened and kept only in memory. */
-data class Browsed(val rows: List<ThreadRow> = emptyList(), val loading: Boolean = false, val error: String? = null)
-
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val db = Room.databaseBuilder(app, LoftDb::class.java, "loft.db").addMigrations(Migration1To2).build()
     private val dao = db.dao()
@@ -105,53 +102,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun select(email: String?) {
         selected.value = email
-        if (folder.value != null) reloadFolder()
-    }
-
-    /** The folder being read, or null for the inbox. */
-    val folder = MutableStateFlow<Folder?>(null)
-    val browsed = MutableStateFlow(Browsed())
-    private var browsing: Job? = null
-
-    fun showFolder(f: Folder?) {
-        folder.value = f
-        reloadFolder()
-    }
-
-    fun reloadFolder() {
-        browsing?.cancel()
-        val f = folder.value
-        if (f == null) {
-            browsed.value = Browsed()
-            return
-        }
-        browsed.value = Browsed(loading = true)
-        browsing =
-            viewModelScope.launch {
-                try {
-                    val accounts = dao.accountList().filter { selected.value == null || it.email == selected.value }
-                    val rows =
-                        coroutineScope {
-                            accounts.map { a ->
-                                async {
-                                    val token = tokenFor(a.email)
-                                    gmail.threads(token, a.email, gmail.list(token, f).map { it.id })
-                                }
-                            }.awaitAll().flatten()
-                        }
-                    browsed.value = Browsed(rows.sortedByDescending { it.dateMs })
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    browsed.value = Browsed(error = "Could not read ${f.name}: ${e.message}")
-                }
-            }
-    }
-
-    /** Puts conversations of the folder being read back in the inbox. */
-    fun toInbox(rows: List<ThreadRow>) {
-        val f = folder.value ?: return
-        act(rows, f.toInbox, f.label.orEmpty(), "Moved to the inbox:")
     }
 
     val undo = MutableStateFlow<UndoState?>(null)
@@ -170,9 +120,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val wait = if (verb != null) UNDO_MS else 0L
             dao.enqueue(rows.map { PendingRow(0, batch, it.account, it.id, kind.name, arg, System.currentTimeMillis() + wait) })
             applyHere(rows, kind)
-            if (kind == Kind.UNARCHIVE || kind == Kind.UNTRASH || kind == Kind.UNMOVE) {
-                browsed.value = browsed.value.copy(rows = browsed.value.rows.filterNot { r -> rows.any { it.account == r.account && it.id == r.id } })
-            }
             if (verb != null) undo.value = UndoState(batch, doneText(verb, rows), rows, kind, arg)
             delay(wait + 100)
             drain()
@@ -191,14 +138,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val waiting = dao.inBatch(u.batch).map { it.threadId }.toSet()
             dao.cancel(u.batch)
-            if (u.kind == Kind.UNARCHIVE || u.kind == Kind.UNTRASH || u.kind == Kind.UNMOVE) {
-                // These came from a folder: the inbox gives them up again and the folder gets them back.
-                u.rows.groupBy { it.account }.forEach { (a, rs) -> dao.dropThreads(a, rs.map { it.id }) }
-                val b = browsed.value
-                if (folder.value != null) browsed.value = b.copy(rows = (b.rows + u.rows.filter { r -> b.rows.none { it.account == r.account && it.id == r.id } }).sortedByDescending { it.dateMs })
-            } else {
-                dao.putThreads(u.rows)
-            }
+            dao.putThreads(u.rows)
             val sent = u.rows.filter { it.id !in waiting }
             if (sent.isNotEmpty()) {
                 val batch = ++batchSeq
@@ -281,7 +221,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         loading?.cancel()
         conversation.value = Conversation()
         opened.value = row
-        if (row.unread && folder.value == null) act(listOf(row), Kind.READ)
+        if (row.unread) act(listOf(row), Kind.READ)
     }
 
     fun close() {
