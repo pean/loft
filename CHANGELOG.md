@@ -40,7 +40,7 @@ landed. The headings under a day follow
 #### Fixed
 
 - Obtainium no longer says it can't compare versions: beta and stable builds are
-  both numbered like 0.1.8, a beta with a -beta.8 suffix (the first update
+  both numbered like 0.1.8, a beta with a -beta8 suffix (the first update
   from an older beta may need the app removed from Obtainium and added again).
 
 ## 2026-12-19

@@ -256,7 +256,7 @@ GitHub builds the signed APK and attaches it to a release; [Obtainium](https://o
 on the phone installs and updates it. Add `https://github.com/pean/loft` in Obtainium.
 
 - **Beta:** a push to the `beta` branch publishes a pre-release
-  (`android-v0.1.N-beta.N`). To test a pull request, merge its branch into `beta` by
+  (`android-v0.1.N-betaN`). To test a pull request, merge its branch into `beta` by
   hand (`git checkout beta && git merge <branch> && git push`). Turn on
   *Include prereleases* for the app in Obtainium to follow it. The five newest
   betas are kept.
