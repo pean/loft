@@ -32,6 +32,42 @@ run = [
   "cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
 ]
 
+[tasks."release:key"]
+description = "Make the key that signs macOS updates, and print what GitHub needs"
+run = '''
+set -e
+key=~/.config/loft/updater.key
+mkdir -p ~/.config/loft
+[ -e "$key" ] || npx tauri signer generate -w "$key" -p "" --ci
+echo
+echo "Add the private key as a secret (keep $key, losing it ends updates for installed copies):"
+echo "  gh secret set TAURI_SIGNING_PRIVATE_KEY < $key"
+echo "Add the public key as a variable:"
+echo "  gh variable set LOFT_UPDATER_PUBKEY < $key.pub"
+'''
+
+[tasks."release:cert"]
+description = "Make the certificate that signs loft.app, so macOS trusts each update as the same app"
+run = '''
+set -e
+dir=~/.config/loft
+mkdir -p $dir
+if [ ! -e $dir/signing.p12 ]; then
+  pass=$(openssl rand -hex 16)
+  printf %s "$pass" > $dir/signing.pass
+  openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=loft release" \
+    -addext keyUsage=critical,digitalSignature -addext extendedKeyUsage=critical,codeSigning \
+    -keyout $dir/signing.key -out $dir/signing.crt
+  # macOS can't read the newer encryption OpenSSL 3 uses by default
+  openssl pkcs12 -export -legacy -inkey $dir/signing.key -in $dir/signing.crt -passout pass:$pass -out $dir/signing.p12 2>/dev/null \
+    || openssl pkcs12 -export -inkey $dir/signing.key -in $dir/signing.crt -passout pass:$pass -out $dir/signing.p12
+  rm $dir/signing.key
+fi
+echo "Add the certificate to GitHub (keep $dir/signing.p12 and signing.pass: a new one makes macOS ask again):"
+echo "  base64 < $dir/signing.p12 | gh secret set LOFT_CERT_P12_BASE64"
+echo "  gh secret set LOFT_CERT_PASSWORD < $dir/signing.pass"
+'''
+
 [tasks.screenshots]
 description = "Retake the README screenshots from made-up mail (needs Playwright with Chromium)"
 depends = ["install"]

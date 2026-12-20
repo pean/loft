@@ -7,6 +7,18 @@ landed. The headings under a day follow
 
 ## 2026-12-20
 
+### macOS
+
+#### Added
+
+- Install with Homebrew (`brew install --cask pean/loft/loft`). loft updates
+  itself: it looks for a new build at launch, asks, and restarts.
+- loft > Check for Updates… and loft > Beta Channel. Beta builds come from the
+  beta branch, stable ones from main; both are the same app with the same
+  accounts and settings, so switching channels loses nothing.
+- Builds are signed with a certificate of your own, so the Keychain's
+  **Always Allow** stays across updates.
+
 ### Android
 
 #### Added
@@ -82,7 +94,7 @@ landed. The headings under a day follow
 
 ## 2026-12-17
 
-### Desktop
+### macOS
 
 #### Added
 
