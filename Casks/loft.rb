@@ -1,4 +1,4 @@
-# The cask for loft's stable channel. The desktop-release workflow rewrites
+# The cask for loft's stable channel. The macos-release workflow rewrites
 # `version` and `sha256` for every stable release.
 #
 #   brew tap pean/loft https://github.com/pean/loft
@@ -7,7 +7,7 @@ cask "loft" do
   version "0.0.0"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
 
-  url "https://github.com/pean/loft/releases/download/desktop-v#{version}/loft_#{version}_universal.dmg"
+  url "https://github.com/pean/loft/releases/download/macos-v#{version}/loft_#{version}_universal.dmg"
   name "loft"
   desc "Feature-poor Gmail client for reaching and keeping inbox zero"
   homepage "https://github.com/pean/loft"

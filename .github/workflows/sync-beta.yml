@@ -41,6 +41,6 @@ jobs:
           if echo "$changed" | grep -qE '^(android/|\.github/workflows/android-release\.yml$)'; then
             gh workflow run android-release.yml --ref beta
           fi
-          if echo "$changed" | grep -qE '^(src/|src-tauri/|index\.html$|package(-lock)?\.json$|vite\.config\.ts$|tsconfig\.json$|\.github/workflows/desktop-release\.yml$)'; then
-            gh workflow run desktop-release.yml --ref beta
+          if echo "$changed" | grep -qE '^(src/|src-tauri/|index\.html$|package(-lock)?\.json$|vite\.config\.ts$|tsconfig\.json$|\.github/workflows/macos-release\.yml$)'; then
+            gh workflow run macos-release.yml --ref beta
           fi

@@ -153,10 +153,10 @@ settings, so switching loses nothing. **loft > Beta Channel** switches to the
 beta builds and offers the newest right away; untick it to go back to stable.
 (`brew upgrade` leaves loft alone: it updates itself.)
 
-- **Stable:** a push to `main` publishes a release (`desktop-v0.1.N`) and the
+- **Stable:** a push to `main` publishes a release (`macos-v0.1.N`) and the
   cask follows it.
 - **Beta:** a push to the `beta` branch publishes a pre-release
-  (`desktop-beta.N`). To test a change, merge its branch into `beta` by hand.
+  (`macos-beta.N`). To test a change, merge its branch into `beta` by hand.
   Whatever lands on `main` is merged into `beta` for you (the `sync-beta`
   workflow, which fails if the merge conflicts).
   The five newest betas are kept.

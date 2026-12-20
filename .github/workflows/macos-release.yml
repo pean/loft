@@ -1,11 +1,11 @@
-name: desktop-release
+name: macos-release
 
 # Two channels, both on GitHub Releases. They are the same app and share its settings;
 # loft's menu switches between them (loft > Beta Channel):
-#  - beta: a push to the beta branch builds a pre-release (desktop-beta.N). To test a change, merge its branch
+#  - beta: a push to the beta branch builds a pre-release (macos-beta.N). To test a change, merge its branch
 #    into beta by hand;
-#  - stable: a push to main builds a release (desktop-v0.1.N) and points the Homebrew cask at it.
-# Each channel also has a release that only holds latest.json (desktop-feed-beta, desktop-feed-stable), which the
+#  - stable: a push to main builds a release (macos-v0.1.N) and points the Homebrew cask at it.
+# Each channel also has a release that only holds latest.json (macos-feed-beta, macos-feed-stable), which the
 # app reads to look for updates.
 #
 # One-time setup: `mise run release:key`, then add what it prints as the secret TAURI_SIGNING_PRIVATE_KEY and the
@@ -21,7 +21,7 @@ on:
       - "package-lock.json"
       - "vite.config.ts"
       - "tsconfig.json"
-      - ".github/workflows/desktop-release.yml"
+      - ".github/workflows/macos-release.yml"
   # started by sync-beta, whose pushes don't start workflows
   workflow_dispatch:
 
@@ -29,7 +29,7 @@ permissions:
   contents: write
 
 # One build at a time, so releases come out in order.
-concurrency: desktop-release
+concurrency: macos-release
 
 jobs:
   release:
@@ -50,12 +50,12 @@ jobs:
           if [ "$GITHUB_REF_NAME" = main ]; then
             echo "CHANNEL=stable" >> "$GITHUB_ENV"
             echo "VERSION=0.1.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
-            echo "TAG=desktop-v0.1.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+            echo "TAG=macos-v0.1.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
             echo "PRERELEASE=" >> "$GITHUB_ENV"
           else
             echo "CHANNEL=beta" >> "$GITHUB_ENV"
             echo "VERSION=0.1.$GITHUB_RUN_NUMBER-beta" >> "$GITHUB_ENV"
-            echo "TAG=desktop-beta.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+            echo "TAG=macos-beta.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
             echo "PRERELEASE=--prerelease" >> "$GITHUB_ENV"
           fi
       # Signed with our own certificate (mise run release:cert), not an Apple one: macOS still
@@ -117,11 +117,11 @@ jobs:
             --title "loft for macOS $VERSION" \
             --notes "Install with Homebrew: \`brew tap pean/loft https://github.com/pean/loft && brew install --cask pean/loft/loft\`. loft updates itself."
           # the feed the app reads, at an address that never changes
-          gh release view "desktop-feed-$CHANNEL" > /dev/null 2>&1 || gh release create "desktop-feed-$CHANNEL" --prerelease --latest=false \
+          gh release view "macos-feed-$CHANNEL" > /dev/null 2>&1 || gh release create "macos-feed-$CHANNEL" --prerelease --latest=false \
             --target "$GITHUB_SHA" --title "loft for macOS update feed ($CHANNEL)" --notes "Read by loft to look for updates. Nothing to download here."
-          gh release upload "desktop-feed-$CHANNEL" out/latest.json --clobber
+          gh release upload "macos-feed-$CHANNEL" out/latest.json --clobber
           # Keep the five newest betas; stable releases stay.
-          gh release list --limit 100 --json tagName --jq '.[].tagName | select(startswith("desktop-beta."))' | tail -n +6 | while read -r old; do
+          gh release list --limit 100 --json tagName --jq '.[].tagName | select(startswith("macos-beta."))' | tail -n +6 | while read -r old; do
             gh release delete "$old" --cleanup-tag --yes
           done
       - name: cask

@@ -34,7 +34,7 @@ impl Channel {
     /// every build, so the address never changes.
     pub fn feed(self) -> String {
         format!(
-            "https://github.com/pean/loft/releases/download/desktop-feed-{}/latest.json",
+            "https://github.com/pean/loft/releases/download/macos-feed-{}/latest.json",
             self.name()
         )
     }
