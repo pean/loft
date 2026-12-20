@@ -167,6 +167,12 @@ updates and prints the `gh secret set` and `gh variable set` commands that
 give it to GitHub. Keep `~/.config/loft/updater.key`: installed copies only
 accept updates signed with it.
 
+`mise run release:cert` makes a free certificate of your own that signs
+`loft.app`, and prints the commands that give it to GitHub. Every build then
+has the same signer, so the Keychain's **Always Allow** for loft's tokens
+stays after an update instead of asking again. Keep `signing.p12` and
+`signing.pass` in `~/.config/loft`: a new certificate makes macOS ask once more.
+
 ### How it works
 
 - [Tauri 2](https://tauri.app): a React + TypeScript window over a small

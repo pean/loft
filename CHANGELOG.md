@@ -16,6 +16,8 @@ landed. The headings under a day follow
 - loft > Check for Updates… and loft > Beta Channel. Beta builds come from the
   beta branch, stable ones from main; both are the same app with the same
   accounts and settings, so switching channels loses nothing.
+- Builds are signed with a certificate of your own, so the Keychain's
+  **Always Allow** stays across updates.
 
 ### Android
 

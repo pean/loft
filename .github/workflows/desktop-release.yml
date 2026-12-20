@@ -56,6 +56,28 @@ jobs:
             echo "TAG=desktop-beta.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
             echo "PRERELEASE=--prerelease" >> "$GITHUB_ENV"
           fi
+      # Signed with our own certificate (mise run release:cert), not an Apple one: macOS still
+      # asks before it opens the app the first time, but every build is the same signer, so the
+      # Keychain's "Always Allow" survives updates. Without the secrets the app is signed ad hoc.
+      - name: certificate
+        env:
+          CERT_P12: ${{ secrets.LOFT_CERT_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.LOFT_CERT_PASSWORD }}
+        run: |
+          [ -n "$CERT_P12" ] || exit 0
+          kc="$RUNNER_TEMP/loft.keychain-db"
+          pw=$(uuidgen)
+          security create-keychain -p "$pw" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$pw" "$kc"
+          echo "$CERT_P12" | base64 -d > "$RUNNER_TEMP/loft.p12"
+          security import "$RUNNER_TEMP/loft.p12" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 -k "$kc"
+          security set-key-partition-list -S apple-tool:,apple: -k "$pw" "$kc" > /dev/null
+          security find-certificate -c "loft release" -p "$kc" > "$RUNNER_TEMP/loft.pem"
+          security add-trusted-cert -r trustRoot -p codeSign -k "$kc" "$RUNNER_TEMP/loft.pem"
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          security find-identity -p codesigning "$kc"
+          echo "SIGNING_IDENTITY=loft release" >> "$GITHUB_ENV"
       - name: build
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -68,8 +90,10 @@ jobs:
           fi
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
           npm ci
+          identity="${SIGNING_IDENTITY:--}"
           npx tauri build --target universal-apple-darwin --bundles app,dmg \
-            --config "{\"version\":\"$VERSION\",\"bundle\":{\"createUpdaterArtifacts\":true}}"
+            --config "{\"version\":\"$VERSION\",\"bundle\":{\"createUpdaterArtifacts\":true,\"macOS\":{\"signingIdentity\":\"$identity\"}}}"
+          codesign -dr - src-tauri/target/universal-apple-darwin/release/bundle/macos/loft.app
       - name: release
         env:
           GH_TOKEN: ${{ github.token }}
