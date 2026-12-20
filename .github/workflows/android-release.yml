@@ -9,6 +9,8 @@ on:
   push:
     branches: [main, beta]
     paths: ["android/**", ".github/workflows/android-release.yml"]
+  # started by sync-beta, whose pushes don't start workflows
+  workflow_dispatch:
 
 permissions:
   contents: write

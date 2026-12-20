@@ -157,6 +157,8 @@ beta builds and offers the newest right away; untick it to go back to stable.
   cask follows it.
 - **Beta:** a push to the `beta` branch publishes a pre-release
   (`desktop-beta.N`). To test a change, merge its branch into `beta` by hand.
+  Whatever lands on `main` is merged into `beta` for you (the `sync-beta`
+  workflow, which fails if the merge conflicts).
   The five newest betas are kept.
 
 Obtainium for the phone lists the desktop releases too: in its settings for
