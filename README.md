@@ -250,6 +250,20 @@ mise exec -- ./gradlew assembleRelease
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
+### Beta and stable on the phone, without a computer
+
+GitHub builds the signed APK and attaches it to a release; [Obtainium](https://obtainium.imranr.dev/)
+on the phone installs and updates it. Add `https://github.com/pean/loft` in Obtainium.
+
+- **Beta:** every push to `main` that changes `android/` publishes a
+  pre-release (`android-beta.N`). Turn on *Include prereleases* for the app in
+  Obtainium to follow it. The five newest betas are kept.
+- **Stable:** push a tag `android-vX.Y.Z` (`git tag android-v0.1.0 && git push origin android-v0.1.0`)
+  for a regular release. With *Include prereleases* off, Obtainium only sees these.
+
+Both are the same app signed with the same key, so one installs over the
+other. Set the repository secrets once with the commands `mise run android:keystore` prints.
+
 ### Your data on the phone
 
 loft keeps the inbox, its conversations and your account names in its own
