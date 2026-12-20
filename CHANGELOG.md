@@ -11,8 +11,8 @@ landed. The headings under a day follow
 
 #### Added
 
-- Beta and stable updates through Obtainium: every change merged into the beta
-  branch publishes a pre-release, and a tagged version a regular release, so the phone
+- Beta and stable updates through Obtainium: a test build from the beta branch is a
+  pre-release, and a change merged into main a regular release, so the phone
   updates without a computer.
 - Tap a conversation to read it: earlier messages are folded to a line and the
   newest is open. HTML mail is sanitised and shown on a light card that runs
