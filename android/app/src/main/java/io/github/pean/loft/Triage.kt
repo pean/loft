@@ -58,7 +58,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -146,9 +145,9 @@ fun SwipeRow(enabled: Boolean, starred: Boolean, inbox: Boolean, onSwipe: (Swipe
             ) {
                 if (x > 0) {
                     Icon(shown.icon, contentDescription = null, tint = ink, modifier = Modifier.scale(pop))
-                    Text(labelOf(shown, starred), Modifier.padding(start = 12.dp), color = ink, fontSize = 16.sp, fontWeight = if (armed) FontWeight.Bold else FontWeight.Normal)
+                    Text(labelOf(shown, starred), Modifier.padding(start = 12.dp), color = ink, fontSize = 16.sp)
                 } else {
-                    Text(labelOf(shown, starred), Modifier.padding(end = 12.dp), color = ink, fontSize = 16.sp, fontWeight = if (armed) FontWeight.Bold else FontWeight.Normal)
+                    Text(labelOf(shown, starred), Modifier.padding(end = 12.dp), color = ink, fontSize = 16.sp)
                     Icon(shown.icon, contentDescription = null, tint = ink, modifier = Modifier.scale(pop))
                 }
             }
