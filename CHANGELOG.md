@@ -24,7 +24,8 @@ landed. The headings under a day follow
 - Inbox conversations are kept on the phone, so they open at once and offline.
 - Triage by swiping a conversation: right archives, right and further opens
   the label sheet to move it, left deletes, left and further stars or unstars.
-  The colour and icon change, with a tick, where the long swipe starts.
+  A swipe counts from a quarter of the row, a long one from half, where the
+  colour and icon change with a tick.
 - Every action shows Undo and goes to Gmail a few seconds later, in order. If
   the phone is offline it waits and is sent when loft next opens.
 - Long-press a conversation to mark it; tap to mark more. The bar at the

@@ -90,11 +90,15 @@ enum class Swipe(val label: String, val colour: Color, val icon: ImageVector) {
     STAR("Star", Color(0xFFF9E2AF), TriageIcons.Star),
 }
 
+/** How far across the row a swipe has to go, as a share of its width. */
+private const val SHORT_SWIPE = 0.25f
+private const val LONG_SWIPE = 0.5f
+
 internal val OnAction = Color(0xFF11111B)
 
 /**
- * A row with four swipe slots: a short and a long swipe each way. Past a third of the width is short, past two
- * thirds long; the colour, icon and a haptic tick change at the long threshold, before you let go.
+ * A row with four swipe slots: a short and a long swipe each way. Past a quarter of the width is short, past half
+ * is long; the colour, icon and a haptic tick change at the long threshold, before you let go.
  */
 @Composable
 fun SwipeRow(enabled: Boolean, onSwipe: (Swipe) -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
@@ -108,8 +112,8 @@ fun SwipeRow(enabled: Boolean, onSwipe: (Swipe) -> Unit, modifier: Modifier = Mo
         val f = abs(x) / width
         val right = x > 0
         return when {
-            f >= 2f / 3 -> if (right) Swipe.MOVE else Swipe.STAR
-            f >= 1f / 3 -> if (right) Swipe.ARCHIVE else Swipe.DELETE
+            f >= LONG_SWIPE -> if (right) Swipe.MOVE else Swipe.STAR
+            f >= SHORT_SWIPE -> if (right) Swipe.ARCHIVE else Swipe.DELETE
             else -> null
         }
     }
@@ -161,7 +165,7 @@ fun SwipeRow(enabled: Boolean, onSwipe: (Swipe) -> Unit, modifier: Modifier = Mo
                             change.consume()
                             scope.launch {
                                 offset.snapTo(offset.value + dx)
-                                val long = abs(offset.value) / width >= 2f / 3
+                                val long = abs(offset.value) / width >= LONG_SWIPE
                                 if (long != wasLong) {
                                     wasLong = long
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
