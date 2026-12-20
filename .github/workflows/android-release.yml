@@ -1,12 +1,12 @@
 name: android-release
 
 # Two channels, both on GitHub Releases, where Obtainium on the phone picks them up:
-#  - beta: every push to main that changes android/ builds a pre-release (android-beta.N);
-#  - stable: a tag android-vX.Y.Z builds a regular release.
+#  - beta: every push to the beta branch that changes android/ builds a pre-release (android-beta.N);
+#  - stable: a tag android-vX.Y.Z, put on main once beta has been merged into it, builds a regular release.
 # In Obtainium the stable channel is the default; turn on "Include prereleases" for the beta one.
 on:
   push:
-    branches: [main]
+    branches: [beta]
     paths: ["android/**", ".github/workflows/android-release.yml"]
     tags: ["android-v*"]
 

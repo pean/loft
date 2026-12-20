@@ -29,4 +29,7 @@ are in the project's Claude Doc and Design canvas.
   `mise run android:lint` and `mise run android:build` (mise installs JDK 21;
   `android:setup` downloads the Android SDK into `~/.local/share/loft/android-sdk`,
   or `ANDROID_HOME` if set).
+- Android work goes by pull request into the `beta` branch, which publishes a
+  pre-release to test on the phone. When it has been tested, `beta` is merged
+  into `main` and a tag `android-vX.Y.Z` publishes the stable release.
 - Phone only, one gesture per action, no settings beyond adding accounts.

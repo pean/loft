@@ -255,10 +255,11 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 GitHub builds the signed APK and attaches it to a release; [Obtainium](https://obtainium.imranr.dev/)
 on the phone installs and updates it. Add `https://github.com/pean/loft` in Obtainium.
 
-- **Beta:** every push to `main` that changes `android/` publishes a
-  pre-release (`android-beta.N`). Turn on *Include prereleases* for the app in
+- **Beta:** every push to the `beta` branch that changes `android/` publishes a
+  pre-release (`android-beta.N`). Android pull requests go into `beta`; main
+  only gets them once they have been tested. Turn on *Include prereleases* for the app in
   Obtainium to follow it. The five newest betas are kept.
-- **Stable:** push a tag `android-vX.Y.Z` (`git tag android-v0.1.0 && git push origin android-v0.1.0`)
+- **Stable:** merge `beta` into `main`, then push a tag `android-vX.Y.Z` (`git tag android-v0.1.0 && git push origin android-v0.1.0`)
   for a regular release. With *Include prereleases* off, Obtainium only sees these.
 
 Both are the same app signed with the same key, so one installs over the
