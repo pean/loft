@@ -62,6 +62,7 @@ jobs:
       # asks before it opens the app the first time, but every build is the same signer, so the
       # Keychain's "Always Allow" survives updates. Without the secrets the app is signed ad hoc.
       - name: certificate
+        timeout-minutes: 5
         env:
           CERT_P12: ${{ secrets.LOFT_CERT_P12_BASE64 }}
           CERT_PASSWORD: ${{ secrets.LOFT_CERT_PASSWORD }}
@@ -76,7 +77,9 @@ jobs:
           security import "$RUNNER_TEMP/loft.p12" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 -k "$kc"
           security set-key-partition-list -S apple-tool:,apple: -k "$pw" "$kc" > /dev/null
           security find-certificate -c "loft release" -p "$kc" > "$RUNNER_TEMP/loft.pem"
-          security add-trusted-cert -r trustRoot -p codeSign -k "$kc" "$RUNNER_TEMP/loft.pem"
+          # trusting it in the user's keychain asks for a password in a window nobody can click; the
+          # runner's passwordless sudo trusts it for the whole machine instead
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/loft.pem"
           security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
           security find-identity -p codesigning "$kc"
           echo "SIGNING_IDENTITY=loft release" >> "$GITHUB_ENV"
