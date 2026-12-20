@@ -191,6 +191,8 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
 
     ModalNavigationDrawer(
         drawerState = drawer,
+        // Only the menu button opens it, so a swipe on a row can never be taken for the drawer.
+        gesturesEnabled = false,
         drawerContent = {
             DrawerContent(
                 state = state,

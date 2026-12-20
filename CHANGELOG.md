@@ -28,6 +28,7 @@ landed. The headings under a day follow
   colour and icon change with a tick (a faint hint until the swipe counts, then the colour fills in, the icon grows and the phone ticks), and a row keeps its colour as it slides away.
 - Read Archive, Trash or one of an account's labels from the menu. In a folder, swipe right (or use the button in
   the conversation) to move a conversation back to the inbox; Undo works there too.
+- The menu opens only from its button, not by swiping from the edge, so it can't get in the way of a swipe on a row.
 - Every action shows Undo and goes to Gmail a few seconds later, in order. If
   the phone is offline it waits and is sent when loft next opens.
 - Long-press a conversation to mark it; tap to mark more. The bar at the
