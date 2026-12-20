@@ -96,8 +96,10 @@ jobs:
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
           npm ci
           identity="${SIGNING_IDENTITY:--}"
-          npx tauri build --target universal-apple-darwin --bundles app,dmg \
-            --config "{\"version\":\"$VERSION\",\"bundle\":{\"createUpdaterArtifacts\":true,\"macOS\":{\"signingIdentity\":\"$identity\"}}}"
+          # the bundler checks the updater's public key in the config, where the checked-in one is empty
+          config=$(jq -nc --arg v "$VERSION" --arg id "$identity" --arg key "$LOFT_UPDATER_PUBKEY" \
+            '{version: $v, plugins: {updater: {pubkey: $key}}, bundle: {createUpdaterArtifacts: true, macOS: {signingIdentity: $id}}}')
+          npx tauri build --target universal-apple-darwin --bundles app,dmg --config "$config"
           codesign -dr - src-tauri/target/universal-apple-darwin/release/bundle/macos/loft.app
       - name: release
         env:
