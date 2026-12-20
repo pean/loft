@@ -57,6 +57,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -113,6 +115,7 @@ fun SwipeRow(enabled: Boolean, starred: Boolean, inbox: Boolean, onSwipe: (Swipe
     val haptic = LocalHapticFeedback.current
     var width by remember { mutableIntStateOf(1) }
     var wasLong by remember { mutableStateOf(false) }
+    var wasShort by remember { mutableStateOf(false) }
     // The action chosen on release, so the row keeps its colour while it slides away.
     var chosen by remember { mutableStateOf<Swipe?>(null) }
 
@@ -132,17 +135,21 @@ fun SwipeRow(enabled: Boolean, starred: Boolean, inbox: Boolean, onSwipe: (Swipe
         val x = offset.value
         if (x != 0f) {
             val shown = chosen ?: pick(x) ?: if (inbox) Swipe.INBOX else if (x > 0) Swipe.ARCHIVE else Swipe.DELETE
+            // Until the swipe counts it is a faint hint; past the threshold the colour fills in and the icon pops.
+            val armed = chosen != null || pick(x) != null
+            val ink = if (armed) OnAction else MaterialTheme.colorScheme.onSurfaceVariant
+            val pop by androidx.compose.animation.core.animateFloatAsState(if (armed) 1.3f else 0.9f, label = "pop")
             Row(
-                Modifier.matchParentSize().background(shown.colour).padding(horizontal = 24.dp),
+                Modifier.matchParentSize().background(if (armed) shown.colour else shown.colour.copy(alpha = 0.22f)).padding(horizontal = 24.dp),
                 horizontalArrangement = if (x > 0) Arrangement.Start else Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (x > 0) {
-                    Icon(shown.icon, contentDescription = null, tint = OnAction)
-                    Text(labelOf(shown, starred), Modifier.padding(start = 12.dp), color = OnAction, fontSize = 16.sp)
+                    Icon(shown.icon, contentDescription = null, tint = ink, modifier = Modifier.scale(pop))
+                    Text(labelOf(shown, starred), Modifier.padding(start = 12.dp), color = ink, fontSize = 16.sp, fontWeight = if (armed) FontWeight.Bold else FontWeight.Normal)
                 } else {
-                    Text(labelOf(shown, starred), Modifier.padding(end = 12.dp), color = OnAction, fontSize = 16.sp)
-                    Icon(shown.icon, contentDescription = null, tint = OnAction)
+                    Text(labelOf(shown, starred), Modifier.padding(end = 12.dp), color = ink, fontSize = 16.sp, fontWeight = if (armed) FontWeight.Bold else FontWeight.Normal)
+                    Icon(shown.icon, contentDescription = null, tint = ink, modifier = Modifier.scale(pop))
                 }
             }
         }
@@ -154,6 +161,7 @@ fun SwipeRow(enabled: Boolean, starred: Boolean, inbox: Boolean, onSwipe: (Swipe
                     detectHorizontalDragGestures(
                         onDragStart = {
                             wasLong = false
+                            wasShort = false
                             chosen = null
                         },
                         onDragCancel = { scope.launch { offset.animateTo(0f) } },
@@ -182,8 +190,11 @@ fun SwipeRow(enabled: Boolean, starred: Boolean, inbox: Boolean, onSwipe: (Swipe
                             scope.launch {
                                 offset.snapTo(if (inbox) (offset.value + dx).coerceAtLeast(0f) else offset.value + dx)
                                 val long = abs(offset.value) / width >= LONG_SWIPE
-                                if (long != wasLong) {
+                                val short = abs(offset.value) / width >= SHORT_SWIPE
+                                // A tick when the swipe starts to count, and another when it becomes the long one.
+                                if (long != wasLong || short != wasShort) {
                                     wasLong = long
+                                    wasShort = short
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
                             }
