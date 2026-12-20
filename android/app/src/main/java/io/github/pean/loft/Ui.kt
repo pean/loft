@@ -246,6 +246,7 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
                                         val key = row.account + "/" + row.id
                                         SwipeRow(
                                             enabled = !selecting,
+                                            starred = row.starred,
                                             onSwipe = { swipe ->
                                                 when (swipe) {
                                                     Swipe.ARCHIVE -> vm.act(listOf(row), Kind.ARCHIVE, verb = "Archived")

@@ -23,7 +23,7 @@ landed. The headings under a day follow
 - A warning on mail whose sender failed Gmail's checks.
 - Inbox conversations are kept on the phone, so they open at once and offline.
 - Triage by swiping a conversation: right archives, right and further opens
-  the label sheet to move it, left deletes, left and further stars or unstars.
+  the label sheet to move it, left deletes, left and further stars, or unstars when it already has a star (the swipe says Unstar).
   A swipe counts from a quarter of the row, a long one from half, where the
   colour and icon change with a tick, and a row keeps its colour as it slides away.
 - Every action shows Undo and goes to Gmail a few seconds later, in order. If

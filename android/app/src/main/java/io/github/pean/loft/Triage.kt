@@ -94,6 +94,9 @@ enum class Swipe(val label: String, val colour: Color, val icon: ImageVector) {
 private const val SHORT_SWIPE = 0.25f
 private const val LONG_SWIPE = 0.5f
 
+/** Star toggles: a starred conversation's swipe says Unstar. */
+private fun labelOf(swipe: Swipe, starred: Boolean) = if (swipe == Swipe.STAR && starred) "Unstar" else swipe.label
+
 internal val OnAction = Color(0xFF11111B)
 
 /**
@@ -101,7 +104,7 @@ internal val OnAction = Color(0xFF11111B)
  * is long; the colour, icon and a haptic tick change at the long threshold, before you let go.
  */
 @Composable
-fun SwipeRow(enabled: Boolean, onSwipe: (Swipe) -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun SwipeRow(enabled: Boolean, starred: Boolean, onSwipe: (Swipe) -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val offset = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -131,9 +134,9 @@ fun SwipeRow(enabled: Boolean, onSwipe: (Swipe) -> Unit, modifier: Modifier = Mo
             ) {
                 if (x > 0) {
                     Icon(shown.icon, contentDescription = null, tint = OnAction)
-                    Text(shown.label, Modifier.padding(start = 12.dp), color = OnAction, fontSize = 16.sp)
+                    Text(labelOf(shown, starred), Modifier.padding(start = 12.dp), color = OnAction, fontSize = 16.sp)
                 } else {
-                    Text(shown.label, Modifier.padding(end = 12.dp), color = OnAction, fontSize = 16.sp)
+                    Text(labelOf(shown, starred), Modifier.padding(end = 12.dp), color = OnAction, fontSize = 16.sp)
                     Icon(shown.icon, contentDescription = null, tint = OnAction)
                 }
             }
