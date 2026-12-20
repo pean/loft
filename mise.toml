@@ -33,7 +33,7 @@ run = [
 ]
 
 [tasks."release:key"]
-description = "Make the key that signs desktop updates, and print what GitHub needs"
+description = "Make the key that signs macOS updates, and print what GitHub needs"
 run = '''
 set -e
 key=~/.config/loft/updater.key

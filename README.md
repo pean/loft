@@ -161,7 +161,7 @@ beta builds and offers the newest right away; untick it to go back to stable.
   workflow, which fails if the merge conflicts).
   The five newest betas are kept.
 
-Obtainium for the phone lists the desktop releases too: in its settings for
+Obtainium for the phone lists the macOS releases too: in its settings for
 loft, set *Filter Release Titles* to `Android`.
 
 Setting this up once: `mise run release:key` makes the key that signs

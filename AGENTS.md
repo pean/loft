@@ -24,7 +24,7 @@ are in the project's Claude Doc and Design canvas.
 - A change that makes sense on both apps ships in both in the same commit.
   Otherwise its CHANGELOG entry sits only under that app's heading, and an
   issue tracks the port.
-- `CHANGELOG.md` has Desktop and Android headings under each day.
+- `CHANGELOG.md` has macOS and Android headings under each day.
 - Before committing Android changes: `mise run android:test`,
   `mise run android:lint` and `mise run android:build` (mise installs JDK 21;
   `android:setup` downloads the Android SDK into `~/.local/share/loft/android-sdk`,

@@ -7,7 +7,7 @@ landed. The headings under a day follow
 
 ## 2026-12-20
 
-### Desktop
+### macOS
 
 #### Added
 
@@ -88,7 +88,7 @@ landed. The headings under a day follow
 
 ## 2026-12-17
 
-### Desktop
+### macOS
 
 #### Added
 
