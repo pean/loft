@@ -89,6 +89,11 @@ fun ConversationScreen(
     onImages: (sender: String, on: Boolean) -> Unit,
     onLink: (String) -> Unit,
     onAttachment: (Attachment) -> Unit,
+    onArchive: () -> Unit,
+    onDelete: () -> Unit,
+    onMove: () -> Unit,
+    onStar: () -> Unit,
+    onUnread: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
     val messages = conversation.messages
@@ -98,7 +103,9 @@ fun ConversationScreen(
     ProvideTextStyle(LocalTextStyle.current.copy(letterSpacing = 0.sp)) {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
-            bottomBar = { ConversationBar(place, messages.orEmpty(), imagesOff, onBack, onImages) },
+            bottomBar = {
+                ConversationBar(place, messages.orEmpty(), imagesOff, row.starred, onBack, onImages, onArchive, onDelete, onMove, onStar, onUnread)
+            },
         ) { padding ->
             Column(
                 Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
@@ -145,12 +152,19 @@ private fun ConversationBar(
     place: String,
     messages: List<Message>,
     imagesOff: Set<String>,
+    starred: Boolean,
     onBack: () -> Unit,
     onImages: (String, Boolean) -> Unit,
+    onArchive: () -> Unit,
+    onDelete: () -> Unit,
+    onMove: () -> Unit,
+    onStar: () -> Unit,
+    onUnread: () -> Unit,
 ) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
+        Column(Modifier.navigationBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().height(56.dp).padding(horizontal = 4.dp),
+            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -173,6 +187,8 @@ private fun ConversationBar(
                     }
                 }
             }
+        }
+        ConversationActions(starred, onArchive, onDelete, onMove, onStar, onUnread)
         }
     }
 }

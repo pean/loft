@@ -8,6 +8,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "accounts")
@@ -31,6 +33,18 @@ data class ThreadRow(
     val count: Int,
     val unread: Boolean,
     val starred: Boolean,
+)
+
+/** A triage action waiting to go to Gmail, in order. It waits a few seconds first so Undo can cancel it. */
+@Entity(tableName = "pending")
+data class PendingRow(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val batch: Long,
+    val account: String,
+    val threadId: String,
+    val kind: String,
+    val arg: String,
+    val readyAt: Long,
 )
 
 data class Known(val id: String, val historyId: String)
@@ -61,9 +75,35 @@ interface LoftDao {
 
     @Query("DELETE FROM threads WHERE account = :account AND id IN (:ids)")
     suspend fun dropThreads(account: String, ids: List<String>)
+
+    @Insert suspend fun enqueue(rows: List<PendingRow>)
+
+    @Query("SELECT * FROM pending WHERE readyAt <= :now ORDER BY id LIMIT 1") suspend fun nextReady(now: Long): PendingRow?
+
+    @Query("DELETE FROM pending WHERE id = :id") suspend fun done(id: Long)
+
+    @Query("SELECT * FROM pending WHERE batch = :batch") suspend fun inBatch(batch: Long): List<PendingRow>
+
+    @Query("DELETE FROM pending WHERE batch = :batch") suspend fun cancel(batch: Long)
+
+    /** Conversations with actions on their way, which a sync must leave as they are on the phone. */
+    @Query("SELECT threadId FROM pending WHERE account = :account") suspend fun busy(account: String): List<String>
+
+    @Query("DELETE FROM pending WHERE account = :account") suspend fun deletePending(account: String)
 }
 
-@Database(entities = [AccountRow::class, ThreadRow::class], version = 1, exportSchema = false)
+@Database(entities = [AccountRow::class, ThreadRow::class, PendingRow::class], version = 2, exportSchema = false)
 abstract class LoftDb : RoomDatabase() {
     abstract fun dao(): LoftDao
 }
+
+/** Version 2 adds the queue of triage actions. Accounts and the cache stay. */
+val Migration1To2 =
+    object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS pending (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, batch INTEGER NOT NULL, " +
+                    "account TEXT NOT NULL, threadId TEXT NOT NULL, kind TEXT NOT NULL, arg TEXT NOT NULL, readyAt INTEGER NOT NULL)"
+            )
+        }
+    }

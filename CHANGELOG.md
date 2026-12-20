@@ -13,12 +13,24 @@ landed. The headings under a day follow
 
 - Tap a conversation to read it: earlier messages are folded to a line and the
   newest is open. HTML mail is sanitised and shown on a light card that runs
-  no scripts, shrunk to fit the phone. Opening mail doesn't mark it read yet.
+  no scripts, shrunk to fit the phone. Opening mail marks it read.
 - Images are on; a conversation's menu turns them off for a sender, and they
   stay off.
 - Attachments open in the phone's other apps, and links in the browser.
 - A warning on mail whose sender failed Gmail's checks.
 - Inbox conversations are kept on the phone, so they open at once and offline.
+- Triage by swiping a conversation: right archives, right and further opens
+  the label sheet to move it, left deletes, left and further stars or unstars.
+  The colour and icon change, with a tick, where the long swipe starts.
+- Every action shows Undo and goes to Gmail a few seconds later, in order. If
+  the phone is offline it waits and is sent when loft next opens.
+- Long-press a conversation to mark it; tap to mark more. The bar at the
+  bottom archives, deletes, labels, stars or marks unread what is marked, and
+  can mark all conversations from the same sender or all in view.
+- A conversation's bottom bar has archive, delete, move, star and unread;
+  archive, delete and unread return to the list.
+- The label sheet lists the account's recently used labels, then a filter over
+  all of them, and makes a new label.
 
 ## 2026-12-19
 
