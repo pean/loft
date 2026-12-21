@@ -5,6 +5,17 @@ releases or version numbers yet, so changes are grouped by the day they
 landed. The headings under a day follow
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2026-12-21
+
+### macOS
+
+#### Fixed
+
+- Clicking a link in an HTML mail opens it in the browser and leaves the mail
+  as it was, instead of folding it to a strip.
+- Light text on a background that didn't load (a dark banner image, say) is
+  readable again.
+
 ## 2026-12-20
 
 ### macOS

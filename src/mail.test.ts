@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileSize, linkify, openable, srcdoc } from "./mail";
+import { contrast, fileSize, fixContrast, linkify, openable, srcdoc } from "./mail";
 
 describe("srcdoc", () => {
   const mail = `<html><head><style>p{color:red}</style><script>alert(1)</script></head>
@@ -53,5 +53,28 @@ describe("helpers", () => {
     expect(fileSize(512)).toBe("512 B");
     expect(fileSize(2400)).toBe("2 KB");
     expect(fileSize(3 * 1024 * 1024)).toBe("3.0 MB");
+  });
+});
+
+describe("fixContrast", () => {
+  const load = (html: string) => {
+    document.body.innerHTML = html;
+    return document;
+  };
+
+  it("computes WCAG contrast", () => {
+    expect(contrast([0, 0, 0, 1], [255, 255, 255, 1])).toBeCloseTo(21, 0);
+  });
+
+  it("darkens white text left on the paper", () => {
+    const d = load('<p id="a" style="color:#ffffff">Hello</p>');
+    fixContrast(d, false);
+    expect(d.getElementById("a")!.style.color).toBe("rgb(76, 79, 105)");
+  });
+
+  it("leaves readable text alone", () => {
+    const d = load('<p id="a" style="color:#000000">Hello</p>');
+    fixContrast(d, false);
+    expect(d.getElementById("a")!.style.color).toBe("rgb(0, 0, 0)");
   });
 });

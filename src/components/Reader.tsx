@@ -2,7 +2,7 @@
 // to a line, the selected one outlined.
 import { useEffect, useMemo, useRef } from "react";
 import type { Attachment, Conversation, Message } from "../api";
-import { fileSize, linkify, messageDate, openable, srcdoc } from "../mail";
+import { fileSize, fixContrast, linkify, messageDate, openable, srcdoc } from "../mail";
 import { Icon } from "./Icon";
 
 export function Reader({ conversation, subject, chip, open, focused, imagesOff, reading, onToggle, onFocus,
@@ -138,47 +138,48 @@ function HtmlBody({ html, imagesOn, onOpenLink }: {
   const linkRef = useRef(onOpenLink);
   linkRef.current = onOpenLink;
 
-  useEffect(() => {
+  const cleanup = useRef<(() => void) | null>(null);
+  useEffect(() => () => cleanup.current?.(), []);
+
+  // React attaches onLoad before the document loads, so it can't be missed
+  // (an effect-added listener could be, and the mail would stay folded to its
+  // starting height with links navigating inside the frame).
+  const onLoad = () => {
     const f = frame.current;
-    if (!f) return;
+    const d = f?.contentDocument;
+    if (!f || !d) return;
+    cleanup.current?.();
+    fixContrast(d, imagesOn);
+    const fit = () => {
+      f.style.height = `${d.documentElement.scrollHeight}px`;
+    };
+    fit();
     let observer: ResizeObserver | undefined;
-    const onLoad = () => {
-      const d = f.contentDocument;
-      if (!d) return;
-      const fit = () => {
-        f.style.height = `${d.documentElement.scrollHeight}px`;
-      };
-      fit();
-      if (typeof ResizeObserver !== "undefined") {
-        observer?.disconnect();
-        observer = new ResizeObserver(fit);
-        observer.observe(d.documentElement);
-      }
-      // Links open in the browser; nothing navigates inside loft.
-      d.addEventListener("click", (e) => {
-        const a = (e.target as Element | null)?.closest?.("a");
-        if (!a) return;
-        e.preventDefault();
-        const href = a.getAttribute("href");
-        if (openable(href)) linkRef.current(href.trim());
-      });
-      // Keys typed while the mail has focus still drive loft.
-      d.addEventListener("keydown", (e) => {
-        if ((e.metaKey && e.key === "c") || (e.metaKey && e.key === "a")) return;
-        e.preventDefault();
-        window.dispatchEvent(new KeyboardEvent("keydown", {
-          key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey,
-        }));
-      });
-    };
-    f.addEventListener("load", onLoad);
-    return () => {
-      f.removeEventListener("load", onLoad);
-      observer?.disconnect();
-    };
-  }, [doc]);
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(fit);
+      observer.observe(d.documentElement);
+    }
+    cleanup.current = () => observer?.disconnect();
+    // Links open in the browser; nothing navigates inside loft.
+    d.addEventListener("click", (e) => {
+      const a = (e.target as Element | null)?.closest?.("a, area");
+      if (!a) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const href = a.getAttribute("href");
+      if (openable(href)) linkRef.current(href.trim());
+    }, true);
+    // Keys typed while the mail has focus still drive loft.
+    d.addEventListener("keydown", (e) => {
+      if ((e.metaKey && e.key === "c") || (e.metaKey && e.key === "a")) return;
+      e.preventDefault();
+      window.dispatchEvent(new KeyboardEvent("keydown", {
+        key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey,
+      }));
+    });
+  };
 
   // allow-same-origin without allow-scripts: loft can measure and listen to
   // the document, the mail itself can run nothing.
-  return <iframe ref={frame} className="html" title="Message" sandbox="allow-same-origin" srcDoc={doc} />;
+  return <iframe ref={frame} className="html" title="Message" sandbox="allow-same-origin" srcDoc={doc} onLoad={onLoad} />;
 }
