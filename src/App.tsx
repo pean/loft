@@ -46,6 +46,9 @@ type Action =
   | { kind: "star"; on: boolean }
   | { kind: "unread"; on: boolean };
 
+/** Gmail's own label for the inbox; the label list only holds your own. */
+const INBOX_LABEL: Label = { id: "INBOX", name: "Inbox" };
+
 type PickerState =
   | { mode: "move"; account: string; targets: Thread[] }
   | { mode: "go"; account: string };
@@ -1052,7 +1055,7 @@ export function App() {
       )}
       {picker && (
         <Picker<Label> title={picker.mode === "move" ? `Move to label in ${accounts.get(picker.account)?.name ?? picker.account}` : `Go to a label in ${accounts.get(picker.account)?.name ?? picker.account}`}
-          items={labels.get(picker.account) ?? []} allowCreate={picker.mode === "move"} onPick={onPick} onClose={() => setPicker(null)} />
+          items={picker.mode === "move" ? [INBOX_LABEL, ...(labels.get(picker.account) ?? [])] : labels.get(picker.account) ?? []} allowCreate={picker.mode === "move"} onPick={onPick} onClose={() => setPicker(null)} />
       )}
       {help && <CheatSheet labelKeys={labelKeys} onClose={() => setHelp(false)} />}
     </div>
