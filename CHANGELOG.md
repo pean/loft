@@ -9,6 +9,11 @@ landed. The headings under a day follow
 
 ### macOS
 
+#### Added
+
+- Right-click > Inspect Element opens the web inspector, in release builds too,
+  for finding out why something doesn't work.
+
 #### Fixed
 
 - Clicking a link in an HTML mail opens it in the browser and leaves the mail
