@@ -85,3 +85,57 @@ export function messageDate(ms: number, now = new Date()): string {
   if (d.getFullYear() !== now.getFullYear()) opts.year = "numeric";
   return `${d.toLocaleDateString("en-US", opts)}, ${time}`;
 }
+
+type Rgba = [number, number, number, number];
+
+function parseColor(c: string): Rgba | null {
+  const m = c.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/);
+  if (!m) return null;
+  const a = m[4] === undefined ? 1 : m[4].endsWith("%") ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
+  return [Number(m[1]), Number(m[2]), Number(m[3]), a];
+}
+
+function luminance([r, g, b]: Rgba): number {
+  const lin = (v: number) => {
+    const x = v / 255;
+    return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+/** WCAG contrast ratio between two opaque colours, 1 to 21. */
+export function contrast(a: Rgba, b: Rgba): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+const INK: Rgba = [0x4c, 0x4f, 0x69, 1];
+const PAPER: Rgba = [0xef, 0xf1, 0xf5, 1];
+
+/**
+ * Text the sender made light for a dark background that never arrived
+ * (blocked image, stripped style) is unreadable on our paper. Give such text
+ * ink or white, whichever reads better on the background it really sits on.
+ */
+export function fixContrast(d: Document, imagesOn: boolean): void {
+  const win = d.defaultView;
+  if (!win || !d.body) return;
+  const bgOf = (el: Element): Rgba | "image" => {
+    for (let n: Element | null = el; n; n = n.parentElement) {
+      const cs = win.getComputedStyle(n);
+      if (imagesOn && cs.backgroundImage && cs.backgroundImage !== "none") return "image";
+      const bg = parseColor(cs.backgroundColor);
+      if (bg && bg[3] > 0.5) return bg;
+    }
+    return PAPER;
+  };
+  for (const el of Array.from(d.body.querySelectorAll("*"))) {
+    const hasText = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent?.trim());
+    if (!hasText) continue;
+    const fg = parseColor(win.getComputedStyle(el).color);
+    const bg = bgOf(el);
+    if (!fg || bg === "image" || contrast(fg, bg) >= 3) continue;
+    const best = contrast(INK, bg) >= contrast([255, 255, 255, 1], bg) ? "#4c4f69" : "#ffffff";
+    (el as HTMLElement).style?.setProperty("color", best, "important");
+  }
+}
