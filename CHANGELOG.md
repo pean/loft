@@ -15,6 +15,12 @@ landed. The headings under a day follow
   as it was, instead of folding it to a strip.
 - Light text on a background that didn't load (a dark banner image, say) is
   readable again.
+- Move to label (`m`) lists Inbox, so you can move mail back to the inbox.
+
+#### Changed
+
+- Account groups are coloured pink, teal, peach, lavender, then sapphire, so
+  they never share a colour with the archive, delete, label and star icons.
 
 ## 2026-12-20
 

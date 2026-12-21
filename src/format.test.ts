@@ -25,7 +25,7 @@ describe("groups", () => {
   it("colours groups in config order", () => {
     const c = groupColors(["Work", "Personal", "Work"]);
     expect([...c.keys()]).toEqual(["Work", "Personal"]);
-    expect(c.get("Work")).toBe("#fab387");
+    expect(c.get("Work")).toBe("#f5c2e7");
   });
   it("groups accounts keeping order", () => {
     const g = grouped([{ group: "Work", n: 1 }, { group: "Personal", n: 2 }, { group: "Work", n: 3 }]);

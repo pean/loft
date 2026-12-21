@@ -17,8 +17,10 @@ export function listDate(ms: number, now: Date = new Date()): string {
   return d.toLocaleDateString("en-US", sameYear ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
 }
 
-// Catppuccin Mocha accents, handed out to groups in the order the config lists them.
-const GROUP_COLORS = ["#fab387", "#89b4fa", "#a6e3a1", "#cba6f7", "#f9e2af", "#94e2d5", "#f5c2e7"];
+// Catppuccin Mocha accents, handed out to groups in the order the config lists
+// them. Green, red, mauve and yellow are left out: they mean archive, delete,
+// label and star.
+const GROUP_COLORS = ["#f5c2e7", "#94e2d5", "#fab387", "#b4befe", "#74c7ec"];
 
 export function groupColors(groups: string[]): Map<string, string> {
   const m = new Map<string, string>();
