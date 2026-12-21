@@ -918,7 +918,7 @@ export function App() {
   const which = marks ? ` ${marks} marked` : "";
 
   // An empty inbox fills the stage (list and reader) with the skyline.
-  const calm = !search && !mailbox?.label && !compose && !listLoading && threads.length === 0 && errors.length === 0 && !note;
+  const calm = !search && !mailbox?.label && !compose && !listLoading && threads.length === 0 && errors.length === 0;
 
   return (
     <div className="app">
@@ -969,7 +969,7 @@ export function App() {
           <Sidebar accounts={view.accounts} colors={colors} counts={counts} total={all.length} labels={labels} mailbox={mailbox}
             onSelect={(m) => { setMailbox(m); setPane("list"); }} onSignIn={signIn} signingIn={signingIn}
             initialFolded={folded.data ?? []} active={pane === "sidebar"} keys={sidebarKeys} />
-          <div className="stage">
+          <div className={`stage${calm ? " is-calm" : ""}`}>
           <ThreadList active={pane === "list"} title={title} threads={threads} selected={selected} marked={marked}
             empty={search ? "No conversations match" : mailbox?.label ? "Nothing here" : "Nothing in flight"}
             onSelect={(k) => { setSelected(k); setReading(false); }}

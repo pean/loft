@@ -106,11 +106,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
    gradient sky over rooftops in the app icon's colours. */
 .stage { flex: 1; min-width: 0; display: flex; position: relative; }
 .calm {
-  position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  position: absolute; inset: 0; z-index: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 16px; padding-bottom: 14vh; color: #fff; text-shadow: 0 1px 8px rgb(0 0 0 / .3);
   background: url("./assets/skyline-wide.svg") center bottom / 100% auto no-repeat,
     linear-gradient(#ff5d73eb, #ff7e6beb 28%, #f0649feb 50%, #b04fe0eb 75%, #6d28d9eb), var(--base);
 }
+.stage > .list, .stage > .pane { position: relative; z-index: 1; }
+/* The skyline sits behind; hide what is in front of it, but keep the status lines. */
+.stage.is-calm > .list { border-right-color: transparent; }
+.stage.is-calm > .list > :not(.status), .stage.is-calm > .pane > * { visibility: hidden; }
 .calm p { margin: 0; font-size: 20px; font-weight: 600; }
 
 .pane { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
