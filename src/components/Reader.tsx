@@ -139,15 +139,23 @@ function HtmlBody({ html, imagesOn, onOpenLink }: {
   linkRef.current = onOpenLink;
 
   const cleanup = useRef<(() => void) | null>(null);
+  const handled = useRef<Document | null>(null);
   useEffect(() => () => cleanup.current?.(), []);
+  // The frame may have loaded before React's handler ran: set up what a load would.
+  useEffect(() => {
+    const d = frame.current?.contentDocument;
+    if (d?.readyState === "complete" && d.body?.childNodes.length) onLoadRef.current();
+  }, [doc]);
 
   // React attaches onLoad before the document loads, so it can't be missed
   // (an effect-added listener could be, and the mail would stay folded to its
   // starting height with links navigating inside the frame).
+  const onLoadRef = useRef<() => void>(() => {});
   const onLoad = () => {
     const f = frame.current;
     const d = f?.contentDocument;
-    if (!f || !d) return;
+    if (!f || !d || handled.current === d) return;
+    handled.current = d;
     cleanup.current?.();
     fixContrast(d, imagesOn);
     const fit = () => {
@@ -178,6 +186,8 @@ function HtmlBody({ html, imagesOn, onOpenLink }: {
       }));
     });
   };
+
+  onLoadRef.current = onLoad;
 
   // allow-same-origin without allow-scripts: loft can measure and listen to
   // the document, the mail itself can run nothing.

@@ -688,6 +688,36 @@ fn set_images(state: State<'_, AppState>, sender: String, on: bool) -> Result<Ve
     Ok(images.off.iter().cloned().collect())
 }
 
+/// Whether a navigation leaves loft: a web or mail link, not the app's own
+/// page (tauri://localhost, http://tauri.localhost or the dev server).
+fn leaves_app(url: &tauri::Url) -> bool {
+    match url.scheme() {
+        "mailto" => true,
+        "http" | "https" => !matches!(
+            url.host_str(),
+            Some("localhost" | "tauri.localhost" | "127.0.0.1")
+        ),
+        _ => false,
+    }
+}
+
+/// A link clicked in a mail must never navigate loft's own frames: hand it
+/// to the browser instead, whatever the page script did or didn't catch.
+fn links_to_browser<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::new("links-to-browser")
+        .on_navigation(|webview, url| {
+            if !leaves_app(url) {
+                return true;
+            }
+            let _ = webview
+                .app_handle()
+                .opener()
+                .open_url(url.as_str(), None::<&str>);
+            false
+        })
+        .build()
+}
+
 /// Opens a link from a mail in the default browser or mail handler.
 #[tauri::command]
 fn open_link(app: tauri::AppHandle, url: String) -> Result<(), String> {
@@ -879,7 +909,8 @@ pub fn run() {
     state.load();
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_dialog::init());
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(links_to_browser());
     if let Some(key) = updates::PUBKEY {
         builder = builder
             .plugin(tauri_plugin_updater::Builder::new().pubkey(key).build())
