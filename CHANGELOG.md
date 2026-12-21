@@ -12,7 +12,8 @@ landed. The headings under a day follow
 #### Fixed
 
 - Clicking a link in an HTML mail opens it in the browser and leaves the mail
-  as it was, instead of folding it to a strip.
+  as it was, instead of folding it to a strip or doing nothing. Links that
+  loft's page script misses are now caught by the window itself.
 - Light text on a background that didn't load (a dark banner image, say) is
   readable again.
 - Move to label (`m`) lists Inbox, so you can move mail back to the inbox.
