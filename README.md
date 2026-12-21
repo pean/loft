@@ -32,6 +32,20 @@ The macOS app does all of this today. The Android app is getting there.
 
 Both need the [shared setup](#setup) first. loft talks only to Google.
 
+## Privacy
+
+Privacy is an ambition for loft, on both apps: it shouldn't expose you to
+senders, advertisers or anyone else. No telemetry, no phone home, nothing
+about you collected. It isn't all there yet.
+
+- **Today:** neither app has analytics or telemetry. The only network traffic
+  is to Gmail's API. HTML mail can't run scripts, and remote fonts and
+  styles are blocked. Remote images currently load by default; you can turn
+  them off per sender.
+- **Next (#18):** remote images off by default, tracking parameters removed
+  from links, tracking pixels dropped even when images are allowed, and a
+  note in the reader of what was blocked.
+
 ## Setup
 
 Both apps use one Google project, and it serves all your accounts. You do this
