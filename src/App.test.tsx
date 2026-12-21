@@ -489,7 +489,7 @@ describe("App", () => {
   });
 
   describe("startup and refresh", () => {
-    it("shows the saved inbox at once, and says Loading rather than Inbox zero before the first sync", async () => {
+    it("shows the saved inbox at once, and says Loading rather than an empty inbox before the first sync", async () => {
       let answer: (v: Inbox) => void = () => {};
       inboxResult = () => new Promise((r) => (answer = r));
       cached = { threads: [thread("t1", "Q1 planning", 3000)], problems: [] };
@@ -501,11 +501,11 @@ describe("App", () => {
       expect(row(/Q1 planning/)).toBeNull();
     });
 
-    it("says Loading, not Inbox zero, when nothing is saved yet", async () => {
+    it("says Loading, not an empty inbox, when nothing is saved yet", async () => {
       inboxResult = () => new Promise(() => {});
       setup();
       expect(await screen.findByText("Loading…")).toBeTruthy();
-      expect(screen.queryByText("Inbox zero")).toBeNull();
+      expect(screen.queryByText("Nothing in flight")).toBeNull();
     });
 
     it("keeps an account's rows when its sync fails", async () => {

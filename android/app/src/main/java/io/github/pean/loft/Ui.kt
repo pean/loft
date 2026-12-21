@@ -414,7 +414,7 @@ private fun InboxZero() {
     ) {
         Image(painterResource(R.drawable.logo), contentDescription = "loft's bird sitting on a stack of mail", modifier = Modifier.size(128.dp))
         Spacer(Modifier.height(16.dp))
-        Text("Inbox zero", style = MaterialTheme.typography.titleLarge)
+        Text("Nothing in flight", style = MaterialTheme.typography.titleLarge)
     }
 }
 

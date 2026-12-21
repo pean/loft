@@ -965,7 +965,7 @@ export function App() {
             onSelect={(m) => { setMailbox(m); setPane("list"); }} onSignIn={signIn} signingIn={signingIn}
             initialFolded={folded.data ?? []} active={pane === "sidebar"} keys={sidebarKeys} />
           <ThreadList active={pane === "list"} title={title} threads={threads} selected={selected} marked={marked}
-            empty={search ? "No conversations match" : mailbox?.label ? "Nothing here" : "Inbox zero"}
+            empty={search ? "No conversations match" : mailbox?.label ? "Nothing here" : "Nothing in flight"}
             onSelect={(k) => { setSelected(k); setReading(false); }}
             accounts={accounts} colors={colors} loading={anySignedIn && (search ? searchView.isLoading : mailbox?.label ? labelView.isLoading : !synced.current)}
             refreshing={anySignedIn && (search ? searchView.isFetching : mailbox?.label ? labelView.isFetching : inbox.isFetching)}
