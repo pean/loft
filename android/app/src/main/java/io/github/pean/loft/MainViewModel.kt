@@ -53,8 +53,21 @@ private const val UNDO_MS = 8_000L
 
 private const val RECENT_LABELS = 5
 
+private const val FOLDED = "folded"
+
+/** Conversations read from Gmail per account: for one mailbox, and for a search or All starred. */
+private const val MAILBOX_PAGE = 50
+private const val WIDE_PAGE = 25
+
 /** The last action, which the snackbar offers to undo. */
-data class UndoState(val batch: Long, val text: String, val rows: List<ThreadRow>, val kind: Kind, val arg: String)
+data class UndoState(
+    val batch: Long,
+    val text: String,
+    val steps: List<Step>,
+    val arg: String,
+    /** The lists read from Gmail, as they were before the action. */
+    val before: Map<Place, List<ThreadRow>>,
+)
 
 class NeedsConsent(email: String) : Exception("$email needs access again")
 
@@ -63,88 +76,238 @@ data class PendingAccount(val email: String, val suggestedName: String)
 
 data class InboxState(
     val accounts: List<AccountRow> = emptyList(),
-    /** The account whose inbox is shown, or null for all inboxes. */
-    val selected: String? = null,
+    val place: Place = Place(AllInboxes),
     val threads: List<ThreadRow> = emptyList(),
     /** Unread count per account email. */
     val unread: Map<String, Int> = emptyMap(),
     val refreshing: Boolean = false,
     val synced: Boolean = false,
+    /** There are more conversations than these. */
+    val more: Boolean = false,
     val error: String? = null,
 )
 
-class MainViewModel(app: Application) : AndroidViewModel(app) {
-    private val db = Room.databaseBuilder(app, LoftDb::class.java, "loft.db").addMigrations(Migration1To2).build()
+class MainViewModel
+@JvmOverloads
+constructor(
+    app: Application,
+    private val gmail: GmailClient = GmailClient(),
+    /** Stands in for Google's sign-in in tests. */
+    private val testToken: ((String) -> String)? = null,
+) : AndroidViewModel(app) {
+    private val db = Room.databaseBuilder(app, LoftDb::class.java, "loft.db").addMigrations(Migration1To2, Migration2To3).build()
     private val dao = db.dao()
-    private val gmail = GmailClient()
     private val bodies = Bodies(File(app.filesDir, "conversations"))
     private val prefs = app.getSharedPreferences("loft", Context.MODE_PRIVATE)
 
-    private val selected = MutableStateFlow<String?>(null)
+    private val place = MutableStateFlow(Place(AllInboxes))
+    /** The mailbox on screen and a search made from it, when they are read from Gmail. Gone when you leave them. */
+    private val live = MutableStateFlow<Map<Place, Live>>(emptyMap())
+    private var reading: Job? = null
     private val sync = MutableStateFlow(Triple(false, false, null as String?))
 
     val pending = MutableStateFlow<PendingAccount?>(null)
     val message = MutableStateFlow<String?>(null)
 
     val state: StateFlow<InboxState> =
-        combine(dao.accounts(), dao.threads(), selected, sync) { accounts, all, sel, (refreshing, synced, error) ->
-            val shown = if (sel == null) all else all.filter { it.account == sel }
-            InboxState(
-                accounts = accounts,
-                selected = sel.takeIf { s -> accounts.any { it.email == s } },
-                threads = shown,
-                unread = all.filter { it.unread }.groupingBy { it.account }.eachCount(),
-                refreshing = refreshing,
-                synced = synced,
-                error = error,
-            )
+        combine(dao.accounts(), dao.threads(), place, sync, live) { accounts, inbox, place, (refreshing, synced, error), live ->
+            val emails = accounts.map { it.email }.toSet()
+            val unread = inbox.filter { it.unread }.groupingBy { it.account }.eachCount()
+            if (place.isLive) {
+                val list = live[place] ?: Live(loading = true)
+                InboxState(
+                    accounts = accounts,
+                    place = place,
+                    threads = list.rows.filter { it.account in emails },
+                    unread = unread,
+                    refreshing = list.loading && list.loaded,
+                    synced = list.loaded,
+                    more = list.more,
+                    error = list.error,
+                )
+            } else {
+                val account = place.mailbox.account
+                InboxState(
+                    accounts = accounts,
+                    place = place,
+                    threads = if (account == null) inbox else inbox.filter { it.account == account },
+                    unread = unread,
+                    refreshing = refreshing,
+                    synced = synced,
+                    error = error,
+                )
+            }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InboxState())
 
-    fun select(email: String?) {
-        selected.value = email
+    /** Opens a mailbox from the drawer. */
+    fun select(mailbox: Mailbox) {
+        reading?.cancel()
+        live.value = emptyMap()
+        place.value = Place(mailbox)
+        readLive()
+    }
+
+    /** Searches Gmail from the mailbox on screen, which is kept to come back to. */
+    fun search(search: Search) {
+        closeSearch()
+        if (search.query.isBlank()) return
+        place.value = place.value.copy(search = search)
+        readLive()
+    }
+
+    fun closeSearch() {
+        val at = place.value
+        if (at.search == null) return
+        reading?.cancel()
+        live.value -= at
+        place.value = Place(at.mailbox)
+        // The mailbox may have been left half read.
+        if (live.value[place.value]?.let { it.loaded && !it.loading } != true) readLive()
+    }
+
+    /** Reads the list on screen from Gmail, unless it is an inbox. */
+    private fun readLive() {
+        val at = place.value
+        if (!at.isLive) return
+        reading?.cancel()
+        live.value += at to (live.value[at] ?: Live()).copy(loading = true)
+        reading = viewModelScope.launch {
+            var got: Live
+            do {
+                val seq = batchSeq
+                // What was just done must have reached Gmail, or the answer would undo it here. Its own job, so that
+                // leaving the mailbox doesn't stop an action halfway.
+                viewModelScope.launch {
+                    dao.hurry()
+                    drain()
+                }.join()
+                got = fetchLive(at)
+            } while (seq != batchSeq)
+            if (at in live.value) live.value += at to got
+        }
+    }
+
+    private suspend fun fetchLive(at: Place): Live = coroutineScope {
+        val only = if (at.search != null) at.search.account else at.mailbox.account
+        val max = if (at.search != null || only == null) WIDE_PAGE else MAILBOX_PAGE
+        val old = live.value[at]?.rows.orEmpty()
+        // Conversations that haven't changed since loft last saw them cost nothing more.
+        val seen = (dao.threadList() + live.value.values.flatMap { it.rows }).associateBy { it.key }
+        val parts = dao.accountList().filter { only == null || it.email == only }.map { a ->
+            async {
+                try {
+                    val token = tokenFor(a.email)
+                    val page = gmail.list(token, at, max)
+                    val known = page.stubs.mapNotNull { s -> seen[a.email + "/" + s.id]?.takeIf { it.historyId == s.historyId } }
+                    val missing = page.stubs.map { it.id } - known.map { it.id }.toSet()
+                    val rows = known + gmail.threads(token, a.email, missing)
+                    // The search for archived mail matches single messages, so one that came back with a new message is left out.
+                    val archive = at.search == null && at.mailbox.label == ARCHIVE
+                    Live(if (archive) rows.filter { !it.inbox } else rows, more = page.more)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // An account that failed keeps the rows it had.
+                    Live(old.filter { it.account == a.email }, error = "${a.name}: ${e.message}")
+                }
+            }
+        }.awaitAll()
+        Live(
+            rows = parts.flatMap { it.rows }.sortedByDescending { it.dateMs },
+            loaded = true,
+            more = parts.any { it.more },
+            error = parts.firstNotNullOfOrNull { it.error },
+        )
+    }
+
+    /** Folded sections of the drawer, by "a:<email>" and "l:<email>" like on desktop. Kept between launches. */
+    val folded = MutableStateFlow(prefs.getStringSet(FOLDED, emptySet())!!.toSet())
+
+    fun fold(section: String) {
+        folded.value = if (section in folded.value) folded.value - section else folded.value + section
+        prefs.edit { putStringSet(FOLDED, folded.value) }
+    }
+
+    /** Each account's own labels, for the drawer and the label sheet. */
+    val labels = MutableStateFlow<Map<String, List<Label>>>(emptyMap())
+
+    /** Asks Gmail for the labels again. An account that can't be reached keeps those it had. */
+    fun refreshLabels() {
+        viewModelScope.launch {
+            dao.accountList().forEach { a ->
+                launch {
+                    try {
+                        // Read first, then add: the accounts answer in any order.
+                        val own = gmail.labels(tokenFor(a.email))
+                        labels.value += a.email to own
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {}
+                }
+            }
+        }
     }
 
     val undo = MutableStateFlow<UndoState?>(null)
     private var batchSeq = System.currentTimeMillis()
     private val drainLock = Mutex()
-    private val labelCache = mutableMapOf<String, List<Label>>()
 
     /**
-     * Does [kind] to [rows]: the inbox changes at once, and the action goes to Gmail in order, after a pause when
+     * Does [kind] to [rows]: the lists change at once, and the action goes to Gmail in order, after a pause when
      * [verb] is given so it can be undone. Without a verb it is quiet and goes straight away.
      */
     fun act(rows: List<ThreadRow>, kind: Kind, arg: String = "", verb: String? = null) {
-        if (rows.isEmpty()) return
+        val steps = rows.mapNotNull { row -> kind.forRow(row)?.let { Step(row, it) } }
+        if (steps.isEmpty()) {
+            if (rows.isNotEmpty()) message.value = "Already archived"
+            return
+        }
         val batch = ++batchSeq
+        val before = live.value.mapValues { it.value.rows }
         viewModelScope.launch {
             val wait = if (verb != null) UNDO_MS else 0L
-            dao.enqueue(rows.map { PendingRow(0, batch, it.account, it.id, kind.name, arg, System.currentTimeMillis() + wait) })
-            applyHere(rows, kind)
-            if (verb != null) undo.value = UndoState(batch, doneText(verb, rows), rows, kind, arg)
+            dao.enqueue(steps.map { PendingRow(0, batch, it.row.account, it.row.id, it.kind.name, arg, System.currentTimeMillis() + wait) })
+            applyHere(steps, arg)
+            if (verb != null) undo.value = UndoState(batch, doneText(verb, steps.map { it.row }), steps, arg, before)
             delay(wait + 100)
             drain()
         }
     }
 
-    private suspend fun applyHere(rows: List<ThreadRow>, kind: Kind) {
-        dao.putThreads(rows.mapNotNull { kind.applyTo(it) })
-        rows.filter { kind.applyTo(it) == null }.groupBy { it.account }.forEach { (a, rs) -> dao.dropThreads(a, rs.map { it.id }) }
+    private suspend fun applyHere(steps: List<Step>, arg: String) {
+        live.value = live.value.mapValues { (at, list) -> list.copy(rows = afterSteps(at, list.rows, steps, arg)) }
+        opened.value?.let { o -> steps.firstOrNull { it.row.key == o.key }?.let { opened.value = it.kind.after(o) } }
+        keepInbox(steps.map { it.kind.after(it.row) })
+    }
+
+    /** Keeps the rows that are in the inbox on the phone, and drops the others. */
+    private suspend fun keepInbox(rows: List<ThreadRow>) {
+        val (inbox, others) = rows.partition { it.inbox }
+        dao.putThreads(inbox)
+        others.groupBy { it.account }.forEach { (a, rs) -> dao.dropThreads(a, rs.map { it.id }) }
     }
 
     /** Takes the last action back: cancelled if it hasn't gone to Gmail yet, otherwise reversed there. */
     fun undoLast() {
         val u = undo.value ?: return
         undo.value = null
+        val batch = ++batchSeq
         viewModelScope.launch {
             val waiting = dao.inBatch(u.batch).map { it.threadId }.toSet()
             dao.cancel(u.batch)
-            dao.putThreads(u.rows)
-            val sent = u.rows.filter { it.id !in waiting }
+            val keys = u.steps.map { it.row.key }.toSet()
+            live.value = live.value.mapValues { (at, list) -> 
+                // A list opened since then is read again below instead.
+                u.before[at]?.let { list.copy(rows = restored(list.rows, it, keys)) } ?: list
+            }
+            opened.value?.let { o -> u.steps.firstOrNull { it.row.key == o.key }?.let { opened.value = it.row } }
+            keepInbox(u.steps.map { it.row })
+            val sent = u.steps.filter { it.row.id !in waiting }
             if (sent.isNotEmpty()) {
-                val batch = ++batchSeq
-                dao.enqueue(sent.map { PendingRow(0, batch, it.account, it.id, u.kind.inverse().name, u.arg, 0) })
+                dao.enqueue(sent.map { PendingRow(0, batch, it.row.account, it.row.id, it.kind.inverse().name, u.arg, 0) })
                 drain()
             }
+            if (place.value !in u.before) readLive()
         }
     }
 
@@ -186,7 +349,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The account's labels, from Gmail the first time. */
     suspend fun labels(account: String): List<Label> =
-        labelCache[account] ?: gmail.labels(tokenFor(account)).also { labelCache[account] = it }
+        labels.value[account] ?: gmail.labels(tokenFor(account)).also { labels.value += account to it }
 
     fun move(rows: List<ThreadRow>, label: Label) {
         val account = rows.firstOrNull()?.account ?: return
@@ -199,7 +362,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val label = gmail.createLabel(tokenFor(account), name)
-                labelCache.remove(account)
+                labels.value -= account
                 move(rows, label)
             } catch (e: CancellationException) {
                 throw e
@@ -336,7 +499,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun tokenFor(email: String): String =
-        suspendCancellableCoroutine { cont ->
+        testToken?.invoke(email) ?: suspendCancellableCoroutine { cont ->
             val request =
                 AuthorizationRequest.builder()
                     .setRequestedScopes(listOf(Scope(GMAIL_MODIFY)))
@@ -352,8 +515,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .addOnFailureListener { cont.resumeWithException(it) }
         }
 
-    /** Reads the inbox of every account into the cache. Called on open, every minute while open, and on pull. */
-    fun refresh() {
+    /**
+     * Reads the inbox of every account into the cache, and the mailbox on screen. Called on open, every minute while
+     * open, and on pull. A search is only made again when [pulled], so its results stay put while you go through them.
+     */
+    fun refresh(pulled: Boolean = false) {
+        if (pulled || (place.value.search == null && reading?.isActive != true)) readLive()
         if (sync.value.first) return
         sync.value = sync.value.copy(first = true)
         viewModelScope.launch {
@@ -387,7 +554,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Conversations with actions on their way stay as the phone has them.
         val busy = dao.busy(a.email).toSet()
         val stale = stubs.filter { it.id !in busy && known[it.id] != it.historyId }.map { it.id }
-        dao.putThreads(gmail.threads(token, a.email, stale))
+        dao.putThreads(gmail.threads(token, a.email, stale).filter { it.inbox })
         val gone = known.keys - stubs.map { it.id }.toSet() - busy
         gone.chunked(500).forEach { dao.dropThreads(a.email, it) }
         withContext(Dispatchers.IO) { bodies.keepOnly(a.email, stubs.map { it.id }.toSet()) }
@@ -427,7 +594,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Signs the account out of loft and deletes its cache. */
     fun remove(email: String) {
-        if (selected.value == email) selected.value = null
+        if (place.value.mailbox.account == email || place.value.search?.account == email) select(AllInboxes)
+        folded.value = folded.value - "a:$email" - "l:$email"
+        prefs.edit { putStringSet(FOLDED, folded.value) }
+        labels.value -= email
         viewModelScope.launch {
             dao.deleteThreads(email)
             dao.deletePending(email)

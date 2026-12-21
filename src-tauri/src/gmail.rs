@@ -262,7 +262,12 @@ pub async fn thread_refs(
     }
     let r = http
         .get(format!("{API}/threads"))
-        .query(&[("labelIds", label), ("maxResults", &PAGE.to_string())])
+        .query(&[
+            ("labelIds", label),
+            ("maxResults", &PAGE.to_string()),
+            // Gmail leaves the trash out of lists unless asked
+            ("includeSpamTrash", &(label == "TRASH").to_string()),
+        ])
         .bearer_auth(token)
         .send()
         .await
@@ -278,15 +283,20 @@ pub async fn thread_refs(
 /// Results per account for a search. Each new one costs a 40-unit fetch.
 pub const SEARCH_PAGE: usize = 25;
 
+/// What loft calls Archive: received mail that is not in the inbox. Gmail has
+/// no label for it. Searches leave out trash and spam by themselves.
+pub const ARCHIVE_QUERY: &str = "-in:inbox -in:sent -in:drafts -in:chats";
+
 /// Threads matching a Gmail search, newest first. 10 quota units.
 pub async fn search_refs(
     http: &reqwest::Client,
     token: &str,
     query: &str,
+    limit: usize,
 ) -> Result<Vec<ThreadRef>, ApiError> {
     let r = http
         .get(format!("{API}/threads"))
-        .query(&[("q", query), ("maxResults", &SEARCH_PAGE.to_string())])
+        .query(&[("q", query), ("maxResults", &limit.to_string())])
         .bearer_auth(token)
         .send()
         .await

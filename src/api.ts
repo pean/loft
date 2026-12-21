@@ -122,6 +122,7 @@ export const api = {
   reloadConfig: () => invoke<AppView>("reload_config"),
   signIn: (email: string) => invoke<AppView>("sign_in", { email }),
   inbox: () => invoke<Inbox>("inbox"),
+  starred: () => invoke<Inbox>("starred"),
   search: (query: string, account: string | null) => invoke<Inbox>("search", { query, account }),
   folded: () => invoke<string[]>("folded"),
   setFolded: (keys: string[]) => invoke<null>("set_folded", { keys }),

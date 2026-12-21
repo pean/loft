@@ -8,6 +8,7 @@ const SECTIONS: [string, [string, string][]][] = [
     ["Enter", "Open, like l: a mailbox, a conversation, a draft"],
     ["Esc", "Back to the list; clears marks"],
     ["gi", "All inboxes"],
+    ["gs", "All starred"],
     ["g1 – g4", "One account's inbox"],
     ["gl", "Go to a label"],
     ["/", "Search with Gmail's syntax, in this account or all; Esc clears"],

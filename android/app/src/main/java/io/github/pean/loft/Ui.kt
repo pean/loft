@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,28 +17,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -65,10 +60,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,7 +75,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 
-private val StarYellow = Color(0xFFF9E2AF)
+internal val StarYellow = Color(0xFFF9E2AF)
 
 private val UnreadBlue = Color(0xFF89B4FA)
 
@@ -115,6 +113,11 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
     var marked by rememberSaveable { mutableStateOf(setOf<String>()) }
     var lastMarked by remember { mutableStateOf<ThreadRow?>(null) }
 
+    // The search field, out here so a conversation opened from the results comes back to it.
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    var everywhere by rememberSaveable { mutableStateOf(false) }
+
     LaunchedEffect(message, state.error) {
         (message ?: state.error)?.let {
             snackbar.showSnackbar(it)
@@ -140,7 +143,14 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
     }
 
     // Outside the conversation, so the list is where you left it on the way back.
-    val list = rememberLazyListState()
+    val place = state.place
+    val mailboxList = rememberSaveable(place.mailbox.account, place.mailbox.label, saver = LazyListState.Saver) { LazyListState() }
+    val foundList = rememberSaveable(place.search?.query, place.search?.account, saver = LazyListState.Saver) { LazyListState() }
+    val list = if (place.search == null) mailboxList else foundList
+    fun toInbox(rows: List<ThreadRow>) {
+        val (kind, arg) = place.toInbox()
+        vm.act(rows, kind, arg, "Moved to the inbox:")
+    }
     val opened by vm.opened.collectAsStateWithLifecycle()
     opened?.let { was ->
         // The row as it is now, or as it was if the conversation has left the inbox meanwhile.
@@ -172,6 +182,7 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
                     vm.act(listOf(row), if (on) Kind.STAR else Kind.UNSTAR, verb = if (on) "Starred" else "Unstarred")
                 },
                 onUnread = { vm.act(listOf(row), Kind.UNREAD, verb = "Marked unread"); vm.close() },
+                onInbox = if (place.isFolder) ({ toInbox(listOf(row)); vm.close() }) else null,
             )
             return
         }
@@ -182,12 +193,21 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
         // Only the menu button opens it, so a swipe on a row can never be taken for the drawer; once open, a swipe closes it.
         gesturesEnabled = drawer.isOpen,
         drawerContent = {
+            val labels by vm.labels.collectAsStateWithLifecycle()
+            val folded by vm.folded.collectAsStateWithLifecycle()
+            LaunchedEffect(drawer.isOpen) { if (drawer.isOpen) vm.refreshLabels() }
             DrawerContent(
-                state = state,
-                onSelect = { email ->
-                    vm.select(email)
+                accounts = state.accounts,
+                unread = state.unread,
+                open = place.mailbox,
+                labels = labels,
+                folded = folded,
+                onSelect = { mailbox ->
+                    vm.select(mailbox)
+                    marked = emptySet()
                     scope.launch { drawer.close() }
                 },
+                onFold = vm::fold,
                 onRename = vm::rename,
                 onRemove = vm::remove,
                 onAdd = {
@@ -197,12 +217,22 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
             )
         },
     ) {
-        val account = state.accounts.firstOrNull { it.email == state.selected }
+        val account = state.accounts.firstOrNull { it.email == place.mailbox.account }
         val keys = state.threads.map { it.account + "/" + it.id }.toSet()
         // Conversations that have left the list can't stay marked.
         val picked = state.threads.filter { it.account + "/" + it.id in marked }
         val selecting = picked.isNotEmpty()
+        fun closeSearch() {
+            searching = false
+            query = TextFieldValue()
+            vm.closeSearch()
+        }
+        fun runSearch() = vm.search(Search(query.text.trim(), account?.email?.takeIf { !everywhere }))
+        // The last one that is enabled wins: the drawer, then marks, then the search, then the mailbox.
+        BackHandler(enabled = place.mailbox != AllInboxes) { vm.select(AllInboxes) }
+        BackHandler(enabled = searching) { closeSearch() }
         BackHandler(enabled = selecting) { marked = emptySet() }
+        BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
         MoveSheet(vm, state, moving, onClose = { moving = null }, onMoved = { marked = emptySet() })
         fun mark(rows: List<ThreadRow>, on: Boolean) {
             val ks = rows.map { it.account + "/" + it.id }
@@ -213,14 +243,30 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
             vm.act(picked, kind, verb = verb)
             marked = emptySet()
         }
-        val barSpace = if (selecting) SelectionSpace else BarSpace
+        var sheetHeight by remember { mutableStateOf(0.dp) }
+        val density = LocalDensity.current
+        val barSpace = if (selecting) SelectionSpace else if (searching) sheetHeight else BarSpace
         // The snackbar sits above the floating bar.
         Scaffold(snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = barSpace)) }) { padding ->
             Box(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
+                        val count = "${state.threads.size}${if (state.more) "+" else ""}"
+                        if (place.search != null) {
+                            val where = state.accounts.firstOrNull { it.email == place.search.account }?.name ?: "all accounts"
+                            Text(
+                                if (state.synced) "$count ${if (count == "1") "conversation" else "conversations"} in $where" else "Searching $where…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            return@Row
+                        }
                         Text(
-                            account?.name ?: "All inboxes",
+                            when {
+                                account == null -> place.mailbox.name
+                                place.mailbox.label == INBOX -> account.name
+                                else -> "${place.mailbox.name} · ${account.name}"
+                            },
                             style = MaterialTheme.typography.titleLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -229,14 +275,14 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
                         if (state.threads.isNotEmpty()) {
                             val unread = if (account == null) state.unread.values.sum() else state.unread[account.email] ?: 0
                             Text(
-                                "$unread unread · ${state.threads.size}",
+                                if (place.isLive) count else "$unread unread · $count",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.alignByBaseline(),
                             )
                         }
                     }
-                    PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = vm::refresh, modifier = Modifier.weight(1f)) {
+                    PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = { vm.refresh(pulled = true) }, modifier = Modifier.weight(1f)) {
                         when {
                             state.threads.isNotEmpty() ->
                                 LazyColumn(
@@ -250,11 +296,21 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
                                         SwipeRow(
                                             enabled = !selecting,
                                             starred = row.starred,
+                                            folder = place.isFolder,
+                                            leaves = { swipe ->
+                                                when (swipe) {
+                                                    Swipe.ARCHIVE -> place.loses(Kind.ARCHIVE)
+                                                    Swipe.DELETE, Swipe.INBOX -> true
+                                                    Swipe.STAR -> row.starred && place.loses(Kind.UNSTAR)
+                                                    Swipe.MOVE -> false // it opens the label sheet first
+                                                }
+                                            },
                                             onSwipe = { swipe ->
                                                 when (swipe) {
                                                     Swipe.ARCHIVE -> vm.act(listOf(row), Kind.ARCHIVE, verb = "Archived")
                                                     Swipe.DELETE -> vm.act(listOf(row), Kind.TRASH, verb = "Deleted")
                                                     Swipe.MOVE -> moving = listOf(row)
+                                                    Swipe.INBOX -> toInbox(listOf(row))
                                                     Swipe.STAR -> {
                                                         val on = !row.starred
                                                         vm.act(listOf(row), if (on) Kind.STAR else Kind.UNSTAR, verb = if (on) "Starred" else "Unstarred")
@@ -271,6 +327,19 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
                                                 onLongClick = { mark(listOf(row), key !in marked) },
                                             )
                                         }
+                                    }
+                                }
+                            place.isLive && !state.synced ->
+                                Box(Modifier.fillMaxSize().padding(top = 48.dp), contentAlignment = Alignment.TopCenter) { CircularProgressIndicator() }
+                            place.isLive && state.error == null ->
+                                // A list, so the pull gesture works while empty.
+                                LazyColumn(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    item {
+                                        Text(
+                                            if (place.search != null) "No conversations match" else "Nothing here",
+                                            Modifier.padding(top = 48.dp),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
                                     }
                                 }
                             state.synced && state.error == null -> NothingInFlight()
@@ -300,11 +369,33 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
                         onStar = { if (picked.all { it.starred }) triage(Kind.UNSTAR, "Unstarred") else triage(Kind.STAR, "Starred") },
                         onUnread = { if (picked.all { it.unread }) triage(Kind.READ, "Marked read") else triage(Kind.UNREAD, "Marked unread") },
                         modifier = Modifier.align(Alignment.BottomCenter),
+                        onInbox = if (place.isFolder) ({ toInbox(picked); marked = emptySet() }) else null,
+                    )
+                } else if (searching) {
+                    SearchSheet(
+                        text = query,
+                        onText = { query = it },
+                        account = account,
+                        everywhere = everywhere,
+                        onEverywhere = {
+                            everywhere = it
+                            if (place.search != null) runSearch()
+                        },
+                        onSearch = ::runSearch,
+                        onClear = {
+                            query = TextFieldValue()
+                            vm.closeSearch()
+                        },
+                        onClose = ::closeSearch,
+                        modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { sheetHeight = with(density) { it.height.toDp() } },
                     )
                 } else {
                     BottomBar(
                         onMenu = { scope.launch { drawer.open() } },
-                        onSearch = { vm.message.value = "Search isn't in the Android app yet" },
+                        onSearch = {
+                            everywhere = false
+                            searching = true
+                        },
                         onCompose = { vm.message.value = "Writing mail isn't in the Android app yet" },
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding()),
                     )
@@ -480,76 +571,8 @@ private fun ThreadItem(row: ThreadRow, account: AccountRow, marked: Boolean, onC
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DrawerContent(
-    state: InboxState,
-    onSelect: (String?) -> Unit,
-    onRename: (String, String) -> Unit,
-    onRemove: (String) -> Unit,
-    onAdd: () -> Unit,
-) {
-    var renaming by remember { mutableStateOf<AccountRow?>(null) }
-    renaming?.let { a ->
-        NameDialog("Rename account", a.email, a.name, onSave = { onRename(a.email, it); renaming = null }, onDismiss = { renaming = null })
-    }
-    ModalDrawerSheet {
-        Column(Modifier.padding(12.dp).fillMaxSize()) {
-            Text("loft", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp, 16.dp, 16.dp, 12.dp))
-            DrawerRow("All inboxes", state.selected == null, state.unread.values.sum(), null, onClick = { onSelect(null) })
-            Spacer(Modifier.height(8.dp))
-            state.accounts.forEach { a ->
-                var menu by remember { mutableStateOf(false) }
-                Box {
-                    DrawerRow(a.name, state.selected == a.email, state.unread[a.email] ?: 0, a.hue, onClick = { onSelect(a.email) }, onLongClick = { menu = true })
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; renaming = a })
-                        DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; onRemove(a.email) })
-                    }
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            DrawerRow("Add account", false, 0, null, onClick = onAdd, icon = true)
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun DrawerRow(
-    label: String,
-    selected: Boolean,
-    unread: Int,
-    hue: Int?,
-    onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null,
-    icon: Boolean = false,
-) {
-    Surface(
-        shape = CircleShape,
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-        modifier = Modifier.fillMaxWidth().height(56.dp).clip(CircleShape).combinedClickable(onClick = onClick, onLongClick = onLongClick),
-    ) {
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            when {
-                icon -> Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                hue != null -> {
-                    Box(Modifier.size(28.dp).clip(CircleShape).background(accountPastel(hue)), contentAlignment = Alignment.Center) {
-                        Text(label.firstOrNull()?.uppercase() ?: "?", color = AvatarText, fontSize = 13.sp)
-                    }
-                }
-                else -> Spacer(Modifier.size(28.dp))
-            }
-            Text(label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = if (icon) MaterialTheme.colorScheme.primary else Color.Unspecified)
-            if (unread > 0) Text("$unread", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun NameDialog(title: String, text: String, initial: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun NameDialog(title: String, text: String, initial: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,

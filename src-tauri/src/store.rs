@@ -49,12 +49,17 @@ impl AccountState {
         w
     }
 
-    /// Rows of the threads with `label`, newest first.
+    /// Rows of the threads with `label`, newest first. Trashed messages keep
+    /// their labels but show only in the trash.
     pub fn rows(&self, account: &str, label: &str) -> Vec<ThreadSummary> {
         let rows = self
             .threads
             .values()
-            .filter(|t| t.messages.iter().any(|m| m.has(label)))
+            .filter(|t| {
+                t.messages
+                    .iter()
+                    .any(|m| m.has(label) && (label == "TRASH" || !m.has("TRASH")))
+            })
             .filter_map(|t| gmail::summarize(account, t))
             .collect();
         gmail::merge(rows)
@@ -193,7 +198,43 @@ pub async fn search(
     account: &str,
     query: &str,
 ) -> Result<Vec<ThreadSummary>, ApiError> {
-    let refs = gmail::search_refs(http, token, query).await?;
+    let found = find(http, token, st, query, gmail::SEARCH_PAGE).await?;
+    let rows = found
+        .iter()
+        .filter_map(|t| gmail::summarize(account, t))
+        .collect();
+    Ok(gmail::merge(rows))
+}
+
+/// The newest archived conversations. The search matches single messages, so
+/// one that came back to the inbox with a new message is left out here.
+pub async fn archive(
+    http: &reqwest::Client,
+    token: &str,
+    st: &mut AccountState,
+    account: &str,
+) -> Result<Vec<ThreadSummary>, ApiError> {
+    let found = find(http, token, st, gmail::ARCHIVE_QUERY, gmail::PAGE).await?;
+    Ok(archived_rows(account, &found))
+}
+
+fn archived_rows(account: &str, threads: &[Thread]) -> Vec<ThreadSummary> {
+    let rows = threads
+        .iter()
+        .filter(|t| !t.messages.iter().any(|m| m.has("INBOX")))
+        .filter_map(|t| gmail::summarize(account, t))
+        .collect();
+    gmail::merge(rows)
+}
+
+async fn find(
+    http: &reqwest::Client,
+    token: &str,
+    st: &mut AccountState,
+    query: &str,
+    limit: usize,
+) -> Result<Vec<Thread>, ApiError> {
+    let refs = gmail::search_refs(http, token, query, limit).await?;
     let mut missing = Vec::new();
     for r in &refs {
         let known = st.threads.get(&r.id).or_else(|| st.found.get(&r.id));
@@ -204,17 +245,14 @@ pub async fn search(
     for t in gmail::threads_meta(http, token, missing).await? {
         st.found.insert(t.id.clone(), t);
     }
-    let rows = refs
+    Ok(refs
         .iter()
-        .filter_map(|r| {
-            let t = match st.found.get(&r.id) {
-                Some(t) if t.history_id == r.history_id => t,
-                _ => st.threads.get(&r.id).or_else(|| st.found.get(&r.id))?,
-            };
-            gmail::summarize(account, t)
+        .filter_map(|r| match st.found.get(&r.id) {
+            Some(t) if t.history_id == r.history_id => Some(t),
+            _ => st.threads.get(&r.id).or_else(|| st.found.get(&r.id)),
         })
-        .collect();
-    Ok(gmail::merge(rows))
+        .cloned()
+        .collect())
 }
 
 /// Puts the label's newest threads into `into`, fetching only those whose
@@ -411,6 +449,29 @@ mod tests {
         assert_eq!(needs, Needs::default());
         assert!(st.rows("a", "INBOX").is_empty());
         assert_eq!(st.threads["t1"].history_id, "");
+    }
+
+    #[test]
+    fn trashed_mail_shows_only_in_the_trash() {
+        let mut st = state();
+        st.threads.get_mut("t1").unwrap().messages[0].label_ids =
+            vec!["STARRED".into(), "TRASH".into()];
+        assert!(st.rows("a", "STARRED").is_empty());
+        assert_eq!(st.rows("a", "TRASH").len(), 1);
+    }
+
+    #[test]
+    fn archive_leaves_out_what_is_back_in_the_inbox() {
+        let thread = |id: &str, second: &[&str]| Thread {
+            id: id.into(),
+            history_id: "1".into(),
+            messages: vec![msg("m1", &[], 1), msg("m2", second, 2)],
+        };
+        let rows = archived_rows("a", &[thread("t1", &["INBOX"]), thread("t2", &["SENT"])]);
+        assert_eq!(
+            rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            ["t2"]
+        );
     }
 
     #[test]

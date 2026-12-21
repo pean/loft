@@ -1,5 +1,6 @@
 package io.github.pean.loft
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -33,6 +34,8 @@ data class ThreadRow(
     val count: Int,
     val unread: Boolean,
     val starred: Boolean,
+    /** Always true for the rows kept on the phone; a list read from Gmail has others too. */
+    @ColumnInfo(defaultValue = "1") val inbox: Boolean = true,
 )
 
 /** A triage action waiting to go to Gmail, in order. It waits a few seconds first so Undo can cancel it. */
@@ -82,6 +85,9 @@ interface LoftDao {
 
     @Query("DELETE FROM pending WHERE id = :id") suspend fun done(id: Long)
 
+    /** Ends the wait for Undo: everything queued may go to Gmail now. */
+    @Query("UPDATE pending SET readyAt = 0") suspend fun hurry()
+
     @Query("SELECT * FROM pending WHERE batch = :batch") suspend fun inBatch(batch: Long): List<PendingRow>
 
     @Query("DELETE FROM pending WHERE batch = :batch") suspend fun cancel(batch: Long)
@@ -92,7 +98,7 @@ interface LoftDao {
     @Query("DELETE FROM pending WHERE account = :account") suspend fun deletePending(account: String)
 }
 
-@Database(entities = [AccountRow::class, ThreadRow::class, PendingRow::class], version = 2, exportSchema = false)
+@Database(entities = [AccountRow::class, ThreadRow::class, PendingRow::class], version = 3, exportSchema = false)
 abstract class LoftDb : RoomDatabase() {
     abstract fun dao(): LoftDao
 }
@@ -105,5 +111,13 @@ val Migration1To2 =
                 "CREATE TABLE IF NOT EXISTS pending (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, batch INTEGER NOT NULL, " +
                     "account TEXT NOT NULL, threadId TEXT NOT NULL, kind TEXT NOT NULL, arg TEXT NOT NULL, readyAt INTEGER NOT NULL)"
             )
+        }
+    }
+
+/** Version 3 notes whether a conversation is in the inbox. */
+val Migration2To3 =
+    object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE threads ADD COLUMN inbox INTEGER NOT NULL DEFAULT 1")
         }
     }

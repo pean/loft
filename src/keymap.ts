@@ -16,6 +16,7 @@ export interface Actions {
   fold: (how: "toggle" | "open" | "close") => void;
   foldAll: (open: boolean) => void;
   allInboxes: () => void;
+  allStarred: () => void;
   accountInbox: (n: number) => void;
   goToLabel: () => void;
   scrollDown: () => void;
@@ -79,6 +80,7 @@ export function bindKeys(target: Window, a: Actions, labelKeys: string[], blocke
     Escape: run(a.back, true),
     h: run(a.left),
     "g i": run(a.allInboxes),
+    "g s": run(a.allStarred),
     "g 1": run(() => a.accountInbox(0)),
     "g 2": run(() => a.accountInbox(1)),
     "g 3": run(() => a.accountInbox(2)),

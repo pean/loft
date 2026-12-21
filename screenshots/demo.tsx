@@ -82,6 +82,7 @@ mockIPC((cmd, args) => {
     case "inbox": case "inbox_cached": return { threads: inbox, problems: [] };
     case "labels": return labels[a.account as string] ?? [];
     case "label_threads": return inbox.filter((x) => x.account === a.account).slice(0, 3);
+    case "starred": return { threads: inbox.filter((x) => x.starred), problems: [] };
     case "search": return { threads: inbox.filter((x) => /invoice|booking/i.test(x.subject)), problems: [] };
     case "thread": return conversations[a.thread as string] ?? conversations.t1;
     case "images_off": return [];

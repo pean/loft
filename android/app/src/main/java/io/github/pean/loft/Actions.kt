@@ -1,8 +1,11 @@
 package io.github.pean.loft
 
-/** What triage can do to a conversation. Each has an inverse, which is what Undo sends. */
+/**
+ * What triage can do to a conversation. Each has an inverse, which is what Undo sends. LABEL and DISCARD are MOVE and
+ * TRASH for a conversation that is not in the inbox, so that undoing them doesn't put it there.
+ */
 enum class Kind {
-    ARCHIVE, UNARCHIVE, TRASH, UNTRASH, STAR, UNSTAR, UNREAD, READ, MOVE, UNMOVE;
+    ARCHIVE, UNARCHIVE, TRASH, UNTRASH, STAR, UNSTAR, UNREAD, READ, MOVE, UNMOVE, LABEL, UNLABEL, DISCARD, RESTORE;
 
     fun inverse(): Kind =
         when (this) {
@@ -16,6 +19,10 @@ enum class Kind {
             READ -> UNREAD
             MOVE -> UNMOVE
             UNMOVE -> MOVE
+            LABEL -> UNLABEL
+            UNLABEL -> LABEL
+            DISCARD -> RESTORE
+            RESTORE -> DISCARD
         }
 
     /** The labels Gmail adds and removes for this action; [arg] is the label a move is to or from. */
@@ -30,17 +37,32 @@ enum class Kind {
             READ -> LabelChange(remove = listOf("UNREAD"))
             MOVE -> LabelChange(add = listOf(arg), remove = listOf("INBOX"))
             UNMOVE -> LabelChange(add = listOf("INBOX"), remove = listOf(arg))
+            LABEL -> LabelChange(add = listOf(arg))
+            UNLABEL -> LabelChange(remove = listOf(arg))
+            DISCARD -> LabelChange(add = listOf("TRASH"))
+            RESTORE -> LabelChange()
         }
 
-    /** The inbox row after this action, or null when the conversation leaves the inbox. */
-    fun applyTo(row: ThreadRow): ThreadRow? =
+    /** This action as it applies to [row], or null when it would change nothing. */
+    fun forRow(row: ThreadRow): Kind? =
         when (this) {
-            ARCHIVE, TRASH, MOVE -> null
+            ARCHIVE -> takeIf { row.inbox }
+            TRASH -> if (row.inbox) TRASH else DISCARD
+            MOVE -> if (row.inbox) MOVE else LABEL
+            UNMOVE -> if (row.inbox) UNLABEL else UNMOVE
+            else -> this
+        }
+
+    /** The conversation's row after this action. */
+    fun after(row: ThreadRow): ThreadRow =
+        when (this) {
+            ARCHIVE, TRASH, MOVE, DISCARD -> row.copy(inbox = false)
+            UNARCHIVE, UNTRASH, UNMOVE -> row.copy(inbox = true)
             STAR -> row.copy(starred = true)
             UNSTAR -> row.copy(starred = false)
             UNREAD -> row.copy(unread = true)
             READ -> row.copy(unread = false)
-            UNARCHIVE, UNTRASH, UNMOVE -> row
+            LABEL, UNLABEL, RESTORE -> row
         }
 }
 
