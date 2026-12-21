@@ -2,7 +2,7 @@
   <img src="src-tauri/icons/app-icon.png" alt="" width="160">
   <h1>loft</h1>
   <p>
-    A small Gmail client for getting to inbox zero and staying there.<br>
+    A small Gmail client for keeping nothing in flight.<br>
     All your accounts in one unified inbox, dark only.
   </p>
 </div>
@@ -12,8 +12,8 @@
 
 ## What it does
 
-Both apps have the same goal: an empty inbox, with as little effort as
-possible.
+Both apps have the same goal: every message landed somewhere, with as little
+effort as possible, and nothing left in flight.
 
 - **One inbox.** Mail from all your Gmail accounts in one list, each
   conversation marked with its account.

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The empty inbox's backdrop: a gradient sky over a rooftop skyline with a loft on top. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="400dp"
+    android:height="520dp"
+    android:viewportWidth="400"
+    android:viewportHeight="520">
+    <path android:pathData="M0 0h400v520h-400Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="0" android:startY="0" android:endX="0" android:endY="520" android:type="linear">
+                <item android:offset="0" android:color="#C7ff5d73"/>
+                <item android:offset="0.28" android:color="#C7ff7e6b"/>
+                <item android:offset="0.5" android:color="#C7f0649f"/>
+                <item android:offset="0.75" android:color="#C7b04fe0"/>
+                <item android:offset="1" android:color="#C76d28d9"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <group android:translateY="-60">
+    <path android:pathData="M0 330C100 290 200 350 300 315S380 300 400 310V620H0Z" android:fillColor="#ffb199" android:fillAlpha="0.14"/>
+    <path android:pathData="M0 620V420h30v-24h24v16h20v-36h28v30h22v-18h34v32h22v-46h26v34h24v-16h30v28h24v-22h30v36h26v-26h20V620Z" android:fillColor="#c084fc" android:fillAlpha="0.34"/>
+    <path android:pathData="M0 620V455h46v-20h30v20h34v-30h40v30h26v-14h24v14h30v-24h38v24h56v-18h36v18h40V620Z" android:fillColor="#7c3aed" android:fillAlpha="0.55"/>
+    <path android:pathData="M60 422h14v13h-14Z" android:fillColor="#7c3aed" android:fillAlpha="0.55"/>
+    <path android:pathData="M236 450h148v170h-148Z" android:fillColor="#5b21b6" android:fillAlpha="0.8"/>
+    <path android:pathData="M252 450v-34l62-8v42Z" android:fillColor="#5b21b6" android:fillAlpha="0.8"/>
+    <path android:pathData="M0 620V490h236v130Z" android:fillColor="#5b21b6" android:fillAlpha="0.8"/>
+    <path android:pathData="M340 440h12v10h-12Z" android:fillColor="#5b21b6" android:fillAlpha="0.8"/>
+    <path android:pathData="M248 415L318 405L318 409L248 419Z" android:fillColor="#ffd29a" android:fillAlpha="1"/>
+    <path android:pathData="M262 424h26v22h-26Z" android:fillColor="#ffd29a" android:fillAlpha="1"/>
+    <path android:pathData="M293 422h14v24h-14Z" android:fillColor="#ffb3c7" android:fillAlpha="1"/>
+    </group>
+</vector>

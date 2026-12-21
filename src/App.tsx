@@ -13,6 +13,7 @@ import { Tooltip } from "./components/Tooltip";
 import { Picker, type Pick as PickResult } from "./components/Picker";
 import { CheatSheet } from "./components/CheatSheet";
 import { Composer } from "./components/Composer";
+import bird from "./assets/bird.png";
 import { forwardDraft, isEmpty, newDraft, render, replyDraft } from "./compose";
 
 const NOTE_MS = 4000;
@@ -876,6 +877,7 @@ export function App() {
     if (t) api.openInGmail(t).catch((e) => fail("gmail", `Couldn't open Gmail: ${e}`));
   }
 
+  const listLoading = anySignedIn && (search ? searchView.isLoading : mailbox?.label ? labelView.isLoading : !synced.current);
   // Red lines: config errors, per-account fetch problems, failed actions.
   const errors: ErrorLine[] = [];
   if (inbox.error) errors.push({ id: "inbox", text: `Couldn't load the inbox: ${inbox.error}` });
@@ -914,6 +916,9 @@ export function App() {
     : mailbox === null ? "All inboxes" : mailbox.label ? `${mailbox.label.name} · ${mailboxName}` : `${mailboxName} inbox`;
   const marks = threads.filter((t) => marked.has(key(t))).length;
   const which = marks ? ` ${marks} marked` : "";
+
+  // An empty inbox fills the stage (list and reader) with the skyline.
+  const calm = !search && !mailbox?.label && !compose && !listLoading && threads.length === 0 && errors.length === 0;
 
   return (
     <div className="app">
@@ -964,10 +969,11 @@ export function App() {
           <Sidebar accounts={view.accounts} colors={colors} counts={counts} total={all.length} labels={labels} mailbox={mailbox}
             onSelect={(m) => { setMailbox(m); setPane("list"); }} onSignIn={signIn} signingIn={signingIn}
             initialFolded={folded.data ?? []} active={pane === "sidebar"} keys={sidebarKeys} />
+          <div className={`stage${calm ? " is-calm" : ""}`}>
           <ThreadList active={pane === "list"} title={title} threads={threads} selected={selected} marked={marked}
-            empty={search ? "No conversations match" : mailbox?.label ? "Nothing here" : "Inbox zero"}
+            empty={search ? "No conversations match" : mailbox?.label ? "Nothing here" : "Nothing in flight"}
             onSelect={(k) => { setSelected(k); setReading(false); }}
-            accounts={accounts} colors={colors} loading={anySignedIn && (search ? searchView.isLoading : mailbox?.label ? labelView.isLoading : !synced.current)}
+            accounts={accounts} colors={colors} loading={listLoading}
             refreshing={anySignedIn && (search ? searchView.isFetching : mailbox?.label ? labelView.isFetching : inbox.isFetching)}
             onRefresh={refresh}>
             <Status note={note} errors={errors} />
@@ -1051,6 +1057,13 @@ export function App() {
             )}
             </>)}
           </main>
+          {calm && (
+            <div className="calm" role="status">
+              <img src={bird} alt="" width={128} height={128} />
+              <p>Nothing in flight</p>
+            </div>
+          )}
+          </div>
         </div>
       )}
       {picker && (
