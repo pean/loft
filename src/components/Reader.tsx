@@ -156,7 +156,6 @@ function HtmlBody({ html, imagesOn, onOpenLink }: {
     const d = f?.contentDocument;
     if (!f || !d || handled.current === d) return;
     handled.current = d;
-    console.log("[loft] mail frame ready", d.body?.childNodes.length, "nodes");
     cleanup.current?.();
     fixContrast(d, imagesOn);
     const fit = () => {
@@ -176,7 +175,6 @@ function HtmlBody({ html, imagesOn, onOpenLink }: {
       e.preventDefault();
       e.stopPropagation();
       const href = a.getAttribute("href");
-      console.log("[loft] mail link clicked", href, openable(href) ? "opening" : "not openable");
       if (openable(href)) linkRef.current(href.trim());
     }, true);
     // Keys typed while the mail has focus still drive loft.

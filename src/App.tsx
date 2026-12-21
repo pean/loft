@@ -662,7 +662,6 @@ export function App() {
   });
 
   const openLink = useCallback((url: string) => {
-    console.log("[loft] open_link", url);
     api.openLink(url).catch((e) => fail("link", `Couldn't open the link: ${e}`));
   }, [fail]);
 
