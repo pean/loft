@@ -25,7 +25,8 @@ landed. The headings under a day follow
 
 #### Changed
 
-- An empty inbox now says "Nothing in flight" instead of "Inbox zero".
+- An empty inbox now says "Nothing in flight" instead of "Inbox zero", over a
+  gradient sky and a rooftop skyline with a loft on top.
 - Account groups are coloured pink, teal, peach, lavender, then sapphire, so
   they never share a colour with the archive, delete, label and star icons.
 
@@ -33,7 +34,8 @@ landed. The headings under a day follow
 
 #### Changed
 
-- An empty inbox now says "Nothing in flight" instead of "Inbox zero".
+- An empty inbox now says "Nothing in flight" instead of "Inbox zero", over a
+  gradient sky and a rooftop skyline with a loft on top.
 
 ## 2026-12-20
 

@@ -966,6 +966,7 @@ export function App() {
             initialFolded={folded.data ?? []} active={pane === "sidebar"} keys={sidebarKeys} />
           <ThreadList active={pane === "list"} title={title} threads={threads} selected={selected} marked={marked}
             empty={search ? "No conversations match" : mailbox?.label ? "Nothing here" : "Nothing in flight"}
+            scene={!search && !mailbox?.label}
             onSelect={(k) => { setSelected(k); setReading(false); }}
             accounts={accounts} colors={colors} loading={anySignedIn && (search ? searchView.isLoading : mailbox?.label ? labelView.isLoading : !synced.current)}
             refreshing={anySignedIn && (search ? searchView.isFetching : mailbox?.label ? labelView.isFetching : inbox.isFetching)}

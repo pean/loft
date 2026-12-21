@@ -4,7 +4,7 @@ import { listDate } from "../format";
 import { key } from "../inbox";
 import { Icon } from "./Icon";
 
-export function ThreadList({ active, title, threads, selected, marked, empty, onSelect, accounts, colors, loading, refreshing, onRefresh, children }: {
+export function ThreadList({ active, title, threads, selected, marked, empty, scene, onSelect, accounts, colors, loading, refreshing, onRefresh, children }: {
   /** The keys drive the list. */
   active: boolean;
   title: string;
@@ -14,6 +14,8 @@ export function ThreadList({ active, title, threads, selected, marked, empty, on
   marked: Set<string>;
   /** What an empty list says. */
   empty: string;
+  /** Draw the skyline behind an empty list (the inbox, not a search or label). */
+  scene?: boolean;
   onSelect: (k: string) => void;
   accounts: Map<string, Account>;
   colors: Map<string, string>;
@@ -40,7 +42,7 @@ export function ThreadList({ active, title, threads, selected, marked, empty, on
         </button>
       </div>
       {threads.length === 0 ? (
-        <div className="empty">{loading ? "Loading…" : empty}</div>
+        <div className={`empty${loading || !scene ? "" : " scene"}`}>{loading ? "Loading…" : empty}</div>
       ) : (
         <div className="rows" role="listbox" aria-label={title}>
           {threads.map((t) => {

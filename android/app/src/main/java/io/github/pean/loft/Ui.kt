@@ -64,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -272,7 +273,7 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
                                         }
                                     }
                                 }
-                            state.synced && state.error == null -> InboxZero()
+                            state.synced && state.error == null -> NothingInFlight()
                             else -> LazyColumn(Modifier.fillMaxSize()) {} // lets the pull gesture work while empty
                         }
                     }
@@ -406,15 +407,24 @@ private fun FirstRun(onAdd: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun InboxZero() {
-    Column(
-        Modifier.fillMaxSize().padding(bottom = 120.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Image(painterResource(R.drawable.logo), contentDescription = "loft's bird sitting on a stack of mail", modifier = Modifier.size(128.dp))
-        Spacer(Modifier.height(16.dp))
-        Text("Nothing in flight", style = MaterialTheme.typography.titleLarge)
+private fun NothingInFlight() {
+    Box(Modifier.fillMaxSize()) {
+        Image(
+            painterResource(R.drawable.skyline),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.BottomCenter,
+        )
+        Column(
+            Modifier.fillMaxSize().padding(bottom = 120.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Image(painterResource(R.drawable.logo), contentDescription = "loft's bird sitting on a stack of mail", modifier = Modifier.size(128.dp))
+            Spacer(Modifier.height(16.dp))
+            Text("Nothing in flight", style = MaterialTheme.typography.titleLarge, color = Color.White)
+        }
     }
 }
 
