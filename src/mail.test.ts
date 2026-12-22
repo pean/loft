@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { contrast, fileSize, fixContrast, linkify, openable, srcdoc } from "./mail";
+import sharedJson from "../fixtures/trackers.json";
+import { cleanUrl, contrast, fileSize, fixContrast, isTrackerImage, linkify, openable, prepareMail, srcdoc } from "./mail";
+
+const shared = sharedJson as { links: { in: string; out: string }[]; pixels: { img: string; tracker: boolean }[] };
 
 describe("srcdoc", () => {
   const mail = `<html><head><style>p{color:red}</style><script>alert(1)</script></head>
-    <body><p onclick="steal()">Hi</p><img src="https://track.example/p.gif"><img src="data:image/png;base64,AA==">
+    <body><p onclick="steal()">Hi</p><img src="https://track.example/p.gif" width="300"><img src="data:image/png;base64,AA==">
     <a href="javascript:alert(1)">x</a><form action="https://evil.example"><input name="pw"></form></body></html>`;
 
   it("strips scripts, handlers, forms and javascript links", () => {
@@ -27,6 +30,39 @@ describe("srcdoc", () => {
     expect(d).toContain("data:image/png");
     expect(d).toMatch(/img-src data:;/);
     expect(d).toMatch(/font-src data:"/);
+  });
+});
+
+describe("tracking", () => {
+  it.each(shared.links)("cleans $in", ({ in: url, out }) => {
+    expect(cleanUrl(url)).toBe(out);
+  });
+
+  it.each(shared.pixels)("recognises $img: $tracker", ({ img, tracker }) => {
+    const el = new DOMParser().parseFromString(img, "text/html").querySelector("img")!;
+    expect(isTrackerImage(el)).toBe(tracker);
+  });
+
+  const mail = `<p>Hi</p><img src="https://shop.example/hero.jpg" width="600">
+    <img src="https://shop.example/p.gif" width="1" height="1">
+    <a href="https://shop.example/a?utm_source=n&id=1">Sale</a>`;
+
+  it("drops pixels even with images on, keeps pictures, cleans links and counts them", () => {
+    const { doc, trackers } = prepareMail(mail, true);
+    expect(doc).toContain("hero.jpg");
+    expect(doc).not.toContain("p.gif");
+    expect(doc).toContain('href="https://shop.example/a?id=1"');
+    expect(trackers).toBe(2);
+  });
+
+  it("with images off, loads nothing and still counts the pixel", () => {
+    const { doc, trackers } = prepareMail(mail, false);
+    expect(doc).not.toContain("hero.jpg");
+    expect(trackers).toBe(2);
+  });
+
+  it("counts nothing for a clean mail", () => {
+    expect(prepareMail("<p>Hi</p>", true).trackers).toBe(0);
   });
 });
 

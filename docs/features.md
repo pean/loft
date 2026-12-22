@@ -41,7 +41,9 @@ On macOS an action is a key; on Android it is a gesture. The keys are in the
 | Feature | macOS | Android | Notes |
 | --- | --- | --- | --- |
 | Conversations with folded messages | yes | yes | |
-| HTML mail, images off per sender | yes | yes | |
+| HTML mail, remote images off until allowed per sender | yes | yes | |
+| Tracking parameters removed from links | yes | yes | |
+| Tracking pixels dropped, note of what was blocked | yes | yes | |
 | Failed-authentication warning | yes | yes | |
 | Open or save attachments | yes | yes | |
 | Open in Gmail | yes | yes | |

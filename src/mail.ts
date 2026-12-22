@@ -6,8 +6,90 @@
 // backgrounds and web fonts all stay quiet.
 import DOMPurify from "dompurify";
 
+/** Query parameters that only say who clicked from which mail. Names are lowercase; `utm_` is a prefix. */
+const TRACKING_PARAMS = new Set([
+  "fbclid", "gclid", "gbraid", "wbraid", "dclid", "msclkid", "yclid", "twclid", "ttclid", "li_fat_id",
+  "mc_eid", "mc_cid", "_hsenc", "_hsmi", "__hssc", "__hstc", "__hsfp", "hsctatracking", "igshid", "mkt_tok",
+  "vero_id", "vero_conv", "oly_enc_id", "oly_anon_id", "_ga", "_gl", "s_cid", "ck_subscriber_id",
+]);
+
+/** Hosts, and where given a path start, that exist to count opens. */
+const TRACKER_HOSTS: [host: string, path: string][] = [
+  ["list-manage.com", "/track/open"],
+  ["mandrillapp.com", "/track/open"],
+  ["sendgrid.net", "/wf/open"],
+  ["hubspotemail.net", "/e2t/o"],
+  ["facebook.com", "/tr"],
+  ["google-analytics.com", ""],
+  ["doubleclick.net", ""],
+  ["bat.bing.com", ""],
+  ["mailtrack.io", ""],
+  ["mailstat.us", ""],
+  ["getnotify.com", ""],
+  ["emltrk.com", ""],
+  ["readnotify.com", ""],
+  ["bananatag.com", ""],
+  ["yesware.com", ""],
+];
+
+function isTrackingParam(name: string): boolean {
+  const n = name.toLowerCase();
+  return n.startsWith("utm_") || TRACKING_PARAMS.has(n);
+}
+
+/** The link without tracking parameters. Everything else, byte for byte, stays. */
+export function cleanUrl(url: string): string {
+  if (!/^https?:/i.test(url.trim())) return url;
+  const q = url.indexOf("?");
+  if (q < 0) return url;
+  const hash = url.indexOf("#");
+  if (hash >= 0 && hash < q) return url;
+  const end = hash < 0 ? url.length : hash;
+  const kept = url.slice(q + 1, end).split("&").filter((p) => p && !isTrackingParam(p.split("=")[0]));
+  const query = kept.length ? `?${kept.join("&")}` : "";
+  return url.slice(0, q) + query + url.slice(end);
+}
+
+function dimension(v: string | null | undefined): number | null {
+  const m = v?.match(/^\s*(\d+(?:\.\d+)?)\s*(?:px)?\s*$/i);
+  return m ? Number(m[1]) : null;
+}
+
+function styleValue(style: string, prop: string): string | null {
+  const m = style.match(new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([^;]+)`, "i"));
+  return m ? m[1].trim() : null;
+}
+
+/** A remote image that is there to be counted: tiny, hidden, or from a tracking host. */
+export function isTrackerImage(img: Element): boolean {
+  const src = img.getAttribute("src") ?? "";
+  if (!/^\s*https?:/i.test(src)) return false;
+  const style = img.getAttribute("style") ?? "";
+  if (img.hasAttribute("hidden")) return true;
+  if (/^none$/i.test(styleValue(style, "display") ?? "") || /^hidden$/i.test(styleValue(style, "visibility") ?? "")) return true;
+  const w = dimension(styleValue(style, "width")) ?? dimension(img.getAttribute("width"));
+  const h = dimension(styleValue(style, "height")) ?? dimension(img.getAttribute("height"));
+  if (w === 0 || h === 0 || (w !== null && h !== null && w <= 1 && h <= 1)) return true;
+  try {
+    const u = new URL(src.trim());
+    return TRACKER_HOSTS.some(
+      ([host, path]) =>
+        (u.hostname === host || u.hostname.endsWith(`.${host}`)) &&
+        (path === "" || u.pathname === path || u.pathname.startsWith(`${path}/`) || u.pathname.startsWith(`${path}.`)),
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** HTML for the iframe's srcdoc. */
 export function srcdoc(html: string, imagesOn: boolean): string {
+  return prepareMail(html, imagesOn).doc;
+}
+
+/** The iframe's document, and how many trackers were left out of it: pixels removed, links cleaned. */
+export function prepareMail(html: string, imagesOn: boolean): { doc: string; trackers: number } {
+  let trackers = 0;
   const remote = imagesOn ? " https: http:" : "";
   const csp = [
     "default-src 'none'",
@@ -16,21 +98,31 @@ export function srcdoc(html: string, imagesOn: boolean): string {
     `font-src data:${remote}`,
   ].join("; ");
   const purify = DOMPurify();
-  if (!imagesOn) {
-    // Drop remote images instead of showing broken ones; the CSP above
-    // would block them anyway.
-    purify.addHook("afterSanitizeAttributes", (node) => {
-      if (node.tagName === "IMG" && /^\s*https?:/i.test(node.getAttribute("src") ?? "")) {
+  purify.addHook("afterSanitizeAttributes", (node) => {
+    if (node.tagName === "IMG" && /^\s*https?:/i.test(node.getAttribute("src") ?? "")) {
+      // Pixels go even when images are allowed. With images off the rest go
+      // too, instead of showing broken ones; the CSP above would block them.
+      if (isTrackerImage(node)) {
+        trackers++;
+        node.remove();
+      } else if (!imagesOn) {
         node.remove();
       }
-    });
-  }
+    } else if (node.tagName === "A" && node.hasAttribute("href")) {
+      const href = node.getAttribute("href") ?? "";
+      const cleaned = cleanUrl(href);
+      if (cleaned !== href) {
+        trackers++;
+        node.setAttribute("href", cleaned);
+      }
+    }
+  });
   const clean = purify.sanitize(html, {
     WHOLE_DOCUMENT: true,
     FORBID_TAGS: ["form", "input", "button", "textarea", "select", "meta", "link", "base"],
     FORBID_ATTR: ["srcset"],
   });
-  return `<!doctype html><html><head><meta charset="utf-8">
+  const doc = `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <style>
   html { color-scheme: light; }
@@ -39,6 +131,7 @@ export function srcdoc(html: string, imagesOn: boolean): string {
   img { max-width: 100%; height: auto; }
   a { color: #1e66f5; }
 </style></head><body>${bodyOf(clean)}</body></html>`;
+  return { doc, trackers };
 }
 
 /** The inside of <body>, plus any <style> from <head>, of a whole document. */

@@ -15,22 +15,45 @@ internal val mailSafelist: Safelist =
         .addAttributes(":all", "style", "class", "id", "align", "valign", "bgcolor", "background", "width", "height", "dir", "lang", "title", "border", "cellpadding", "cellspacing", "role")
         .addAttributes("font", "color", "face", "size")
         .addAttributes("td", "nowrap")
+        .addAttributes("img", "hidden")
         .addAttributes("hr", "color", "size")
         .addProtocols("img", "src", "data")
         .removeProtocols("a", "href", "ftp")
 
+/** The document for the WebView, and how many trackers were left out of it: pixels removed, links cleaned. */
+class MailDocument(val html: String, val trackers: Int)
+
 /** The whole document for the WebView. */
-fun mailDocument(html: String, imagesOn: Boolean): String {
+fun mailDocument(html: String, imagesOn: Boolean): String = prepareMail(html, imagesOn).html
+
+fun prepareMail(html: String, imagesOn: Boolean): MailDocument {
     val dirty = Jsoup.parse(html)
     // The cleaner only reads the body; styles usually sit in the head.
     dirty.head().select("style").reversed().forEach { dirty.body().prependChild(it) }
     val clean: Document = Cleaner(mailSafelist).clean(dirty)
     clean.outputSettings().prettyPrint(false)
-    if (!imagesOn) clean.select("img").filter { it.attr("src").trim().startsWith("http", ignoreCase = true) }.forEach { it.remove() }
+    var trackers = 0
+    // Pixels go even when images are allowed. With images off the rest go too.
+    clean.select("img").filter { it.attr("src").trim().startsWith("http", ignoreCase = true) }.forEach {
+        if (isTrackerImage(it)) {
+            trackers++
+            it.remove()
+        } else if (!imagesOn) {
+            it.remove()
+        }
+    }
+    clean.select("a[href]").forEach {
+        val href = it.attr("href")
+        val cleaned = cleanUrl(href)
+        if (cleaned != href) {
+            trackers++
+            it.attr("href", cleaned)
+        }
+    }
     fixContrast(clean, imagesOn)
     val remote = if (imagesOn) " https: http:" else ""
     val csp = "default-src 'none'; style-src 'unsafe-inline'; img-src data:$remote; font-src data:$remote; upgrade-insecure-requests"
-    return """<!doctype html><html><head><meta charset="utf-8">
+    return MailDocument("""<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="$csp">
 <meta name="viewport" content="width=device-width">
 <style>
@@ -38,7 +61,7 @@ html { color-scheme: light; }
 body { margin: 0; padding: 16px; font: 15px/1.5 sans-serif; color: #4c4f69; background: #eff1f5; overflow-wrap: anywhere; }
 img { max-width: 100%; height: auto; }
 a { color: #1e66f5; }
-</style></head><body>${clean.body().html()}</body></html>"""
+</style></head><body>${clean.body().html()}</body></html>""", trackers)
 }
 
 /** A link loft hands to the browser or mail app. Never intent: or other apps' schemes. */

@@ -24,17 +24,17 @@ class DemoActivity : ComponentActivity() {
         val messages = parseMessages("me@acme.example", JSONObject(json))
         setContent {
             LoftTheme {
-                var imagesOff by remember { mutableStateOf(emptySet<String>()) }
+                var imagesOn by remember { mutableStateOf(emptySet<String>()) }
                 ConversationScreen(
                     row = row,
                     account = AccountRow("me@acme.example", "Acme", 0, 0),
                     place = "1 of 7",
                     conversation = Conversation(messages),
-                    imagesOff = imagesOff,
+                    imagesOn = imagesOn,
                     snackbar = remember { SnackbarHostState() },
                     onBack = ::finish,
                     onRetry = {},
-                    onImages = { sender, on -> imagesOff = if (on) imagesOff - sender else imagesOff + sender },
+                    onImages = { sender, on -> imagesOn = if (on) imagesOn + sender else imagesOn - sender },
                     onLink = {},
                     onAttachment = {},
                     onSave = {},

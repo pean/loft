@@ -52,7 +52,8 @@ private const val CHIP_COLOURS = 6
 /** Seconds between conversations fetched ahead, which stays well under Gmail's quota. */
 private const val PREFETCH_EVERY = 3_000L
 
-private const val IMAGES_OFF = "images_off"
+// Not "images_off": choices from before images were off by default are dropped on purpose.
+private const val IMAGES_ON = "images_on"
 
 /** How long an action waits before it goes to Gmail, which is how long Undo can still cancel it. */
 private const val UNDO_MS = 8_000L
@@ -399,8 +400,8 @@ constructor(
     val conversation = MutableStateFlow(Conversation())
     private var loading: Job? = null
 
-    /** Senders whose images are turned off, by address. */
-    val imagesOff = MutableStateFlow(prefs.getStringSet(IMAGES_OFF, emptySet())!!.toSet())
+    /** Senders whose remote images are allowed, by address. Everyone else's stay off. */
+    val imagesOn = MutableStateFlow(prefs.getStringSet(IMAGES_ON, emptySet())!!.toSet())
 
     fun open(row: ThreadRow) {
         loading?.cancel()
@@ -543,8 +544,8 @@ constructor(
     }
 
     fun setImages(sender: String, on: Boolean) {
-        imagesOff.value = if (on) imagesOff.value - sender else imagesOff.value + sender
-        prefs.edit { putStringSet(IMAGES_OFF, imagesOff.value) }
+        imagesOn.value = if (on) imagesOn.value + sender else imagesOn.value - sender
+        prefs.edit { putStringSet(IMAGES_ON, imagesOn.value) }
     }
 
     private fun startOutside(intent: Intent, nothing: String) {
@@ -556,7 +557,7 @@ constructor(
     }
 
     fun openLink(url: String) {
-        if (openable(url)) startOutside(Intent(Intent.ACTION_VIEW, url.trim().toUri()), "No app opens this link")
+        if (openable(url)) startOutside(Intent(Intent.ACTION_VIEW, cleanUrl(url.trim()).toUri()), "No app opens this link")
     }
 
     /** Downloads an attachment and hands it to the app that opens its kind. */

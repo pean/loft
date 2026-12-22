@@ -174,7 +174,7 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
         val account = state.accounts.firstOrNull { it.email == row.account }
         if (account != null) {
             val conversation by vm.conversation.collectAsStateWithLifecycle()
-            val imagesOff by vm.imagesOff.collectAsStateWithLifecycle()
+            val imagesOn by vm.imagesOn.collectAsStateWithLifecycle()
             LaunchedEffect(row.account, row.id, row.historyId) { vm.load(row) }
             MoveSheet(vm, state, moving, onClose = { moving = null }, onMoved = vm::close)
             ConversationScreen(
@@ -182,7 +182,7 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
                 account = account,
                 place = if (at >= 0) "${at + 1} of ${state.threads.size}" else "",
                 conversation = conversation,
-                imagesOff = imagesOff,
+                imagesOn = imagesOn,
                 snackbar = snackbar,
                 onBack = vm::close,
                 onRetry = { vm.load(row) },

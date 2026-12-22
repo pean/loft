@@ -33,7 +33,7 @@ const SECTIONS: [string, [string, string][]][] = [
     ["Ctrl-e / Ctrl-y", "Scroll"],
     ["Ctrl-f / Ctrl-b", "A screen down / up, from the list too"],
     ["Space", "A screen down"],
-    ["i", "Images off / on for the sender"],
+    ["i", "Remote images on / off for the sender"],
     ["O", "Open the message's attachments"],
     ["D", "Download all attachments"],
     ["B", "Open in Gmail"],

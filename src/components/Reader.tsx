@@ -2,10 +2,10 @@
 // to a line, the selected one outlined.
 import { useEffect, useMemo, useRef } from "react";
 import type { Attachment, Conversation, Message } from "../api";
-import { fileSize, fixContrast, linkify, messageDate, openable, srcdoc } from "../mail";
+import { cleanUrl, fileSize, fixContrast, linkify, messageDate, openable, prepareMail } from "../mail";
 import { Icon } from "./Icon";
 
-export function Reader({ conversation, subject, chip, open, focused, imagesOff, reading, onToggle, onFocus,
+export function Reader({ conversation, subject, chip, open, focused, imagesAllowed, reading, onToggle, onFocus,
   onOpenLink, onOpenAttachment, onDownloadAll, hasDraft, onContinueDraft, onReply, onForward, scrollRef }: {
   conversation: Conversation | null;
   /** Shown while the conversation loads. */
@@ -13,7 +13,7 @@ export function Reader({ conversation, subject, chip, open, focused, imagesOff, 
   chip: { text: string; color?: string } | null;
   open: Set<string>;
   focused: number;
-  imagesOff: Set<string>;
+  imagesAllowed: Set<string>;
   /** Keys go to the reader (l or Enter), not the list. */
   reading: boolean;
   onToggle: (id: string) => void;
@@ -75,7 +75,7 @@ export function Reader({ conversation, subject, chip, open, focused, imagesOff, 
                 )}
                 {isOpen && (
                   <>
-                    <Body message={m} imagesOn={!imagesOff.has(m.fromEmail)} onOpenLink={onOpenLink} />
+                    <Body message={m} imagesOn={imagesAllowed.has(m.fromEmail)} onOpenLink={onOpenLink} />
                     {m.attachments.length > 0 && (
                       <div className="files">
                         {m.attachments.map((a) => (
@@ -114,17 +114,28 @@ function Body({ message, imagesOn, onOpenLink }: {
 }) {
   if (message.html) return <HtmlBody html={message.html} imagesOn={imagesOn} onOpenLink={onOpenLink} />;
   const text = message.text ?? message.snippet;
+  const pieces = linkify(text);
+  const trackers = pieces.filter((p) => "link" in p && cleanUrl(p.link) !== p.link).length;
   return (
-    <div className="plain">
-      {linkify(text).map((p, i) =>
-        "link" in p ? (
-          <a key={i} href={p.link} data-tip={p.link} onClick={(e) => { e.preventDefault(); onOpenLink(p.link); }}>{p.link}</a>
-        ) : (
-          <span key={i}>{p.text}</span>
-        ),
-      )}
-    </div>
+    <>
+      <div className="plain">
+        {pieces.map((p, i) =>
+          "link" in p ? (
+            <a key={i} href={p.link} data-tip={cleanUrl(p.link)} onClick={(e) => { e.preventDefault(); onOpenLink(p.link); }}>{p.link}</a>
+          ) : (
+            <span key={i}>{p.text}</span>
+          ),
+        )}
+      </div>
+      <Blocked count={trackers} />
+    </>
   );
+}
+
+/** A quiet note of what loft kept out of the mail. */
+function Blocked({ count }: { count: number }) {
+  if (!count) return null;
+  return <div className="blocked">Blocked {count} {count === 1 ? "tracker" : "trackers"}</div>;
 }
 
 /** Sanitised HTML in a script-free iframe, grown to its content's height. */
@@ -134,7 +145,7 @@ function HtmlBody({ html, imagesOn, onOpenLink }: {
   onOpenLink: (url: string) => void;
 }) {
   const frame = useRef<HTMLIFrameElement | null>(null);
-  const doc = useMemo(() => srcdoc(html, imagesOn), [html, imagesOn]);
+  const { doc, trackers } = useMemo(() => prepareMail(html, imagesOn), [html, imagesOn]);
   const linkRef = useRef(onOpenLink);
   linkRef.current = onOpenLink;
 
@@ -191,5 +202,10 @@ function HtmlBody({ html, imagesOn, onOpenLink }: {
 
   // allow-same-origin without allow-scripts: loft can measure and listen to
   // the document, the mail itself can run nothing.
-  return <iframe ref={frame} className="html" title="Message" sandbox="allow-same-origin" srcDoc={doc} onLoad={onLoad} />;
+  return (
+    <>
+      <iframe ref={frame} className="html" title="Message" sandbox="allow-same-origin" srcDoc={doc} onLoad={onLoad} />
+      <Blocked count={trackers} />
+    </>
+  );
 }
