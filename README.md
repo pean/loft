@@ -10,29 +10,7 @@
 > A personal tool. It does what I need and is shared in case it's useful to
 > someone else. Expect rough edges.
 
-## What it does
-
-Both apps have the same goal: every message landed somewhere, with as little
-effort as possible, and nothing left in flight.
-
-- **One inbox.** Mail from all your Gmail accounts in one list, each
-  conversation marked with its account.
-- **Quick triage.** One key or one gesture per action, and undo instead of
-  confirmation dialogs.
-- **Gmail underneath.** Labels, stars, drafts and search are Gmail's own, so
-  everything matches what you see there.
-- **Little to set up.** Add your accounts and go; there is no settings screen.
-
-The macOS app does all of this today, and the Android app nearly all of it.
-
-| App | What it is | |
-| --- | --- | --- |
-| **macOS** | The full client, keyboard first | [macOS app](#macos-app) |
-| **Android** | Triage, mailboxes, search and writing on the phone | [Android app](#android-app) |
-
-Both need the [shared setup](#setup) first. loft talks only to Google.
-
-## Screenshots
+## Showcase
 
 ### macOS
 
@@ -57,6 +35,28 @@ The screenshots use made-up mail: `mise run screenshots` retakes them.
 The drawer is the app itself; the other pictures are the design. All of them
 show made-up mail.
 
+## What it does
+
+Both apps have the same goal: every message landed somewhere, with as little
+effort as possible, and nothing left in flight.
+
+- **One inbox.** Mail from all your Gmail accounts in one list, each
+  conversation marked with its account.
+- **Quick triage.** One key or one gesture per action, and undo instead of
+  confirmation dialogs.
+- **Gmail underneath.** Labels, stars, drafts and search are Gmail's own, so
+  everything matches what you see there.
+- **Little to set up.** Add your accounts and go; there is no settings screen.
+
+The macOS app does all of this today, and the Android app nearly all of it.
+
+| App | What it is | |
+| --- | --- | --- |
+| **macOS** | The full client, keyboard first | [macOS app](#macos-app) |
+| **Android** | Triage, mailboxes, search and writing on the phone | [Android app](#android-app) |
+
+Both need the [shared setup](#setup) first. loft talks only to Google.
+
 ## Privacy
 
 Privacy is an ambition for loft, on both apps: it shouldn't expose you to
@@ -72,29 +72,6 @@ about you collected. It isn't all there yet.
   and the like) are removed from links when you open them. Even when images
   are allowed, tracking pixels (tiny or hidden images, and images from known
   open-tracking hosts) are dropped. The reader says how many it blocked.
-
-## Setup
-
-Both apps use one Google project, and it serves all your accounts. You do this
-once:
-
-1. In console.cloud.google.com, create a project and enable the **Gmail API**.
-2. **Google Auth Platform → Get started**: audience **External**.
-3. **Audience → Publish app**. In testing mode, tokens expire after 7 days.
-
-Each app then needs its own client in that project; its section says how.
-
-loft asks for one scope, `gmail.modify`: read, label, draft and send, but
-never delete for good. Google counts it as restricted, so your own,
-unverified client shows "Google hasn't verified this app" at sign-in. That's
-expected for a personal client: choose **Advanced → Go to loft**.
-
-Install [mise](https://mise.jdx.dev), then let it fetch the tools both apps
-are built with:
-
-```fish
-mise install
-```
 
 ## macOS app
 
@@ -346,6 +323,29 @@ other. Set the repository secrets once with the commands `mise run android:keyst
 loft keeps the inbox, its conversations and your account names in its own
 storage on the phone. Attachments you open are kept in its cache. Google Play services handles sign-in, so loft doesn't store tokens.
 Removing an account deletes its mail from the phone and gives up loft's access to it.
+
+## Setup
+
+Both apps use one Google project, and it serves all your accounts. You do this
+once:
+
+1. In console.cloud.google.com, create a project and enable the **Gmail API**.
+2. **Google Auth Platform → Get started**: audience **External**.
+3. **Audience → Publish app**. In testing mode, tokens expire after 7 days.
+
+Each app then needs its own client in that project; its section says how.
+
+loft asks for one scope, `gmail.modify`: read, label, draft and send, but
+never delete for good. Google counts it as restricted, so your own,
+unverified client shows "Google hasn't verified this app" at sign-in. That's
+expected for a personal client: choose **Advanced → Go to loft**.
+
+Install [mise](https://mise.jdx.dev), then let it fetch the tools both apps
+are built with:
+
+```fish
+mise install
+```
 
 ## Development
 
