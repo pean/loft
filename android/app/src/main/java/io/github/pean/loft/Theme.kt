@@ -1,0 +1,23 @@
+package io.github.pean.loft
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+
+@Composable
+fun LoftTheme(content: @Composable () -> Unit) {
+    // Dark only, like the desktop app, in the wallpaper's colours.
+    MaterialTheme(colorScheme = dynamicDarkColorScheme(LocalContext.current), content = content)
+}
+
+internal val StarYellow = Color(0xFFF9E2AF)
+
+/** An account's colour, Catppuccin Mocha's pastels: pink, teal, then colours that are not swipe actions. */
+private val AccountPastels = listOf(0xFFF5C2E7, 0xFF94E2D5, 0xFFFAB387, 0xFF89DCEB, 0xFFB4BEFE, 0xFFF2CDCD).map { Color(it) }
+
+/** Text on a solid pastel, for the drawer's avatars. */
+internal val AvatarText = Color(0xFF11111B)
+
+internal fun accountPastel(index: Int): Color = AccountPastels[Math.floorMod(index, AccountPastels.size)]
