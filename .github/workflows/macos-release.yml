@@ -59,8 +59,8 @@ jobs:
             echo "PRERELEASE=--prerelease" >> "$GITHUB_ENV"
           fi
       # Signed with our own certificate (mise run release:cert), not an Apple one: macOS still
-      # asks before it opens the app the first time, but every build is the same signer, so the
-      # Keychain's "Always Allow" survives updates. Without the secrets the app is signed ad hoc.
+      # asks before it opens the app the first time, and asks about the Keychain once per build,
+      # since "Always Allow" only lasts across updates with an Apple team. Without the secrets the app is signed ad hoc.
       - name: certificate
         timeout-minutes: 5
         env:
