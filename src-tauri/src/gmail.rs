@@ -4,6 +4,8 @@
 use futures::stream::{self, StreamExt};
 use serde::{Deserialize, Serialize};
 
+use crate::address::{self, display_name};
+
 const API: &str = "https://gmail.googleapis.com/gmail/v1/users/me";
 /// Conversations fetched per account for the inbox.
 pub const PAGE: usize = 50;
@@ -90,18 +92,6 @@ impl Message {
     }
 }
 
-/// `"Anna Lind" <anna@x.se>` → `Anna Lind`; a bare address stays as is.
-pub fn display_name(from: &str) -> String {
-    let from = from.trim();
-    if let Some((name, _)) = from.split_once('<') {
-        let name = name.trim().trim_matches('"').trim();
-        if !name.is_empty() {
-            return name.to_string();
-        }
-    }
-    from.trim_matches(|c| c == '<' || c == '>').to_string()
-}
-
 pub fn summarize(account: &str, t: &Thread) -> Option<ThreadSummary> {
     // Drafts are part of the thread but not of the conversation you read.
     let sent: Vec<&Message> = t.messages.iter().filter(|m| !m.has("DRAFT")).collect();
@@ -122,7 +112,7 @@ pub fn summarize(account: &str, t: &Thread) -> Option<ThreadSummary> {
         .iter()
         .find(|m| !m.has("SENT"))
         .and_then(|m| m.header("From"))
-        .map(crate::message::address)
+        .map(address::email)
         .unwrap_or_default();
     Some(ThreadSummary {
         id: t.id.clone(),
@@ -890,14 +880,6 @@ mod tests {
     #[test]
     fn empty_thread_is_skipped() {
         assert!(summarize("a@b", &thread(r#"{"id":"x"}"#)).is_none());
-    }
-
-    #[test]
-    fn display_names() {
-        assert_eq!(display_name("\"Anna Lind\" <anna@x.se>"), "Anna Lind");
-        assert_eq!(display_name("Bo Ek <bo@x.se>"), "Bo Ek");
-        assert_eq!(display_name("<bo@x.se>"), "bo@x.se");
-        assert_eq!(display_name("bo@x.se"), "bo@x.se");
     }
 
     #[test]

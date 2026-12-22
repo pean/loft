@@ -4,6 +4,8 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
+use crate::address;
+
 pub struct Outgoing<'a> {
     pub from: &'a str,
     /// Your name as Gmail sends it; empty sends the bare address.
@@ -38,59 +40,15 @@ fn word(s: &str) -> String {
 /// An address list as typed ("Anna Lind <a@x.se>, b@y.se"), with
 /// non-ASCII names encoded and the addresses left alone.
 pub fn addresses(list: &str) -> String {
-    split(list)
+    address::split(list, &[';'])
         .iter()
-        .map(|a| match (a.rfind('<'), a.rfind('>')) {
-            (Some(s), Some(e)) if s < e => {
-                let name = a[..s].trim().trim_matches('"').trim();
-                let addr = a[s + 1..e].trim();
-                if name.is_empty() {
-                    addr.to_string()
-                } else if name.is_ascii() {
-                    format!("\"{}\" <{addr}>", name.replace('"', ""))
-                } else {
-                    format!("{} <{addr}>", word(name))
-                }
-            }
-            _ => a.trim().to_string(),
+        .map(|a| match address::parts(a) {
+            ("", addr) => addr.to_string(),
+            (name, addr) if name.is_ascii() => format!("\"{}\" <{addr}>", name.replace('"', "")),
+            (name, addr) => format!("{} <{addr}>", word(name)),
         })
         .collect::<Vec<_>>()
         .join(", ")
-}
-
-/// Splits on commas and semicolons outside quotes and angle brackets.
-fn split(list: &str) -> Vec<String> {
-    let (mut out, mut cur) = (Vec::new(), String::new());
-    let (mut quoted, mut angle) = (false, false);
-    for c in list.chars() {
-        match c {
-            '"' => quoted = !quoted,
-            '<' => angle = true,
-            '>' => angle = false,
-            ',' | ';' if !quoted && !angle => {
-                out.push(std::mem::take(&mut cur));
-                continue;
-            }
-            _ => {}
-        }
-        cur.push(c);
-    }
-    out.push(cur);
-    out.into_iter()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .collect()
-}
-
-/// The bare addresses in a list, lowercased.
-pub fn emails(list: &str) -> Vec<String> {
-    split(list)
-        .iter()
-        .map(|a| match (a.rfind('<'), a.rfind('>')) {
-            (Some(s), Some(e)) if s < e => a[s + 1..e].trim().to_ascii_lowercase(),
-            _ => a.trim().to_ascii_lowercase(),
-        })
-        .collect()
 }
 
 fn base64_lines(bytes: &[u8]) -> String {
@@ -362,11 +320,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_addresses() {
-        assert_eq!(
-            emails("\"Ek, Bo\" <Bo@X.se>; anna@x.se"),
-            ["bo@x.se", "anna@x.se"]
-        );
+    fn guesses_types() {
         assert_eq!(guess_type("a.PDF"), "application/pdf");
     }
 }

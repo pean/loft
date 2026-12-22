@@ -148,6 +148,12 @@ impl Config {
     pub fn account(&self, email: &str) -> Option<&Account> {
         self.accounts.iter().find(|a| a.email == email)
     }
+
+    /// The account, or why a command can't use it.
+    pub fn require(&self, email: &str) -> Result<&Account, String> {
+        self.account(email)
+            .ok_or_else(|| format!("{email} is not in the config"))
+    }
 }
 
 #[cfg(test)]

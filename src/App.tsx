@@ -1,50 +1,29 @@
 import { cleanUrl } from "./mail";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { api, type Account, type AppView, type Attachment, type Conversation, type Draft, type Inbox, type Label, type Thread } from "./api";
+import { api, type Account, type AppView, type Attachment, type Conversation, type Inbox, type Label, type Thread } from "./api";
+import { applyLocal, revertLocal, sameKey, type Part, type Undo } from "./cache";
+import { useStatus } from "./useStatus";
+import { useComposer } from "./useComposer";
+import { SCROLL_STEP, useConversation } from "./useConversation";
 import { groupColors } from "./format";
-import { applyFlags, ARCHIVE, findLabel, groupByOp, INBOX_LABEL, inverse, key, moveOp, remove, removesFrom, restore, selectAfterRemove, visible, type Op } from "./inbox";
+import { ARCHIVE, findLabel, groupByOp, INBOX_LABEL, inverse, key, moveOp, selectAfterRemove, visible, type Op } from "./inbox";
 import { bindKeys } from "./keymap";
-import { Icon } from "./components/Icon";
 import { ALL_STARRED, Sidebar, type Mailbox, type SidebarKeys } from "./components/Sidebar";
 import { ThreadList } from "./components/ThreadList";
-import { Status, type ErrorLine, type Note } from "./components/Status";
+import { Status, type ErrorLine } from "./components/Status";
 import { Reader } from "./components/Reader";
 import { Tooltip } from "./components/Tooltip";
 import { Picker, type Pick as PickResult } from "./components/Picker";
 import { CheatSheet } from "./components/CheatSheet";
 import { Composer } from "./components/Composer";
+import { TitleBar } from "./components/TitleBar";
+import { Toolbar } from "./components/Toolbar";
 import bird from "./assets/bird.png";
-import { forwardDraft, isEmpty, newDraft, render, replyDraft } from "./compose";
+import { forwardDraft, newDraft, replyDraft } from "./compose";
 
-const NOTE_MS = 4000;
-/** Wait before loading a conversation, so j/k through the list stays cheap. */
-const SHOW_DELAY_MS = 150;
 /** Like Gmail: a conversation on screen this long counts as read. */
 const READ_AFTER_MS = 3000;
-const SCROLL_STEP = 60;
-/** What Space and Ctrl-f leave of the last screen in view. */
-const PAGE_OVERLAP = 60;
-
-/** A row that left a list, and where it was, so undo can put it back. */
-interface Removed {
-  qkey: QueryKey;
-  thread: Thread;
-  index: number;
-}
-
-/** Conversations that one op applies to alike, with what left the lists. */
-interface Part {
-  targets: Thread[];
-  op: Op;
-  removed: Removed[];
-}
-
-interface Undo {
-  targets: Thread[];
-  parts: Part[];
-  verb: string;
-}
 
 /** A triage action as meant, so `.` repeats the result, not a toggle. */
 type Action =
@@ -58,17 +37,6 @@ type PickerState =
   | { mode: "move"; account: string; targets: Thread[] }
   | { mode: "go"; account: string };
 
-/** Autosave to Drafts after this long without typing. */
-const AUTOSAVE_MS = 5000;
-
-interface Compose {
-  draft: Draft;
-  focus: "to" | "body";
-  /** The selection when it opened: moving away from it closes and saves. */
-  anchor: string | null;
-}
-
-const sameKey = (a: QueryKey, b: QueryKey) => JSON.stringify(a) === JSON.stringify(b);
 /** Rows moved by Ctrl-d / Ctrl-u. */
 const HALF_PAGE = 8;
 
@@ -129,8 +97,8 @@ export function App() {
     setReading(false);
   };
   const [selected, setSelected] = useState<string | null>(null);
-  const [note, setNote] = useState<Note | null>(null);
-  const [failures, setFailures] = useState<ErrorLine[]>([]);
+  const status = useStatus();
+  const { note, notify, failures, fail, clearFailure } = status;
   const [signingIn, setSigningIn] = useState<string | null>(null);
   const undoStack = useRef<Undo[]>([]);
   /** The last triage action, for `.` to repeat on what's selected now. */
@@ -142,9 +110,6 @@ export function App() {
   // and which one is selected.
   const reading = pane === "reader";
   const setReading = (r: boolean) => setPane(r ? "reader" : "list");
-  const [openMsgs, setOpenMsgs] = useState<Set<string>>(new Set());
-  const [focusMsg, setFocusMsg] = useState(0);
-  const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const accounts = useMemo(() => new Map((view?.accounts ?? []).map((a) => [a.email, a] as [string, Account])), [view]);
   const colors = useMemo(() => groupColors((view?.accounts ?? []).map((a) => a.group)), [view]);
@@ -209,109 +174,17 @@ export function App() {
 
   const current = threads.find((t) => key(t) === selected) ?? null;
 
-  // The conversation on screen: loaded once the selection rests, and again
-  // only when the thread changes (new message).
-  const [shown, setShown] = useState<Thread | null>(null);
-  useEffect(() => {
-    const t = setTimeout(() => setShown(current), SHOW_DELAY_MS);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current?.account, current?.id, current?.date, current?.count]);
-  const conversationQuery = useQuery({
-    queryKey: ["thread", shown?.account, shown?.id, shown?.date, shown?.count],
-    queryFn: () => api.thread(shown!),
-    enabled: !!shown,
-    staleTime: Infinity,
-    retry: false,
-  });
-  const conversation: Conversation | null =
-    current && conversationQuery.data?.id === current.id && conversationQuery.data.account === current.account
-      ? conversationQuery.data
-      : null;
-
-  // A newly shown conversation opens its unread messages and the newest one.
-  useEffect(() => {
-    if (!conversation) return;
-    const ms = conversation.messages;
-    const open = new Set(ms.filter((m) => m.unread).map((m) => m.id));
-    if (ms.length) open.add(ms[ms.length - 1].id);
-    setOpenMsgs(open);
-    const firstUnread = ms.findIndex((m) => m.unread);
-    setFocusMsg(firstUnread >= 0 ? firstUnread : Math.max(0, ms.length - 1));
-    scrollRef.current?.scrollTo?.({ top: 0 });
-  }, [conversation?.id, conversation?.account]);
+  const reader = useConversation(current);
+  const { shown, conversation, scrollRef } = reader;
+  const conversationQuery = reader.query;
+  const openMsgs = reader.open;
+  const focusMsg = reader.focused;
+  const setFocusMsg = reader.setFocused;
 
   const imagesQuery = useQuery({ queryKey: ["imagesAllowed"], queryFn: api.imagesAllowed, staleTime: Infinity });
   const imagesAllowed = useMemo(() => new Set(imagesQuery.data ?? []), [imagesQuery.data]);
 
-  useEffect(() => {
-    if (!note) return;
-    const t = setTimeout(() => setNote(null), NOTE_MS);
-    return () => clearTimeout(t);
-  }, [note]);
-
-  const fail = useCallback((id: string, text: string, action?: ErrorLine["action"]) => {
-    setFailures((f) => [...f.filter((x) => x.id !== id), { id, text, action }]);
-  }, []);
-  const clearFailure = (id: string) => setFailures((f) => f.filter((x) => x.id !== id));
-
   // ---- Triage: one engine for archive, delete, star, unread and labels ----
-
-  /** Every list in the cache that a change can touch, with the label it shows. */
-  function lists(): { qkey: QueryKey; label: string; account?: string }[] {
-    const out: { qkey: QueryKey; label: string; account?: string }[] = [
-      { qkey: ["inbox"], label: "INBOX" },
-      { qkey: ["starred"], label: "STARRED" },
-    ];
-    for (const [qkey] of qc.getQueriesData<Thread[]>({ queryKey: ["label"] })) {
-      out.push({ qkey, account: qkey[1] as string, label: qkey[2] as string });
-    }
-    // search results stay through archive and labels, like in Gmail; only delete takes them out
-    for (const [qkey] of qc.getQueriesData<Inbox>({ queryKey: ["search"] })) out.push({ qkey, label: "" });
-    return out;
-  }
-  const inboxShaped = (qkey: QueryKey) => ["inbox", "starred", "search"].includes(qkey[0] as string);
-  const getList = (qkey: QueryKey): Thread[] | undefined =>
-    inboxShaped(qkey) ? qc.getQueryData<Inbox>(qkey)?.threads : qc.getQueryData<Thread[]>(qkey);
-  const setList = (qkey: QueryKey, list: Thread[]) =>
-    inboxShaped(qkey)
-      ? qc.setQueryData<Inbox>(qkey, (old) => (old ? { ...old, threads: list } : old))
-      : qc.setQueryData<Thread[]>(qkey, list);
-
-  /** Applies a change to the lists on screen; returns what left which list. */
-  function applyLocal(targets: Thread[], op: Op): Removed[] {
-    const removed: Removed[] = [];
-    for (const l of lists()) {
-      let list = getList(l.qkey);
-      if (!list) continue;
-      for (const t of targets) {
-        if (removesFrom(op, l.label) && (!l.account || l.account === t.account)) {
-          const r = remove(list, t);
-          if (r.index >= 0) {
-            removed.push({ qkey: l.qkey, thread: list[r.index], index: r.index });
-            list = r.list;
-          }
-        } else {
-          list = list.map((x) => (key(x) === key(t) ? applyFlags(x, op) : x));
-        }
-      }
-      setList(l.qkey, list);
-    }
-    return removed;
-  }
-
-  /** Takes a change back off the lists on screen. */
-  function revertLocal(targets: Thread[], op: Op, removed: Removed[]) {
-    const inv = inverse(op);
-    const want = new Set(targets.map(key));
-    for (const l of lists()) {
-      const list = getList(l.qkey);
-      if (list) setList(l.qkey, list.map((x) => (want.has(key(x)) ? applyFlags(x, inv) : x)));
-    }
-    for (const r of [...removed].reverse()) {
-      setList(r.qkey, restore(getList(r.qkey) ?? [], r.thread, r.index));
-    }
-  }
 
   const send = (targets: Thread[], op: Op) =>
     Promise.all(targets.map((t) => (op.kind === "trash" ? api.trash(t, op.back) : api.modifyLabels(t, op.add, op.remove))));
@@ -331,7 +204,7 @@ export function App() {
     const parts: Part[] = [];
     for (const g of groupByOp(targets, op)) {
       if (g.op.kind === "labels" && g.op.add.length === 0 && g.op.remove.length === 0) continue;
-      parts.push({ targets: g.targets, op: g.op, removed: applyLocal(g.targets, g.op) });
+      parts.push({ targets: g.targets, op: g.op, removed: applyLocal(qc, g.targets, g.op) });
     }
     if (parts.length === 0) return;
     const removed = parts.flatMap((p) => p.removed);
@@ -344,12 +217,12 @@ export function App() {
     const entry: Undo = { targets, parts, verb: verb ?? "" };
     if (verb) {
       undoStack.current.push(entry);
-      setNote({ id: Date.now(), text: `${verb} ${describe(targets)}`, undo: true });
+      notify(`${verb} ${describe(targets)}`, true);
     }
     try {
       await sendParts(parts, false);
     } catch (e) {
-      for (const p of parts) revertLocal(p.targets, p.op, p.removed);
+      for (const p of parts) revertLocal(qc, p.targets, p.op, p.removed);
       undoStack.current = undoStack.current.filter((u) => u !== entry);
       const what = verb ? verb.toLowerCase() : "update";
       fail(`op:${targets.map(key).join(",")}`, `Couldn't ${what === "update" ? "update" : `do that (${what})`} ${describe(targets)}: ${e}`);
@@ -359,13 +232,13 @@ export function App() {
   async function undo() {
     const u = undoStack.current.pop();
     if (!u) return;
-    for (const p of u.parts) revertLocal(p.targets, p.op, p.removed);
+    for (const p of u.parts) revertLocal(qc, p.targets, p.op, p.removed);
     setSelected(key(u.targets[0]));
-    setNote({ id: Date.now(), text: `Undone for ${describe(u.targets)}` });
+    notify(`Undone for ${describe(u.targets)}`);
     try {
       await sendParts(u.parts, true);
     } catch (e) {
-      for (const p of u.parts) applyLocal(p.targets, p.op);
+      for (const p of u.parts) applyLocal(qc, p.targets, p.op);
       fail(`undo:${u.targets.map(key).join(",")}`, `Couldn't undo: ${e}`);
     }
   }
@@ -384,7 +257,7 @@ export function App() {
     const at = viewLabel();
     if (at !== "TRASH" && at !== where) return false;
     const place = at === "TRASH" ? "the trash" : "the archive";
-    setNote({ id: Date.now(), text: `Already in ${place}. Move it out with m` });
+    notify(`Already in ${place}. Move it out with m`);
     return true;
   }
   const archiveOp: Op = { kind: "labels", add: [], remove: ["INBOX"] };
@@ -441,7 +314,7 @@ export function App() {
       }
       return n;
     });
-    setNote({ id: Date.now(), text: all ? `Unmarked ${same.length} from ${email}` : `Marked ${same.length} from ${email}` });
+    notify(all ? `Unmarked ${same.length} from ${email}` : `Marked ${same.length} from ${email}`);
   }
   function repeat() {
     if (lastAction.current) triage(lastAction.current);
@@ -509,112 +382,11 @@ export function App() {
     else setMailbox({ account: pk.account, label });
   }
 
-  // ---- Composer: saved to Gmail Drafts on close, on leaving, and while idle ----
+  // ---- Composer: see useComposer ----
 
-  const [compose, setComposeState] = useState<Compose | null>(null);
-  const [composeStatus, setComposeStatus] = useState("");
-  const composeRef = useRef<Compose | null>(null);
-  const setCompose = (c: Compose | null) => {
-    composeRef.current = c;
-    setComposeState(c);
-  };
-  const saving = useRef<Promise<unknown>>(Promise.resolve());
-  const autosave = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const composer = useComposer({ status, selection: () => latest.current.selected, leaveReader: () => setReading(false) });
+  const { compose, composeStatus, updateDraft, closeCompose, sendCompose, attach, startCompose } = composer;
   const myEmails = (view?.accounts ?? []).map((a) => a.email);
-
-  function updateDraft(patch: Partial<Draft>) {
-    const c = composeRef.current;
-    if (!c) return;
-    setCompose({ ...c, draft: { ...c.draft, ...patch } });
-    setComposeStatus("");
-    clearTimeout(autosave.current);
-    autosave.current = setTimeout(() => void saveDraft().catch(() => {}), AUTOSAVE_MS);
-  }
-
-  /** Saves what the composer holds now; one save at a time. */
-  function saveDraft(): Promise<void> {
-    const next = saving.current.catch(() => {}).then(async () => {
-      const c = composeRef.current;
-      if (!c || isEmpty(c.draft)) return;
-      setComposeStatus("Saving…");
-      const draft = c.draft;
-      const id = await api.saveDraft({ ...draft, html: render(draft.text) });
-      const now = composeRef.current;
-      if (now && now.draft === draft) setCompose({ ...now, draft: { ...draft, draftId: id } });
-      else if (now && now.draft.draftId === draft.draftId) setCompose({ ...now, draft: { ...now.draft, draftId: id } });
-      setComposeStatus("Saved to Drafts");
-    });
-    saving.current = next;
-    return next;
-  }
-
-  async function closeCompose() {
-    const c = composeRef.current;
-    if (!c) return;
-    clearTimeout(autosave.current);
-    if (isEmpty(c.draft)) {
-      setCompose(null);
-      return;
-    }
-    try {
-      await saveDraft();
-      setCompose(null);
-      clearFailure("draft");
-      setNote({ id: Date.now(), text: "Saved to Drafts" });
-      qc.invalidateQueries({ queryKey: ["inbox"] });
-    } catch (e) {
-      setComposeStatus("");
-      fail("draft", `Couldn't save the draft: ${e}`, { label: "Retry", run: () => void closeCompose(), tip: "Save to Drafts again" });
-    }
-  }
-
-  const sending = useRef(false);
-  async function sendCompose() {
-    if (sending.current) return;
-    sending.current = true;
-    try {
-      await sendOnce();
-    } finally {
-      sending.current = false;
-    }
-  }
-  async function sendOnce() {
-    clearTimeout(autosave.current);
-    await saving.current.catch(() => {});
-    const c = composeRef.current;
-    if (!c) return;
-    setComposeStatus("Sending…");
-    try {
-      await api.sendDraft({ ...c.draft, html: render(c.draft.text) });
-      setCompose(null);
-      setComposeStatus("");
-      clearFailure("send");
-      setNote({ id: Date.now(), text: `Sent "${c.draft.subject || "(no subject)"}"` });
-      qc.invalidateQueries({ queryKey: ["inbox"] });
-      qc.invalidateQueries({ queryKey: ["thread"] });
-    } catch (e) {
-      setComposeStatus("Not sent");
-      fail("send", `Couldn't send: ${e}. The draft is kept.`, { label: "Retry", run: () => void sendCompose(), tip: "Send again" });
-    }
-  }
-
-  async function attach() {
-    try {
-      const files = await api.pickFiles();
-      const c = composeRef.current;
-      if (c && files.length) updateDraft({ attachments: [...c.draft.attachments, ...files.map((f) => ({ kind: "file" as const, ...f }))] });
-    } catch (e) {
-      fail("attach", `Couldn't attach: ${e}`);
-    }
-  }
-
-  /** Opens the composer, saving one that's already open. */
-  async function startCompose(draft: Draft, focus: Compose["focus"]) {
-    if (composeRef.current) await closeCompose();
-    if (composeRef.current) return; // its save failed: keep it
-    setReading(false);
-    setCompose({ draft, focus, anchor: latest.current.selected });
-  }
 
   function composeNew() {
     const { mailbox, current, view } = latest.current;
@@ -633,7 +405,7 @@ export function App() {
     try {
       const d = await api.openDraft(t);
       if (d) void startCompose(d, "body");
-      else setNote({ id: Date.now(), text: "No draft found in this conversation" });
+      else notify("No draft found in this conversation");
     } catch (e) {
       fail("draft-open", `Couldn't open the draft: ${e}`);
     }
@@ -641,8 +413,7 @@ export function App() {
 
   // Moving to another conversation or mailbox closes the composer, saved.
   useEffect(() => {
-    const c = composeRef.current;
-    if (c && selected !== c.anchor) void closeCompose();
+    composer.closeUnlessAt(selected);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, mailbox]);
 
@@ -694,7 +465,7 @@ export function App() {
     mutationFn: ({ sender, on }: { sender: string; on: boolean }) => api.setImages(sender, on),
     onSuccess: (allowed, { sender, on }) => {
       qc.setQueryData(["imagesAllowed"], allowed);
-      setNote({ id: Date.now(), text: `Images ${on ? "on" : "off"} for ${sender}` });
+      notify(`Images ${on ? "on" : "off"} for ${sender}`);
     },
     onError: (e) => fail("images", `Couldn't save the images choice: ${e}`),
   });
@@ -710,22 +481,22 @@ export function App() {
   const downloadAll = useCallback((c: Conversation) => {
     const all = c.messages.flatMap((m) => m.attachments);
     if (all.length === 0) {
-      setNote({ id: Date.now(), text: "No attachments in this conversation" });
+      notify("No attachments in this conversation");
       return;
     }
-    setNote({ id: Date.now(), text: `Downloading ${all.length} ${all.length === 1 ? "file" : "files"}…` });
+    notify(`Downloading ${all.length} ${all.length === 1 ? "file" : "files"}…`);
     api.downloadAttachments(c.account, all).then(
-      (saved) => setNote({ id: Date.now(), text: `Saved ${saved.length === 1 ? saved[0] : `${saved.length} files`} to Downloads` }),
+      (saved) => notify(`Saved ${saved.length === 1 ? saved[0] : `${saved.length} files`} to Downloads`),
       (e) => fail("download", `Couldn't download the attachments: ${e}`),
     );
-  }, [fail]);
+  }, [fail, notify]);
 
   const reloadConfig = useCallback(async () => {
     const v = await api.reloadConfig();
     qc.setQueryData(["app"], v);
     qc.invalidateQueries({ queryKey: ["inbox"] });
-    setNote({ id: Date.now(), text: v.error ? "Config has an error" : "Config reloaded" });
-  }, [qc]);
+    notify(v.error ? "Config has an error" : "Config reloaded");
+  }, [qc, notify]);
 
   const signIn = useCallback(
     async (email: string) => {
@@ -755,12 +526,12 @@ export function App() {
   useEffect(
     () =>
       bindKeys(window, {
-        next: () => (inSidebar() ? sidebarKeys.current?.move(1) : latest.current.reading ? moveMessage(1) : move(1)),
-        prev: () => (inSidebar() ? sidebarKeys.current?.move(-1) : latest.current.reading ? moveMessage(-1) : move(-1)),
+        next: () => (inSidebar() ? sidebarKeys.current?.move(1) : latest.current.reading ? reader.move(1) : move(1)),
+        prev: () => (inSidebar() ? sidebarKeys.current?.move(-1) : latest.current.reading ? reader.move(-1) : move(-1)),
         first: () => (inSidebar() ? sidebarKeys.current?.jump(0) : jump(0)),
         last: () => (inSidebar() ? sidebarKeys.current?.jump(-1) : jump(-1)),
-        halfDown: () => (latest.current.reading ? scrollHalf(1) : move(HALF_PAGE)),
-        halfUp: () => (latest.current.reading ? scrollHalf(-1) : move(-HALF_PAGE)),
+        halfDown: () => (latest.current.reading ? reader.scrollHalf(1) : move(HALF_PAGE)),
+        halfUp: () => (latest.current.reading ? reader.scrollHalf(-1) : move(-HALF_PAGE)),
         back: () => {
           if (overlay.current) {
             setHelp(false);
@@ -788,8 +559,8 @@ export function App() {
             else setReading(true);
           }
         },
-        fold: (how) => (inSidebar() ? sidebarKeys.current?.fold(how) : foldMessage(how)),
-        foldAll: (open) => (inSidebar() ? sidebarKeys.current?.foldAll(open) : foldMessages(open)),
+        fold: (how) => (inSidebar() ? sidebarKeys.current?.fold(how) : reader.fold(how)),
+        foldAll: (open) => (inSidebar() ? sidebarKeys.current?.foldAll(open) : reader.foldAll(open)),
         search: () => {
           setReading(false);
           searchRef.current?.focus();
@@ -802,10 +573,10 @@ export function App() {
           if (a) setMailbox({ account: a.email });
         },
         goToLabel: () => openGoPicker(),
-        scrollDown: () => scrollRef.current?.scrollBy?.({ top: SCROLL_STEP }),
-        scrollUp: () => scrollRef.current?.scrollBy?.({ top: -SCROLL_STEP }),
-        pageDown: () => scrollPage(1),
-        pageUp: () => scrollPage(-1),
+        scrollDown: () => reader.scrollBy(SCROLL_STEP),
+        scrollUp: () => reader.scrollBy(-SCROLL_STEP),
+        pageDown: () => reader.scrollPage(1),
+        pageUp: () => reader.scrollPage(-1),
         images: () => toggleImages(),
         openInGmail: () => openInGmail(),
         openAttachments: () => {
@@ -847,34 +618,8 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [labelKeyList],
   );
-  function scrollHalf(d: number) {
-    const el = scrollRef.current;
-    if (el) el.scrollBy?.({ top: (d * el.clientHeight) / 2 });
-  }
-  /** A screen of the open message, keeping a little of the last one in view. */
-  /** za / zo / zc on the selected message. */
-  function foldMessage(how: "toggle" | "open" | "close") {
-    const m = latest.current.conversation?.messages[latest.current.focusMsg];
-    if (!m) return;
-    setOpenMsgs((o) => {
-      const n = new Set(o);
-      const open = how === "toggle" ? !n.has(m.id) : how === "open";
-      if (open) n.add(m.id);
-      else n.delete(m.id);
-      return n;
-    });
-  }
-  /** zR / zM: every message of the conversation open, or folded. */
-  function foldMessages(open: boolean) {
-    const ms = latest.current.conversation?.messages ?? [];
-    setOpenMsgs(new Set(open ? ms.map((m) => m.id) : []));
-  }
   function inSidebar() {
     return latest.current.pane === "sidebar";
-  }
-  function scrollPage(d: number) {
-    const el = scrollRef.current;
-    if (el) el.scrollBy?.({ top: d * Math.max(SCROLL_STEP, el.clientHeight - PAGE_OVERLAP) });
   }
   function move(d: number) {
     const { threads, selected } = latest.current;
@@ -883,25 +628,9 @@ export function App() {
     setSelected(key(threads[Math.max(0, Math.min(threads.length - 1, i + d))]));
   }
   function jump(i: number) {
-    const { threads, reading, conversation } = latest.current;
-    if (reading) {
-      const n = conversation?.messages.length ?? 0;
-      if (n) setFocusMsg(i < 0 ? n - 1 : i);
-      return;
-    }
-    if (threads.length) setSelected(key(threads.at(i)!));
-  }
-  function moveMessage(d: number) {
-    const n = latest.current.conversation?.messages.length ?? 0;
-    if (n) setFocusMsg((f) => Math.max(0, Math.min(n - 1, f + d)));
-  }
-  function toggleMessage(id: string) {
-    setOpenMsgs((o) => {
-      const n = new Set(o);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
-      return n;
-    });
+    const { threads, reading } = latest.current;
+    if (reading) reader.jump(i);
+    else if (threads.length) setSelected(key(threads.at(i)!));
   }
   /** Remote images allowed or not for the sender of the selected message, remembered. */
   function toggleImages() {
@@ -964,40 +693,8 @@ export function App() {
   return (
     <div className="app">
       <Tooltip />
-      <header className="titlebar" data-tauri-drag-region>
-        <button className="newmail" data-tip="New mail (c)" onClick={composeNew}>
-          <Icon name="pen" size={14} /> New mail
-        </button>
-        <span className="spacer" data-tauri-drag-region />
-        <div className={`search${search ? " active" : ""}`}>
-          <Icon name="search" size={14} />
-          <input ref={searchRef} aria-label="Search mail" placeholder="Search mail ( / )" value={searchText}
-            spellCheck={false}
-            onChange={(e) => setSearchText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                runSearch();
-              } else if (e.key === "Escape") {
-                e.preventDefault();
-                e.stopPropagation();
-                clearSearch();
-              }
-            }} />
-          {search && (
-            <button className="x" aria-label="Clear search" data-tip="Clear search (Esc)" onClick={clearSearch}>
-              <Icon name="close" size={12} />
-            </button>
-          )}
-        </div>
-        <span className="spacer" data-tauri-drag-region />
-        <button className="iconbtn" data-tip="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" onClick={() => setHelp(true)}>
-          <Icon name="help" size={15} />
-        </button>
-        <button className="iconbtn" data-tip="Reload config (Cmd-r)" aria-label="Reload config" onClick={reloadConfig}>
-          <Icon name="reload" size={15} />
-        </button>
-      </header>
+      <TitleBar searching={!!search} text={searchText} inputRef={searchRef} onText={setSearchText} onSearch={runSearch}
+        onClearSearch={clearSearch} onCompose={composeNew} onHelp={() => setHelp(true)} onReloadConfig={reloadConfig} />
 
       {view.error ? (
         <div className="notice">
@@ -1027,63 +724,16 @@ export function App() {
                 onRemoveAttachment={(i) => updateDraft({ attachments: compose.draft.attachments.filter((_, j) => j !== i) })}
                 actions={{ send: () => void sendCompose(), close: () => void closeCompose(), attach: () => void attach() }} />
             ) : (<>
-            <div className="toolbar" role="toolbar" aria-label="Conversation actions">
-              <button className="iconbtn" data-tip={`Archive${which} (a)`} aria-label="Archive" aria-disabled={!current}
-                onClick={() => triage({ kind: "archive" })}>
-                <Icon name="archive" color="var(--green)" />
-              </button>
-              <button className="iconbtn" data-tip={`Delete${which} (d)`} aria-label="Delete" aria-disabled={!current}
-                onClick={() => triage({ kind: "trash" })}>
-                <Icon name="trash" color="var(--red)" />
-              </button>
-              <button className="iconbtn" data-tip={`Move${which} to label (m)`} aria-label="Move to label" aria-disabled={!current}
-                onClick={openMovePicker}>
-                <Icon name="tag" color="var(--mauve)" />
-              </button>
-              <button className="iconbtn" data-tip={`${current?.starred ? "Unstar" : "Star"}${which} (s)`} aria-label="Star"
-                aria-disabled={!current} aria-pressed={current?.starred ?? undefined} onClick={toggleStar}>
-                <Icon name="star" color="var(--yellow)" fill={current?.starred ? "var(--yellow)" : "none"} />
-              </button>
-              <button className="iconbtn" data-tip={`Mark${which} ${current?.unread ? "read" : "unread"} (u)`} aria-label="Read or unread"
-                aria-disabled={!current} onClick={toggleUnread}>
-                <Icon name="unread" color="var(--blue)" />
-              </button>
-              <button className="iconbtn" data-tip="Undo (U)" aria-label="Undo" onClick={undo}>
-                <Icon name="undo" color="var(--subtext1)" />
-              </button>
-              <span className="sep" />
-              <button className="iconbtn" data-tip="Reply all (r)" aria-label="Reply all" aria-disabled={!conversation}
-                onClick={() => composeReply()}>
-                <Icon name="reply" color="var(--sky)" />
-              </button>
-              <button className="iconbtn" data-tip="Forward (f)" aria-label="Forward" aria-disabled={!conversation}
-                onClick={() => composeReply(undefined, true)}>
-                <Icon name="forward" color="var(--teal)" />
-              </button>
-              <span className="sep" />
-              <button className="iconbtn" aria-label="Images for this sender" aria-disabled={!focusedSender}
-                aria-pressed={focusedSender ? imagesAllowed.has(focusedSender) : undefined}
-                data-tip={focusedSender
-                  ? `Images ${imagesAllowed.has(focusedSender) ? "on" : "off"} for ${focusedSender}: turn ${imagesAllowed.has(focusedSender) ? "off" : "on"} (i)`
-                  : "Images on/off for this sender (i)"}
-                onClick={toggleImages}>
-                <Icon name={focusedSender && imagesAllowed.has(focusedSender) ? "image" : "imageOff"} color="var(--peach)" />
-              </button>
-              <button className="iconbtn" data-tip="Download all attachments to Downloads (D)" aria-label="Download all attachments"
-                aria-disabled={!conversation?.messages.some((m) => m.attachments.length)}
-                onClick={() => conversation && downloadAll(conversation)}>
-                <Icon name="download" color="var(--sky)" />
-              </button>
-              <button className="iconbtn" data-tip="Open in Gmail (B)" aria-label="Open in Gmail" aria-disabled={!current}
-                onClick={openInGmail}>
-                <Icon name="gmail" color="var(--lavender)" />
-              </button>
-            </div>
+            <Toolbar current={current} conversation={conversation} which={which} sender={focusedSender} imagesAllowed={imagesAllowed}
+              onArchive={() => triage({ kind: "archive" })} onTrash={() => triage({ kind: "trash" })} onMove={openMovePicker}
+              onStar={toggleStar} onUnread={toggleUnread} onUndo={undo}
+              onReply={() => composeReply()} onForward={() => composeReply(undefined, true)}
+              onImages={toggleImages} onDownloadAll={() => conversation && downloadAll(conversation)} onOpenInGmail={openInGmail} />
             {current ? (
               <Reader conversation={conversation} subject={current.subject}
                 chip={currentAccount ? { text: `${currentAccount.group} · ${currentAccount.name}`, color: colors.get(currentAccount.group) } : null}
                 open={openMsgs} focused={focusMsg} imagesAllowed={imagesAllowed} reading={reading}
-                onToggle={toggleMessage}
+                onToggle={reader.toggle}
                 onFocus={(i) => { setFocusMsg(i); setReading(true); }}
                 onOpenLink={openLink}
                 onOpenAttachment={(a) => openAttachment(current.account, a)}
