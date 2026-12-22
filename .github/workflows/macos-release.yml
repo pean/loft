@@ -33,7 +33,8 @@ concurrency: macos-release
 
 jobs:
   release:
-    runs-on: macos-latest
+    # an Intel Mac: GitHub often has no Apple Silicon one free, and the app is built for both anyway
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
