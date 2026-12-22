@@ -17,6 +17,8 @@
   Agreed exceptions: Android has no fold-all for the drawer (`zM`/`zR`) and no
   setting for how often it checks for mail; it refreshes on open, every minute
   while open, and on pull.
+- `docs/features.md` lists every feature with a column per client. A change to
+  a feature updates its row in the same commit.
 - Keys: one key per action, vim's where there is one. New keys go in
   `src/keymap.ts` and the `?` cheat sheet (`src/components/CheatSheet.tsx`).
 - Before committing: `mise run test` and `mise run lint` (or `npm test`,
