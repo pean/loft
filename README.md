@@ -32,6 +32,31 @@ The macOS app does all of this today, and the Android app nearly all of it.
 
 Both need the [shared setup](#setup) first. loft talks only to Google.
 
+## Screenshots
+
+### macOS
+
+![The unified inbox with a conversation open](docs/inbox.png)
+
+| | |
+| --- | --- |
+| ![HTML mail on its light card](docs/html-mail.png) | ![Replying in the Markdown composer](docs/composer.png) |
+| HTML mail, sanitised, on a light card | Replying in Markdown, with vim keys |
+| ![The composer's preview](docs/preview.png) | ![The ? cheat sheet](docs/shortcuts.png) |
+| `Cmd-p` previews what will be sent | `?` lists every key |
+
+The screenshots use made-up mail: `mise run screenshots` retakes them.
+
+### Android
+
+| | | | |
+| --- | --- | --- | --- |
+| ![The design of the unified inbox](docs/android-inbox.png) | ![The design of an open conversation](docs/android-conversation.png) | ![The design of the four swipe actions](docs/android-swipes.png) | ![The mailboxes drawer](docs/android-mailboxes.png) |
+| The unified inbox | Reading a conversation | Swipe to archive, move, delete or star | Mailboxes and labels |
+
+The drawer is the app itself; the other pictures are the design. All of them
+show made-up mail.
+
 ## Privacy
 
 Privacy is an ambition for loft, on both apps: it shouldn't expose you to
@@ -73,8 +98,6 @@ mise install
 
 ## macOS app
 
-![The unified inbox with a conversation open](docs/inbox.png)
-
 ### What the macOS app does
 
 - The unified inbox and All starred, and for each account its own inbox,
@@ -88,15 +111,6 @@ mise install
 - Search with Gmail's own syntax (`from:anna has:attachment`).
 
 `?` in the app lists every key. Most actions also have a button.
-
-| | |
-| --- | --- |
-| ![HTML mail on its light card](docs/html-mail.png) | ![Replying in the Markdown composer](docs/composer.png) |
-| HTML mail, sanitised, on a light card | Replying in Markdown, with vim keys |
-| ![The composer's preview](docs/preview.png) | ![The ? cheat sheet](docs/shortcuts.png) |
-| `Cmd-p` previews what will be sent | `?` lists every key |
-
-The screenshots use made-up mail: `mise run screenshots` retakes them.
 
 ### 1. Add a Google client
 
@@ -227,14 +241,6 @@ The composer only reads files you pick in the attach dialog.
 
 A native phone app in `android/`. It needs Android 17 (API 37). It doesn't use
 the Mac app's config: you add accounts in the app.
-
-| | | | |
-| --- | --- | --- | --- |
-| ![The design of the unified inbox](docs/android-inbox.png) | ![The design of an open conversation](docs/android-conversation.png) | ![The design of the four swipe actions](docs/android-swipes.png) | ![The mailboxes drawer](docs/android-mailboxes.png) |
-| The unified inbox | Reading a conversation | Swipe to archive, move, delete or star | Mailboxes and labels |
-
-The drawer is the app itself; the other pictures are the design. All of them
-show made-up mail.
 
 ### What the Android app does
 
