@@ -16,7 +16,7 @@ import { Icon } from "./Icon";
 
 const codeLine = Decoration.line({ class: "cm-codeblock" });
 
-/** Lines of a fenced or indented code block, so a block reads as one block, not as lines of text. */
+/** Lines of a fenced code block, so a block reads as one block, not as lines of text. */
 const codeBlocks = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet;
@@ -37,7 +37,7 @@ function build(view: EditorView): DecorationSet {
       from,
       to,
       enter: (n) => {
-        if (n.name !== "FencedCode" && n.name !== "CodeBlock") return;
+        if (n.name !== "FencedCode") return;
         const first = view.state.doc.lineAt(n.from).number;
         const last = view.state.doc.lineAt(n.to).number;
         for (let i = first; i <= last; i++) lines.push(i);

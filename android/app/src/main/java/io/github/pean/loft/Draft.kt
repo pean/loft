@@ -179,3 +179,28 @@ fun draftFromJson(j: JSONObject): Draft =
             DraftFile(f.getString("name"), f.getString("type"), f.getLong("size"), f.getString("copy"), gmail)
         },
     )
+
+/** The text ranges of fenced code blocks, fences included; an unclosed fence runs to the end, as in Markdown. */
+fun codeBlockRanges(text: String): List<IntRange> {
+    val out = mutableListOf<IntRange>()
+    var start = -1
+    var fence = ""
+    var pos = 0
+    for (line in text.split("\n")) {
+        val end = pos + line.length
+        val t = line.trimStart(' ')
+        if (start < 0) {
+            val m = Regex("^(`{3,}|~{3,})").find(t)
+            if (m != null && line.length - t.length <= 3 && !(m.value[0] == '`' && '`' in t.drop(m.value.length))) {
+                start = pos
+                fence = m.value
+            }
+        } else if (line.length - t.length <= 3 && t.trimEnd().let { c -> c.length >= fence.length && c.all { it == fence[0] } }) {
+            out += start until end
+            start = -1
+        }
+        pos = end + 1
+    }
+    if (start >= 0) out += start until text.length
+    return out
+}

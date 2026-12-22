@@ -70,13 +70,19 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -163,6 +169,7 @@ fun ComposerScreen(writing: Writing, accounts: List<AccountRow>, snackbar: Snack
                             textStyle = TextStyle(color = colors.onSurface, fontFamily = FontFamily.Monospace, fontSize = 14.sp, lineHeight = 22.sp),
                             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
                             cursorBrush = SolidColor(colors.primary),
+                            visualTransformation = remember(colors.surfaceVariant) { CodeBlocks(colors.surfaceVariant) },
                             decorationBox = { field -> Box(Modifier.padding(16.dp)) { field() } },
                         )
                     }
@@ -335,6 +342,17 @@ private fun Files(files: List<DraftFile>, enabled: Boolean, onRemove: (DraftFile
                 }
             }
         }
+    }
+}
+
+/** Shades fenced code blocks while you write, as the Mac editor does. */
+private class CodeBlocks(private val shade: Color) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val styled = buildAnnotatedString {
+            append(text)
+            for (r in codeBlockRanges(text.text)) addStyle(SpanStyle(background = shade), r.first, r.last + 1)
+        }
+        return TransformedText(styled, OffsetMapping.Identity)
     }
 }
 
