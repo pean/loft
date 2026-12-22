@@ -55,8 +55,8 @@ On macOS an action is a key; on Android it is a gesture. The keys are in the
 | --- | --- | --- | --- |
 | Archive, delete, star, mark unread | yes | yes | |
 | Move to a label | yes | yes | |
-| Move to a label with one key | yes (`M` + key, from the config) | gap | Android has recent labels in the move sheet; the config keys have no counterpart yet |
-| Repeat the last action | yes (`.`) | gap | |
+| Move to a label with one key | yes (`M` + key, from the config) | exception | The move sheet lists recent labels first; a fixed list would need settings |
+| Repeat the last action | yes (`.`) | exception | Swipes are already one gesture |
 | Undo | yes | yes | |
 | Mark several, mark all from a sender | yes | yes | |
 | Move mail out of Archive and Trash | yes | yes | |
