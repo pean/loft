@@ -1,0 +1,81 @@
+# Features
+
+What loft can do on each client, kept in the same commit as the change. It is
+the start of the manual, and it is how the parity rule in `AGENTS.md` is
+checked: an empty cell is a gap, and a gap is either built or turned into an
+agreed exception.
+
+Cells: **yes**, **gap** (not built yet), **exception** (agreed not to build,
+reason in the notes), **n/a**.
+
+On macOS an action is a key; on Android it is a gesture. The keys are in the
+`?` cheat sheet (`src/components/CheatSheet.tsx`).
+
+## Accounts
+
+| Feature | macOS | Android | Notes |
+| --- | --- | --- | --- |
+| Several Gmail accounts, one unified inbox | yes | yes | |
+| Add an account | yes (config file) | yes (Google's picker) | |
+| Rename an account | yes (config file) | yes (long press) | |
+| Remove an account | yes (config file) | yes (long press) | |
+| Sign in again when access is lost | yes | gap (PR 51) | |
+| Groups, with a shared colour | yes (config file) | gap (PR 51) | |
+| Account order | yes (config file) | gap (PR 51) | |
+| Colour per account on conversations | yes | yes | |
+
+## Mailboxes
+
+| Feature | macOS | Android | Notes |
+| --- | --- | --- | --- |
+| All inboxes, All starred | yes | yes | |
+| Inbox, Drafts, Sent, Starred, Archive, Trash per account | yes | yes | |
+| Your own labels | yes | yes | |
+| Go to a label by typing | yes (`gl`) | gap (PR 51) | |
+| Fold sections | yes | yes | |
+| Fold all sections | yes (`zM`, `zR`) | exception | Not asked for on the phone |
+| Unread counts | yes | yes | |
+
+## Reading
+
+| Feature | macOS | Android | Notes |
+| --- | --- | --- | --- |
+| Conversations with folded messages | yes | yes | |
+| HTML mail, images off per sender | yes | yes | |
+| Failed-authentication warning | yes | yes | |
+| Open or save attachments | yes | yes | |
+| Open in Gmail | yes | yes | |
+| Unread messages open, the rest fold | yes | yes | |
+
+## Triage
+
+| Feature | macOS | Android | Notes |
+| --- | --- | --- | --- |
+| Archive, delete, star, mark unread | yes | yes | |
+| Move to a label | yes | yes | |
+| Move to a label with one key | yes (`M` + key, from the config) | gap | Android has recent labels in the move sheet; the config keys have no counterpart yet |
+| Repeat the last action | yes (`.`) | gap | |
+| Undo | yes | yes | |
+| Mark several, mark all from a sender | yes | yes | |
+| Move mail out of Archive and Trash | yes | yes | |
+
+## Writing
+
+| Feature | macOS | Android | Notes |
+| --- | --- | --- | --- |
+| New mail, reply to everyone, forward | yes | yes | |
+| Markdown with preview | yes | yes | |
+| Attachments | yes | yes | |
+| Drafts saved while writing, continued later | yes | yes | |
+| Open a mailto link, share into loft | n/a | yes | |
+
+## Search and refresh
+
+| Feature | macOS | Android | Notes |
+| --- | --- | --- | --- |
+| Gmail search, in one account or all | yes | yes | |
+| Refresh on open and on request | yes (`R`) | yes (pull) | |
+| Check for mail every minute while open | yes | yes | No setting on Android: exception for how often |
+| Errors stay on screen with Retry | yes | gap (PR 51) | |
+| Reload the config | yes | n/a | There is no config file on Android |
+| Notifications | gap | gap | Neither client has them yet |
