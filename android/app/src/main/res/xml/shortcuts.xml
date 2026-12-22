@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="compose"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_compose"
+        android:shortcutShortLabel="@string/compose"
+        android:shortcutLongLabel="@string/compose">
+        <intent
+            android:action="android.intent.action.SENDTO"
+            android:data="mailto:"
+            android:targetClass="io.github.pean.loft.MainActivity"
+            android:targetPackage="io.github.pean.loft" />
+    </shortcut>
+</shortcuts>

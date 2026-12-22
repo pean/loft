@@ -489,6 +489,24 @@ constructor(
         }
     }
 
+    /** Another app asked for a mail: a mailto: link, Share, or the Compose shortcut. */
+    fun incoming(intent: Intent) {
+        val asked = incomingMail(intent) ?: return
+        viewModelScope.launch {
+            val accounts = withContext(Dispatchers.IO) { dao.accountList() }
+            if (accounts.isEmpty()) {
+                message.value = "Add an account to write mail"
+                return@launch
+            }
+            if (composer.writing.value != null) {
+                message.value = "Finish the mail you are writing first"
+                return@launch
+            }
+            composer.start(asked.draft.copy(account = accounts.singleOrNull()?.email))
+            attach(asked.files)
+        }
+    }
+
     /** Attaches files picked on the phone to the mail being written. */
     fun attach(uris: List<Uri>) {
         val resolver = getApplication<Application>().contentResolver
