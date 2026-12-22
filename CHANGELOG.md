@@ -23,6 +23,9 @@ landed. The headings under a day follow
 
 - Undoing an archive or a move no longer puts a conversation in the inbox if
   it wasn't there before, for example one you found by search or in a label.
+- A code block in a mail you write is one block: a shaded block in the
+  editor, in Preview and in the sent mail, instead of lines that looked like
+  plain text.
 
 ### Android
 
@@ -59,6 +62,8 @@ landed. The headings under a day follow
 
 #### Fixed
 
+- A code block in a mail you write is one block in Preview and in the sent
+  mail, not lines of plain text.
 - Light text in HTML mail is readable when the dark background it was made for
   is missing.
 

@@ -3,7 +3,8 @@
 // Cmd-Enter sends, Cmd-p previews, Cmd-Shift-a attaches, Cmd-w closes and
 // saves to Drafts. No dialogs.
 import { useEffect, useRef, useState } from "react";
-import { EditorView, keymap } from "@codemirror/view";
+import { Decoration, EditorView, ViewPlugin, keymap, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { syntaxTree } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { markdown } from "@codemirror/lang-markdown";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
@@ -12,6 +13,41 @@ import type { Account, Draft } from "../api";
 import { fileSize } from "../mail";
 import { render } from "../compose";
 import { Icon } from "./Icon";
+
+const codeLine = Decoration.line({ class: "cm-codeblock" });
+
+/** Lines of a fenced or indented code block, so a block reads as one block, not as lines of text. */
+const codeBlocks = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = build(view);
+    }
+    update(u: ViewUpdate) {
+      if (u.docChanged || u.viewportChanged) this.decorations = build(u.view);
+    }
+  },
+  { decorations: (v) => v.decorations },
+);
+
+function build(view: EditorView): DecorationSet {
+  const lines: number[] = [];
+  for (const { from, to } of view.visibleRanges) {
+    syntaxTree(view.state).iterate({
+      from,
+      to,
+      enter: (n) => {
+        if (n.name !== "FencedCode" && n.name !== "CodeBlock") return;
+        const first = view.state.doc.lineAt(n.from).number;
+        const last = view.state.doc.lineAt(n.to).number;
+        for (let i = first; i <= last; i++) lines.push(i);
+        return false;
+      },
+    });
+  }
+  const unique = [...new Set(lines)].sort((a, b) => a - b);
+  return Decoration.set(unique.map((i) => codeLine.range(view.state.doc.line(i).from)));
+}
 
 const theme = EditorView.theme(
   {
@@ -24,6 +60,7 @@ const theme = EditorView.theme(
     ".cm-fat-cursor": { background: "var(--rosewater) !important", color: "var(--base) !important" },
     ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: "var(--surface1) !important" },
     ".cm-panels": { backgroundColor: "var(--mantle)", color: "var(--subtext0)" },
+    ".cm-codeblock": { backgroundColor: "var(--surface0)" },
     ".cm-vim-panel": { padding: "2px 20px", fontFamily: "ui-monospace, monospace" },
   },
   { dark: true },
@@ -72,6 +109,7 @@ export function Composer({ draft, accounts, status, focus, onChange, onRemoveAtt
           ]),
           history(),
           markdown(),
+          codeBlocks,
           EditorView.lineWrapping,
           theme,
           EditorView.updateListener.of((u) => {
