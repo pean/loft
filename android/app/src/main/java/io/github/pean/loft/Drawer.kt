@@ -19,7 +19,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -64,7 +70,8 @@ private object MailboxIcons {
         }
 }
 
-/** Every mailbox: the two that span all accounts, then each account's own and its labels, in sections that fold. */
+/** Every mailbox: the two that span all accounts, then each group's accounts with their own and their labels, in sections that fold. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DrawerContent(
     accounts: List<AccountRow>,
@@ -73,16 +80,32 @@ fun DrawerContent(
     open: Mailbox,
     labels: Map<String, List<Label>>,
     folded: Set<String>,
+    /** Accounts that need signing in again. */
+    signedOut: Set<String>,
     onSelect: (Mailbox) -> Unit,
     onFold: (String) -> Unit,
     onRename: (String, String) -> Unit,
     onRemove: (String) -> Unit,
     onAdd: () -> Unit,
+    onSignIn: (String) -> Unit = {},
+    onGroup: (String, String) -> Unit = { _, _ -> },
+    onMove: (String, Int) -> Unit = { _, _ -> },
+    onRenameGroup: (String, String) -> Unit = { _, _ -> },
+    onMoveGroup: (String, Int) -> Unit = { _, _ -> },
 ) {
     var renaming by remember { mutableStateOf<AccountRow?>(null) }
     renaming?.let { a ->
         NameDialog("Rename account", a.email, a.name, onSave = { onRename(a.email, it); renaming = null }, onDismiss = { renaming = null })
     }
+    var grouping by remember { mutableStateOf<AccountRow?>(null) }
+    grouping?.let { a ->
+        GroupDialog(a, accounts.map { it.groupName }.filter { it.isNotEmpty() }.distinct(), onSave = { onGroup(a.email, it); grouping = null }, onDismiss = { grouping = null })
+    }
+    var renamingGroup by remember { mutableStateOf<String?>(null) }
+    renamingGroup?.let { g ->
+        NameDialog("Rename group", "Every account in $g moves to the new name.", g, onSave = { onRenameGroup(g, it); renamingGroup = null }, onDismiss = { renamingGroup = null })
+    }
+    var filter by remember { mutableStateOf("") }
 
     @Composable
     fun Entry(mailbox: Mailbox, height: Dp, indent: Dp, count: Int = 0, tint: Color? = null) {
@@ -98,51 +121,109 @@ fun DrawerContent(
         }
     }
 
+    @Composable
+    fun AccountSection(a: AccountRow, lead: Dp) {
+        val section = "a:${a.email}"
+        var menu by remember { mutableStateOf(false) }
+        Box {
+            DrawerRow(
+                a.name,
+                count = unread[a.email] ?: 0,
+                unfolded = section !in folded,
+                lead = lead,
+                onClick = { onFold(section) },
+                onLongClick = { menu = true },
+            ) {
+                Box(Modifier.size(28.dp).clip(CircleShape).background(accountPastel(a.hue)), contentAlignment = Alignment.Center) {
+                    Text(a.name.firstOrNull()?.uppercase() ?: "?", color = AvatarText, fontSize = 13.sp)
+                }
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                if (a.email in signedOut) DropdownMenuItem(text = { Text("Sign in again") }, onClick = { menu = false; onSignIn(a.email) })
+                DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; renaming = a })
+                DropdownMenuItem(text = { Text("Group…") }, onClick = { menu = false; grouping = a })
+                DropdownMenuItem(text = { Text("Move up") }, onClick = { menu = false; onMove(a.email, -1) })
+                DropdownMenuItem(text = { Text("Move down") }, onClick = { menu = false; onMove(a.email, 1) })
+                DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; onRemove(a.email) })
+            }
+        }
+        if (section !in folded) {
+            if (a.email in signedOut) {
+                DrawerRow("Sign in", colour = MaterialTheme.colorScheme.error, height = 48.dp, indent = 28.dp + lead, onClick = { onSignIn(a.email) })
+            }
+            mailboxesOf(a.email).forEach { Entry(it, 48.dp, 28.dp + lead, if (it.label == INBOX) unread[a.email] ?: 0 else 0) }
+            val own = labels[a.email].orEmpty()
+            if (own.isNotEmpty()) {
+                val labelSection = "l:${a.email}"
+                DrawerRow(
+                    "Labels",
+                    height = 48.dp,
+                    indent = 28.dp + lead,
+                    muted = true,
+                    unfolded = labelSection !in folded,
+                    onClick = { onFold(labelSection) },
+                )
+                if (labelSection !in folded) own.forEach { Entry(Mailbox(a.email, it.id, it.name), 48.dp, 28.dp + lead) }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+
     ModalDrawerSheet {
         Column(Modifier.padding(12.dp).fillMaxSize()) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 Text("loft", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp, 16.dp, 16.dp, 12.dp))
+                OutlinedTextField(
+                    filter,
+                    { filter = it },
+                    Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    placeholder = { Text("Find a mailbox or label") },
+                    singleLine = true,
+                    shape = CircleShape,
+                )
+                Spacer(Modifier.height(8.dp))
+                val wanted = filter.trim()
+                if (wanted.isNotEmpty()) {
+                    val found = accounts.flatMap { a ->
+                        (mailboxesOf(a.email) + labels[a.email].orEmpty().map { Mailbox(a.email, it.id, it.name) })
+                            .filter { it.name.contains(wanted, ignoreCase = true) }
+                            .map { a to it }
+                    }
+                    if (found.isEmpty()) Text("Nothing matches", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    found.forEach { (a, m) ->
+                        key(a.email + "/" + m.label) {
+                            Entry(m.copy(name = "${m.name} · ${a.name}"), 48.dp, 0.dp)
+                        }
+                    }
+                    return@Column
+                }
                 Entry(AllInboxes, 56.dp, 0.dp, unread.values.sum())
                 Entry(AllStarred, 56.dp, 0.dp, tint = StarYellow)
                 Spacer(Modifier.height(12.dp))
-                accounts.forEach { a ->
-                    key(a.email) {
-                        val section = "a:${a.email}"
+                sections(accounts).forEach { s ->
+                    if (s.group.isEmpty()) {
+                        s.accounts.forEach { key(it.email) { AccountSection(it, 0.dp) } }
+                        return@forEach
+                    }
+                    key("g:${s.group}") {
+                        val section = "g:${s.group}"
                         var menu by remember { mutableStateOf(false) }
                         Box {
                             DrawerRow(
-                                a.name,
-                                count = unread[a.email] ?: 0,
+                                s.group,
+                                count = s.accounts.sumOf { unread[it.email] ?: 0 },
+                                colour = accountPastel(s.accounts.first().hue),
                                 unfolded = section !in folded,
                                 onClick = { onFold(section) },
                                 onLongClick = { menu = true },
-                            ) {
-                                Box(Modifier.size(28.dp).clip(CircleShape).background(accountPastel(a.hue)), contentAlignment = Alignment.Center) {
-                                    Text(a.name.firstOrNull()?.uppercase() ?: "?", color = AvatarText, fontSize = 13.sp)
-                                }
-                            }
+                            )
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; renaming = a })
-                                DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; onRemove(a.email) })
+                                DropdownMenuItem(text = { Text("Rename group") }, onClick = { menu = false; renamingGroup = s.group })
+                                DropdownMenuItem(text = { Text("Move up") }, onClick = { menu = false; onMoveGroup(s.group, -1) })
+                                DropdownMenuItem(text = { Text("Move down") }, onClick = { menu = false; onMoveGroup(s.group, 1) })
                             }
                         }
-                        if (section !in folded) {
-                            mailboxesOf(a.email).forEach { Entry(it, 48.dp, 28.dp, if (it.label == INBOX) unread[a.email] ?: 0 else 0) }
-                            val own = labels[a.email].orEmpty()
-                            if (own.isNotEmpty()) {
-                                val labelSection = "l:${a.email}"
-                                DrawerRow(
-                                    "Labels",
-                                    height = 48.dp,
-                                    indent = 28.dp,
-                                    muted = true,
-                                    unfolded = labelSection !in folded,
-                                    onClick = { onFold(labelSection) },
-                                )
-                                if (labelSection !in folded) own.forEach { Entry(Mailbox(a.email, it.id, it.name), 48.dp, 28.dp) }
-                            }
-                            Spacer(Modifier.height(8.dp))
-                        }
+                        if (section !in folded) s.accounts.forEach { key(it.email) { AccountSection(it, 12.dp) } }
                     }
                 }
             }
@@ -154,6 +235,32 @@ fun DrawerContent(
     }
 }
 
+/** Sets an account's group: one of the existing groups, a new name, or none. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GroupDialog(account: AccountRow, groups: List<String>, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(account.groupName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Group for ${account.name}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Accounts in a group are listed together and share a colour. Leave it empty for no group.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(name, { name = it }, label = { Text("Group") }, singleLine = true)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    groups.forEach { g -> FilterChip(selected = name == g, onClick = { name = g }, label = { Text(g) }) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(name) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DrawerRow(
@@ -163,6 +270,8 @@ private fun DrawerRow(
     count: Int = 0,
     height: Dp = 56.dp,
     indent: Dp = 0.dp,
+    /** Extra space at the start, for an account inside a group. */
+    lead: Dp = 0.dp,
     muted: Boolean = false,
     colour: Color = Color.Unspecified,
     /** Set on a section's header: whether it is open. */
@@ -174,8 +283,8 @@ private fun DrawerRow(
     Surface(
         shape = CircleShape,
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-        modifier = Modifier.padding(start = indent).fillMaxWidth().height(height).clip(CircleShape)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = if (onLongClick != null) "Rename or remove" else null)
+        modifier = Modifier.padding(start = indent + lead).fillMaxWidth().height(height).clip(CircleShape)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = if (onLongClick != null) "More" else null)
             .semantics { if (unfolded != null) stateDescription = if (unfolded) "Expanded" else "Collapsed" },
     ) {
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
