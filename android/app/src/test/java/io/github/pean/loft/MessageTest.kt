@@ -65,7 +65,8 @@ class MessageTest {
         assertTrue(on.contains(".lead{color:#205030}"))
         assertTrue(on.contains("bgcolor=\"#eeeeee\""))
         assertTrue(on.contains("https://rail.example/book"))
-        assertTrue(on.contains("https://track.example/p.gif"))
+        // The pixel goes even when images are on.
+        assertFalse(on.contains("track.example"))
         assertTrue(on.contains("data:image/png;base64,"))
         assertTrue(on.contains("img-src data: https: http:;"))
         val off = mailDocument(html, imagesOn = false)

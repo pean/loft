@@ -30,7 +30,7 @@ const press = (key: string, shiftKey = false) =>
   });
 const row = (name: RegExp) => screen.queryByRole("option", { name });
 let archiveFails: boolean;
-let imagesOff: string[];
+let imagesAllowed: string[];
 let sendFails: boolean;
 let inboxResult: () => Inbox | Promise<Inbox>;
 let cached: Inbox;
@@ -93,11 +93,11 @@ function setup() {
         return c;
       }
       case "mark_read": return null;
-      case "images_off": return imagesOff;
+      case "images_allowed": return imagesAllowed;
       case "set_images": {
         const { sender, on } = args as { sender: string; on: boolean };
-        imagesOff = on ? imagesOff.filter((s) => s !== sender) : [...imagesOff, sender];
-        return imagesOff;
+        imagesAllowed = on ? [...imagesAllowed, sender] : imagesAllowed.filter((s) => s !== sender);
+        return imagesAllowed;
       }
       case "open_in_gmail": return null;
       case "search": return { threads: [thread("t7", "Old invoice", 500)], problems: [] };
@@ -119,7 +119,7 @@ describe("App", () => {
   beforeEach(() => {
     calls = [];
     archiveFails = false;
-    imagesOff = [];
+    imagesAllowed = [];
     sendFails = false;
     inboxResult = undefined as unknown as typeof inboxResult;
     cached = { threads: [], problems: [] };
@@ -191,14 +191,14 @@ describe("App", () => {
     await waitFor(() => expect(row(/Offsite venue/)?.getAttribute("aria-selected")).toBe("true"));
   });
 
-  it("i turns images off for the selected message's sender, and B opens Gmail", async () => {
+  it("i allows remote images for the selected message's sender, and B opens Gmail", async () => {
     setup();
     await screen.findByText("One note on hiring.");
     await press("i");
-    await waitFor(() => expect(calls).toContainEqual(["set_images", { sender: "bo@x.se", on: false }]));
-    expect(await screen.findByText("Images off for bo@x.se")).toBeTruthy();
-    await press("i");
     await waitFor(() => expect(calls).toContainEqual(["set_images", { sender: "bo@x.se", on: true }]));
+    expect(await screen.findByText("Images on for bo@x.se")).toBeTruthy();
+    await press("i");
+    await waitFor(() => expect(calls).toContainEqual(["set_images", { sender: "bo@x.se", on: false }]));
     await press("B", true);
     expect(calls).toContainEqual(["open_in_gmail", { account: "me@acme.example", thread: "t1" }]);
   });

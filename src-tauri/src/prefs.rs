@@ -1,5 +1,5 @@
-//! Choices loft remembers for you that aren't config: which senders have
-//! images turned off. Kept in `~/.local/state/loft/images.json`.
+//! Choices loft remembers for you that aren't config: which senders may
+//! show remote images. Kept in `~/.local/state/loft/images.json`.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -8,9 +8,11 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Images {
-    /// Lowercased sender addresses. Images are on for everyone else.
+    /// Lowercased sender addresses. Remote images are off for everyone else.
+    /// Files from before images were off by default only have `off`, which
+    /// is ignored on purpose: nobody starts out allowed.
     #[serde(default)]
-    pub off: BTreeSet<String>,
+    pub allowed: BTreeSet<String>,
 }
 
 pub fn default_path() -> PathBuf {
@@ -48,7 +50,7 @@ pub fn save_folded(path: &Path, keys: &[String]) -> Result<(), String> {
 }
 
 impl Images {
-    /// A missing or unreadable file means images on for everyone.
+    /// A missing or unreadable file means images off for everyone.
     pub fn load(path: &Path) -> Images {
         std::fs::read_to_string(path)
             .ok()
@@ -59,9 +61,9 @@ impl Images {
     pub fn set(&mut self, sender: &str, on: bool) {
         let s = sender.trim().to_ascii_lowercase();
         if on {
-            self.off.remove(&s);
+            self.allowed.insert(s);
         } else {
-            self.off.insert(s);
+            self.allowed.remove(&s);
         }
     }
 
@@ -81,17 +83,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn remembers_senders_with_images_off() {
+    fn remembers_senders_with_images_allowed() {
         let dir = std::env::temp_dir().join(format!("loft-prefs-{}", std::process::id()));
         let path = dir.join("loft/images.json");
         assert_eq!(Images::load(&path), Images::default());
         let mut p = Images::default();
-        p.set("News@Shop.example", false);
-        p.set("anna@x.se", false);
+        p.set("News@Shop.example", true);
         p.set("anna@x.se", true);
+        p.set("anna@x.se", false);
         p.save(&path).unwrap();
         let back = Images::load(&path);
-        assert_eq!(back.off.iter().collect::<Vec<_>>(), ["news@shop.example"]);
+        assert_eq!(
+            back.allowed.iter().collect::<Vec<_>>(),
+            ["news@shop.example"]
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn old_images_off_choices_are_dropped() {
+        let dir = std::env::temp_dir().join(format!("loft-prefs-old-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("images.json");
+        std::fs::write(&path, r#"{"off":["news@shop.example"]}"#).unwrap();
+        assert_eq!(Images::load(&path), Images::default());
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

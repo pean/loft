@@ -678,10 +678,17 @@ async fn cached_thread(
     })
 }
 
-/// Senders with images turned off.
+/// Senders whose remote images are allowed.
 #[tauri::command]
-fn images_off(state: State<'_, AppState>) -> Vec<String> {
-    state.images.lock().unwrap().off.iter().cloned().collect()
+fn images_allowed(state: State<'_, AppState>) -> Vec<String> {
+    state
+        .images
+        .lock()
+        .unwrap()
+        .allowed
+        .iter()
+        .cloned()
+        .collect()
 }
 
 #[tauri::command]
@@ -702,7 +709,7 @@ fn set_images(state: State<'_, AppState>, sender: String, on: bool) -> Result<Ve
     let mut images = state.images.lock().unwrap();
     images.set(&sender, on);
     images.save(&state.images_path)?;
-    Ok(images.off.iter().cloned().collect())
+    Ok(images.allowed.iter().cloned().collect())
 }
 
 /// Whether a navigation leaves loft: a web or mail link, not the app's own
@@ -983,7 +990,7 @@ pub fn run() {
             create_label,
             label_threads,
             thread,
-            images_off,
+            images_allowed,
             set_images,
             open_link,
             open_in_gmail,

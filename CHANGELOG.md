@@ -7,6 +7,18 @@ landed. The headings under a day follow
 
 ## 2026-12-22
 
+### macOS
+
+#### Changed
+
+- Remote images are off until you allow them for a sender (`i`), and that
+  choice sticks. Earlier "images off" choices are gone: every sender starts
+  blocked.
+- Tracking parameters (`utm_*`, `fbclid`, `gclid` and the like) are removed
+  from links when you open them.
+- Tracking pixels are dropped even when images are allowed, and the reader
+  notes how many trackers it blocked.
+
 ### Android
 
 #### Added
@@ -32,6 +44,13 @@ landed. The headings under a day follow
 - Folded messages show when they have attachments, and when the sender may not
   be who they say.
 - A draft no longer moves its conversation up the list or adds to its count.
+- Remote images are off until you allow them for a sender, in the
+  conversation's menu, and that choice sticks. Earlier "images off" choices
+  are gone: every sender starts blocked.
+- Tracking parameters (`utm_*`, `fbclid`, `gclid` and the like) are removed
+  from links when you open them.
+- Tracking pixels are dropped even when images are allowed, and the
+  conversation notes how many trackers it blocked.
 
 #### Fixed
 

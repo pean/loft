@@ -40,11 +40,13 @@ about you collected. It isn't all there yet.
 
 - **Today:** neither app has analytics or telemetry. The only network traffic
   is to Gmail's API. HTML mail can't run scripts, and remote fonts and
-  styles are blocked. Remote images currently load by default; you can turn
-  them off per sender.
-- **Next (#18):** remote images off by default, tracking parameters removed
-  from links, tracking pixels dropped even when images are allowed, and a
-  note in the reader of what was blocked.
+  styles are blocked.
+- **Remote images are off.** Nothing is fetched from the internet for a mail
+  until you allow images for its sender, and that choice sticks per sender.
+- **Trackers are kept out.** Tracking parameters (`utm_*`, `fbclid`, `gclid`
+  and the like) are removed from links when you open them. Even when images
+  are allowed, tracking pixels (tiny or hidden images, and images from known
+  open-tracking hosts) are dropped. The reader says how many it blocked.
 
 ## Setup
 
@@ -80,7 +82,7 @@ mise install
 - Triage from the keyboard: archive, delete, star, read/unread, move to a
   label, bulk marks, and undo for all of it. No confirmation dialogs.
 - Gmail-style conversations. HTML mail is sanitised and shown in a frame
-  that can't run scripts. `i` turns images off for a sender, and it stays off.
+  that can't run scripts. `i` allows remote images for a sender, and it stays allowed.
 - A Markdown composer with vim keys: new mail, reply to everyone, forward,
   attachments, drafts saved to Gmail.
 - Search with Gmail's own syntax (`from:anna has:attachment`).
@@ -238,7 +240,7 @@ Today:
 - The unified inbox, or one account's, with unread and starred conversations
   marked. It's kept on the phone, so it shows at once and offline.
 - Conversations, with HTML mail, inline images and attachments. The menu opens
-  one in Gmail, saves all its attachments, and turns images off for a sender.
+  one in Gmail, saves all its attachments, and allows images for a sender.
 - Swipes to archive, move, delete or star, with undo, and bulk triage with a
   long press.
 - All starred, and each account's Drafts, Sent, Starred, Archive, Trash and

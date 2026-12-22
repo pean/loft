@@ -64,7 +64,7 @@ export interface Message {
   id: string;
   /** Display name, or "me". */
   from: string;
-  /** Lowercased address: images on/off is remembered by it. */
+  /** Lowercased address: allowing remote images is remembered by it. */
   fromEmail: string;
   to: string;
   cc: string;
@@ -134,7 +134,7 @@ export const api = {
   createLabel: (account: string, name: string) => invoke<Label>("create_label", { account, name }),
   labelThreads: (account: string, label: string) => invoke<Thread[]>("label_threads", { account, label }),
   thread: (t: Ref) => invoke<Conversation>("thread", { account: t.account, thread: t.id }),
-  imagesOff: () => invoke<string[]>("images_off"),
+  imagesAllowed: () => invoke<string[]>("images_allowed"),
   setImages: (sender: string, on: boolean) => invoke<string[]>("set_images", { sender, on }),
   openLink: (url: string) => invoke<void>("open_link", { url }),
   openInGmail: (t: Ref) => invoke<void>("open_in_gmail", { account: t.account, thread: t.id }),

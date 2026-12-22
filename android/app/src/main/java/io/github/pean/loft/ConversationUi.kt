@@ -86,8 +86,8 @@ fun ConversationScreen(
     /** Where it is in the list, like "1 of 7". */
     place: String,
     conversation: Conversation,
-    /** Sender addresses with images turned off. */
-    imagesOff: Set<String>,
+    /** Sender addresses whose remote images are allowed. */
+    imagesOn: Set<String>,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
@@ -117,7 +117,7 @@ fun ConversationScreen(
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
-                ConversationBar(place, messages.orEmpty(), imagesOff, row.starred, onBack, onImages, { onLink(gmailUrl(row.account, row.id)) }, onSave, onArchive, onDelete, onMove, onStar, onUnread, onInbox)
+                ConversationBar(place, messages.orEmpty(), imagesOn, row.starred, onBack, onImages, { onLink(gmailUrl(row.account, row.id)) }, onSave, onArchive, onDelete, onMove, onStar, onUnread, onInbox)
             },
         ) { padding ->
             Column(
@@ -141,7 +141,7 @@ fun ConversationScreen(
                             key(m.id) {
                                 val open = folds[m.id] ?: (i == messages.lastIndex || m.id in conversation.unread)
                                 if (open) {
-                                    OpenMessage(m, account, m.fromEmail !in imagesOff, { folds[m.id] = false }, onLink, onAttachment, { onReply(m) }, { onForward(m) })
+                                    OpenMessage(m, account, m.fromEmail in imagesOn, { folds[m.id] = false }, onLink, onAttachment, { onReply(m) }, { onForward(m) })
                                 } else {
                                     FoldedMessage(m, m.id in conversation.unread) { folds[m.id] = true }
                                 }
@@ -165,7 +165,7 @@ fun ConversationScreen(
 private fun ConversationBar(
     place: String,
     messages: List<Message>,
-    imagesOff: Set<String>,
+    imagesOn: Set<String>,
     starred: Boolean,
     onBack: () -> Unit,
     onImages: (String, Boolean) -> Unit,
@@ -187,7 +187,7 @@ private fun ConversationBar(
         ) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to the list") }
             Text(place, Modifier.weight(1f), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            // Only HTML mail has images to turn off.
+            // Only HTML mail has images.
             val senders = messages.filter { it.html != null }.distinctBy { it.fromEmail }
             val attachments = messages.flatMap { it.attachments }
             var menu by remember { mutableStateOf(false) }
@@ -202,10 +202,10 @@ private fun ConversationBar(
                         )
                     }
                     senders.forEach { m ->
-                        val off = m.fromEmail in imagesOff
+                        val on = m.fromEmail in imagesOn
                         DropdownMenuItem(
-                            text = { Text(if (off) "Show images from ${m.from}" else "Turn off images from ${m.from}") },
-                            onClick = { menu = false; onImages(m.fromEmail, off) },
+                            text = { Text(if (on) "Turn off images from ${m.from}" else "Show images from ${m.from}") },
+                            onClick = { menu = false; onImages(m.fromEmail, !on) },
                         )
                     }
                 }
@@ -338,6 +338,7 @@ private fun AttachmentChip(a: Attachment, onClick: () -> Unit) {
 
 @Composable
 private fun PlainBody(text: String, onLink: (String) -> Unit) {
+    val trackers = remember(text) { linkRanges(text).count { cleanUrl(text.substring(it)) != text.substring(it) } }
     val link = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary))
     val open by rememberUpdatedState(onLink)
     val body = remember(text, link) {
@@ -351,13 +352,27 @@ private fun PlainBody(text: String, onLink: (String) -> Unit) {
         }
     }
     SelectionContainer(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { Text(body, fontSize = 15.sp, lineHeight = 22.sp) }
+    BlockedNote(trackers)
+}
+
+/** A quiet note of what loft kept out of the mail. */
+@Composable
+private fun BlockedNote(count: Int) {
+    if (count == 0) return
+    Text(
+        "Blocked $count ${if (count == 1) "tracker" else "trackers"}",
+        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+        fontSize = 12.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** Sanitised HTML on a light card, as tall as the mail. Runs no scripts and opens nothing itself. */
 @SuppressLint("ClickableViewAccessibility")
 @Composable
 internal fun HtmlBody(html: String, imagesOn: Boolean, onLink: (String) -> Unit) {
-    val document = remember(html, imagesOn) { mailDocument(html, imagesOn) }
+    val prepared = remember(html, imagesOn) { prepareMail(html, imagesOn) }
+    val document = prepared.html
     val open by rememberUpdatedState(onLink)
     AndroidView(
         modifier = Modifier.fillMaxWidth(),
@@ -397,4 +412,5 @@ internal fun HtmlBody(html: String, imagesOn: Boolean, onLink: (String) -> Unit)
         },
         onRelease = { it.destroy() },
     )
+    BlockedNote(prepared.trackers)
 }

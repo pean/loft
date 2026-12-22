@@ -1,3 +1,4 @@
+import { cleanUrl } from "./mail";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { api, type Account, type AppView, type Attachment, type Conversation, type Draft, type Inbox, type Label, type Thread } from "./api";
@@ -237,8 +238,8 @@ export function App() {
     scrollRef.current?.scrollTo?.({ top: 0 });
   }, [conversation?.id, conversation?.account]);
 
-  const imagesQuery = useQuery({ queryKey: ["imagesOff"], queryFn: api.imagesOff, staleTime: Infinity });
-  const imagesOff = useMemo(() => new Set(imagesQuery.data ?? []), [imagesQuery.data]);
+  const imagesQuery = useQuery({ queryKey: ["imagesAllowed"], queryFn: api.imagesAllowed, staleTime: Infinity });
+  const imagesAllowed = useMemo(() => new Set(imagesQuery.data ?? []), [imagesQuery.data]);
 
   useEffect(() => {
     if (!note) return;
@@ -680,15 +681,15 @@ export function App() {
 
   const setImages = useMutation({
     mutationFn: ({ sender, on }: { sender: string; on: boolean }) => api.setImages(sender, on),
-    onSuccess: (off, { sender, on }) => {
-      qc.setQueryData(["imagesOff"], off);
+    onSuccess: (allowed, { sender, on }) => {
+      qc.setQueryData(["imagesAllowed"], allowed);
       setNote({ id: Date.now(), text: `Images ${on ? "on" : "off"} for ${sender}` });
     },
     onError: (e) => fail("images", `Couldn't save the images choice: ${e}`),
   });
 
   const openLink = useCallback((url: string) => {
-    api.openLink(url).catch((e) => fail("link", `Couldn't open the link: ${e}`));
+    api.openLink(cleanUrl(url)).catch((e) => fail("link", `Couldn't open the link: ${e}`));
   }, [fail]);
 
   const openAttachment = useCallback((account: string, a: Attachment) => {
@@ -733,7 +734,7 @@ export function App() {
 
   // Keys see the latest state through a ref, so they are bound once
   // (again when the config's label keys change).
-  const state = { search, threads, selected, current, conversation, reading, pane, focusMsg, imagesOff, marked, mailbox, viewKey,
+  const state = { search, threads, selected, current, conversation, reading, pane, focusMsg, imagesAllowed, marked, mailbox, viewKey,
     labels, labelKeys, accounts, view, reloadConfig, setImages, openAttachment, downloadAll };
   const latest = useRef(state);
   latest.current = state;
@@ -891,12 +892,12 @@ export function App() {
       return n;
     });
   }
-  /** Images on/off for the sender of the selected message, remembered. */
+  /** Remote images allowed or not for the sender of the selected message, remembered. */
   function toggleImages() {
-    const { conversation, focusMsg, imagesOff, setImages } = latest.current;
+    const { conversation, focusMsg, imagesAllowed, setImages } = latest.current;
     const m = conversation?.messages[focusMsg];
     if (!m?.fromEmail) return;
-    setImages.mutate({ sender: m.fromEmail, on: imagesOff.has(m.fromEmail) });
+    setImages.mutate({ sender: m.fromEmail, on: !imagesAllowed.has(m.fromEmail) });
   }
   function openInGmail() {
     const t = latest.current.current;
@@ -1050,12 +1051,12 @@ export function App() {
               </button>
               <span className="sep" />
               <button className="iconbtn" aria-label="Images for this sender" aria-disabled={!focusedSender}
-                aria-pressed={focusedSender ? imagesOff.has(focusedSender) : undefined}
+                aria-pressed={focusedSender ? imagesAllowed.has(focusedSender) : undefined}
                 data-tip={focusedSender
-                  ? `Images ${imagesOff.has(focusedSender) ? "off" : "on"} for ${focusedSender}: turn ${imagesOff.has(focusedSender) ? "on" : "off"} (i)`
+                  ? `Images ${imagesAllowed.has(focusedSender) ? "on" : "off"} for ${focusedSender}: turn ${imagesAllowed.has(focusedSender) ? "off" : "on"} (i)`
                   : "Images on/off for this sender (i)"}
                 onClick={toggleImages}>
-                <Icon name={focusedSender && imagesOff.has(focusedSender) ? "imageOff" : "image"} color="var(--peach)" />
+                <Icon name={focusedSender && imagesAllowed.has(focusedSender) ? "image" : "imageOff"} color="var(--peach)" />
               </button>
               <button className="iconbtn" data-tip="Download all attachments to Downloads (D)" aria-label="Download all attachments"
                 aria-disabled={!conversation?.messages.some((m) => m.attachments.length)}
@@ -1070,7 +1071,7 @@ export function App() {
             {current ? (
               <Reader conversation={conversation} subject={current.subject}
                 chip={currentAccount ? { text: `${currentAccount.group} · ${currentAccount.name}`, color: colors.get(currentAccount.group) } : null}
-                open={openMsgs} focused={focusMsg} imagesOff={imagesOff} reading={reading}
+                open={openMsgs} focused={focusMsg} imagesAllowed={imagesAllowed} reading={reading}
                 onToggle={toggleMessage}
                 onFocus={(i) => { setFocusMsg(i); setReading(true); }}
                 onOpenLink={openLink}
