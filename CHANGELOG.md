@@ -25,6 +25,13 @@ landed. The headings under a day follow
 - Open in Gmail, and save all attachments to Downloads, in a conversation's
   menu.
 - A Draft tag on conversations with a draft you haven't sent.
+- Groups, like on desktop: press and hold an account > Group to put it in one.
+  Accounts in a group are listed under a heading that folds and share a colour.
+  Press and hold a heading to rename the group or move it.
+- Move accounts up and down from the same menu.
+- Find a mailbox or label by typing in the drawer.
+- An account that has lost access shows Sign in in the drawer and on the red
+  line above the list. Adding the account again signs it in too.
 
 #### Changed
 
@@ -32,6 +39,8 @@ landed. The headings under a day follow
 - Folded messages show when they have attachments, and when the sender may not
   be who they say.
 - A draft no longer moves its conversation up the list or adds to its count.
+
+- Errors reading mail stay above the list, with Retry, until a read works.
 
 #### Fixed
 

@@ -47,8 +47,6 @@ import kotlin.coroutines.resumeWithException
 const val GMAIL_MODIFY = "https://www.googleapis.com/auth/gmail.modify"
 
 /** Chip colours are handed out in order: an index into the pastels in Ui.kt. */
-private const val CHIP_COLOURS = 6
-
 /** Seconds between conversations fetched ahead, which stays well under Gmail's quota. */
 private const val PREFETCH_EVERY = 3_000L
 
@@ -103,7 +101,7 @@ constructor(
     /** Stands in for Google's sign-in in tests. */
     private val testToken: ((String) -> String)? = null,
 ) : AndroidViewModel(app) {
-    private val db = Room.databaseBuilder(app, LoftDb::class.java, "loft.db").addMigrations(Migration1To2, Migration2To3, Migration3To4).build()
+    private val db = Room.databaseBuilder(app, LoftDb::class.java, "loft.db").addMigrations(Migration1To2, Migration2To3, Migration3To4, Migration4To5).build()
     private val dao = db.dao()
     private val bodies = Bodies(File(app.filesDir, "conversations"))
     private val prefs = app.getSharedPreferences("loft", Context.MODE_PRIVATE)
@@ -630,7 +628,18 @@ constructor(
         }
     }
 
+    /** Accounts Google no longer lets loft read: they need signing in again. */
+    val signedOut = MutableStateFlow<Set<String>>(emptySet())
+
     private suspend fun tokenFor(email: String): String =
+        try {
+            rawToken(email).also { signedOut.value -= email }
+        } catch (e: NeedsConsent) {
+            signedOut.value += email
+            throw e
+        }
+
+    private suspend fun rawToken(email: String): String =
         testToken?.invoke(email) ?: suspendCancellableCoroutine { cont ->
             val request =
                 AuthorizationRequest.builder()
@@ -698,8 +707,12 @@ constructor(
         viewModelScope.launch {
             try {
                 val email = gmail.profileEmail(token)
-                if (dao.accountList().any { it.email.equals(email, ignoreCase = true) }) {
-                    message.value = "$email is already added"
+                val known = dao.accountList().firstOrNull { it.email.equals(email, ignoreCase = true) }
+                if (known != null) {
+                    // Adding an account again signs it in again.
+                    signedOut.value -= known.email
+                    message.value = "Signed in again as ${known.email}"
+                    refresh(pulled = true)
                 } else {
                     pending.value = PendingAccount(email, suggestedName(email))
                 }
@@ -714,8 +727,8 @@ constructor(
         pending.value = null
         viewModelScope.launch {
             val accounts = dao.accountList()
-            val hue = accounts.size % CHIP_COLOURS
-            dao.putAccount(AccountRow(p.email, name.trim().ifEmpty { p.suggestedName }, hue, (accounts.maxOfOrNull { it.position } ?: -1) + 1))
+            val added = AccountRow(p.email, name.trim().ifEmpty { p.suggestedName }, 0, (accounts.maxOfOrNull { it.position } ?: -1) + 1)
+            dao.putAccounts(arranged(sections(accounts + added)))
             refresh()
         }
     }
@@ -725,12 +738,38 @@ constructor(
         viewModelScope.launch { dao.rename(email, name.trim()) }
     }
 
+    /** Puts the account in a group, or in none when the name is empty. */
+    fun group(email: String, group: String) {
+        viewModelScope.launch { dao.putAccounts(withGroup(dao.accountList(), email, group)) }
+    }
+
+    fun renameGroup(group: String, to: String) {
+        if (to.isBlank()) return
+        viewModelScope.launch {
+            dao.putAccounts(renamedGroup(dao.accountList(), group, to))
+            val was = "g:$group"
+            if (was in folded.value && group != to.trim()) {
+                folded.value = folded.value - was + "g:${to.trim()}"
+                prefs.edit { putStringSet(FOLDED, folded.value) }
+            }
+        }
+    }
+
+    fun moveAccount(email: String, by: Int) {
+        viewModelScope.launch { dao.putAccounts(movedAccount(dao.accountList(), email, by)) }
+    }
+
+    fun moveGroup(group: String, by: Int) {
+        viewModelScope.launch { dao.putAccounts(movedGroup(dao.accountList(), group, by)) }
+    }
+
     /** Signs the account out of loft and deletes its cache. */
     fun remove(email: String) {
         if (place.value.mailbox.account == email || place.value.search?.account == email) select(AllInboxes)
         folded.value = folded.value - "a:$email" - "l:$email"
         prefs.edit { putStringSet(FOLDED, folded.value) }
         labels.value -= email
+        signedOut.value -= email
         composer.forget(email)
         viewModelScope.launch {
             dao.deleteThreads(email)

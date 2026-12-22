@@ -95,7 +95,7 @@ internal val AvatarText = Color(0xFF11111B)
 internal fun accountPastel(index: Int): Color = AccountPastels[Math.floorMod(index, AccountPastels.size)]
 
 @Composable
-fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
+fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit, onSignIn: (String) -> Unit = {}) {
     val snackbar = remember { SnackbarHostState() }
     val writing by vm.composer.writing.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -103,14 +103,14 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
     val open = writing?.takeIf { state.accounts.isNotEmpty() }
     Box {
         // The composer lies on top, so the list or conversation is where you left it when it closes.
-        Box(if (open == null) Modifier else Modifier.clearAndSetSemantics {}) { MailScreens(vm, state, snackbar, onAddAccount) }
+        Box(if (open == null) Modifier else Modifier.clearAndSetSemantics {}) { MailScreens(vm, state, snackbar, onAddAccount, onSignIn) }
         if (open != null) key(open.id) { ComposerScreen(open, state.accounts, snackbar, vm.composer, vm::attach) }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: SnackbarHostState, onAddAccount: () -> Unit) {
+private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: SnackbarHostState, onAddAccount: () -> Unit, onSignIn: (String) -> Unit) {
     val pending by vm.pending.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val drawer = rememberDrawerState(androidx.compose.material3.DrawerValue.Closed)
@@ -133,8 +133,8 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var everywhere by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(message, state.error) {
-        (message ?: state.error)?.let {
+    LaunchedEffect(message) {
+        message?.let {
             snackbar.showSnackbar(it)
             vm.messageShown()
         }
@@ -214,6 +214,7 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
         drawerContent = {
             val labels by vm.labels.collectAsStateWithLifecycle()
             val folded by vm.folded.collectAsStateWithLifecycle()
+            val signedOut by vm.signedOut.collectAsStateWithLifecycle()
             LaunchedEffect(drawer.isOpen) { if (drawer.isOpen) vm.refreshLabels() }
             DrawerContent(
                 accounts = state.accounts,
@@ -221,6 +222,7 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
                 open = place.mailbox,
                 labels = labels,
                 folded = folded,
+                signedOut = signedOut,
                 onSelect = { mailbox ->
                     vm.select(mailbox)
                     marked = emptySet()
@@ -229,6 +231,11 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
                 onFold = vm::fold,
                 onRename = vm::rename,
                 onRemove = vm::remove,
+                onSignIn = { scope.launch { drawer.close() }; onSignIn(it) },
+                onGroup = vm::group,
+                onMove = vm::moveAccount,
+                onRenameGroup = vm::renameGroup,
+                onMoveGroup = vm::moveGroup,
                 onAdd = {
                     scope.launch { drawer.close() }
                     onAddAccount()
@@ -299,6 +306,21 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.alignByBaseline(),
                             )
+                        }
+                    }
+                    val signedOut by vm.signedOut.collectAsStateWithLifecycle()
+                    state.error?.let { error ->
+                        // Stays until the next read works, with the way out beside it.
+                        val first = signedOut.firstOrNull()
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.errorContainer).padding(start = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(error, Modifier.weight(1f).padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 14.sp)
+                            TextButton(onClick = { if (first != null) onSignIn(first) else vm.refresh(pulled = true) }) {
+                                Text(if (first != null) "Sign in" else "Retry")
+                            }
                         }
                     }
                     PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = { vm.refresh(pulled = true) }, modifier = Modifier.weight(1f)) {

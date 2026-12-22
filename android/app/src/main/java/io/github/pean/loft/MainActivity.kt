@@ -1,5 +1,6 @@
 package io.github.pean.loft
 
+import android.accounts.Account
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -58,7 +59,8 @@ class MainActivity : ComponentActivity() {
                 }
                 // Android may end the app once it is off screen, so what you are writing is saved first.
                 LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.composer.leaving() }
-                LoftApp(vm, rememberAddAccount(vm))
+                val authorize = rememberAuthorize(vm)
+                LoftApp(vm, onAddAccount = { authorize(null) }, onSignIn = { authorize(it) })
             }
         }
     }
@@ -70,9 +72,12 @@ fun LoftTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = dynamicDarkColorScheme(LocalContext.current), content = content)
 }
 
-/** Opens Google's account picker and consent for gmail.modify; the approved token goes to the view model. */
+/**
+ * Opens Google's account picker and consent for gmail.modify, or the consent alone for the account given, to sign it
+ * in again. The approved token goes to the view model.
+ */
 @Composable
-private fun rememberAddAccount(vm: MainViewModel): () -> Unit {
+private fun rememberAuthorize(vm: MainViewModel): (String?) -> Unit {
     val context = LocalContext.current
     fun done(result: AuthorizationResult) {
         val token = result.accessToken
@@ -92,12 +97,15 @@ private fun rememberAddAccount(vm: MainViewModel): () -> Unit {
                 vm.message.value = "Could not add the account: ${e.message}"
             }
         }
-    return {
+    return { signIn ->
         // Without the prompt, Google hands back the account it approved last and a second one can't be added.
         val request =
             AuthorizationRequest.builder()
                 .setRequestedScopes(listOf(Scope(GMAIL_MODIFY)))
-                .setPrompt(AuthorizationRequest.Prompt.SELECT_ACCOUNT)
+                .apply {
+                    if (signIn == null) setPrompt(AuthorizationRequest.Prompt.SELECT_ACCOUNT)
+                    else setAccount(Account(signIn, "com.google"))
+                }
                 .build()
         Identity.getAuthorizationClient(context)
             .authorize(request)

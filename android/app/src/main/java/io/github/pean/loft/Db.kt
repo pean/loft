@@ -20,6 +20,8 @@ data class AccountRow(
     /** Index of the account's chip and avatar colour. */
     val hue: Int,
     val position: Int,
+    /** Accounts with the same group are listed together in the drawer and share a colour. Empty: none. */
+    @ColumnInfo(defaultValue = "''") val groupName: String = "",
 )
 
 @Entity(tableName = "threads", primaryKeys = ["account", "id"])
@@ -62,6 +64,8 @@ interface LoftDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putAccount(account: AccountRow)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putAccounts(accounts: List<AccountRow>)
+
     @Query("UPDATE accounts SET name = :name WHERE email = :email")
     suspend fun rename(email: String, name: String)
 
@@ -100,7 +104,7 @@ interface LoftDao {
     @Query("DELETE FROM pending WHERE account = :account") suspend fun deletePending(account: String)
 }
 
-@Database(entities = [AccountRow::class, ThreadRow::class, PendingRow::class], version = 4, exportSchema = false)
+@Database(entities = [AccountRow::class, ThreadRow::class, PendingRow::class], version = 5, exportSchema = false)
 abstract class LoftDb : RoomDatabase() {
     abstract fun dao(): LoftDao
 }
@@ -130,5 +134,13 @@ val Migration3To4 =
         override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL("ALTER TABLE threads ADD COLUMN draft INTEGER NOT NULL DEFAULT 0")
             db.execSQL("UPDATE threads SET historyId = ''")
+        }
+    }
+
+/** Version 5 adds the accounts' groups. */
+val Migration4To5 =
+    object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE accounts ADD COLUMN groupName TEXT NOT NULL DEFAULT ''")
         }
     }
