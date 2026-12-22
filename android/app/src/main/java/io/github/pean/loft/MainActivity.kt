@@ -12,8 +12,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
@@ -48,14 +46,14 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(owner) {
                     owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                         while (true) {
-                            vm.refresh()
+                            vm.mailboxes.refresh()
                             delay(60_000)
                         }
                     }
                 }
                 // Fetch conversations that aren't on the phone yet, so they open at once and offline.
                 LaunchedEffect(owner) {
-                    owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.prefetch() }
+                    owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.conversations.prefetch() }
                 }
                 // Android may end the app once it is off screen, so what you are writing is saved first.
                 LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.composer.leaving() }
@@ -64,12 +62,6 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-}
-
-@Composable
-fun LoftTheme(content: @Composable () -> Unit) {
-    // Dark only, like the desktop app, in the wallpaper's colours.
-    MaterialTheme(colorScheme = dynamicDarkColorScheme(LocalContext.current), content = content)
 }
 
 /**
