@@ -7,8 +7,13 @@
   </p>
 </div>
 
-> A personal tool. It does what I need and is shared in case it's useful to
-> someone else. Expect rough edges.
+> A personal tool, built for my own mail. The source is public so you can read
+> it, not as an invitation to use loft. I don't publish builds for anyone else:
+> the Mac and Android builds on GitHub are mine, and nobody else can sign in
+> with them. Expect rough edges, and no support.
+>
+> To run it anyway, build it yourself with your own Google project and client.
+> See [Setup](#setup).
 
 ## Showcase
 
@@ -144,7 +149,7 @@ as the address in the config, then keeps the token in the Keychain.
 asks once per new build before it lets loft read its Keychain item. Choose
 **Always Allow**.
 
-### Install with Homebrew
+### Install with Homebrew (my builds)
 
 ```fish
 brew tap pean/loft https://github.com/pean/loft
@@ -152,7 +157,8 @@ brew install --cask pean/loft/loft
 ```
 
 GitHub builds `loft.app` for Apple Silicon and Intel and attaches it to a
-release. It isn't signed with an Apple Developer ID, so the cask clears
+release. It still reads `client_secret.json` from your own Google project, so
+it only works once you've done the [setup](#setup). It isn't signed with an Apple Developer ID, so the cask clears
 macOS's quarantine flag for you; a copy downloaded by hand needs
 `xattr -dr com.apple.quarantine /Applications/loft.app`.
 
@@ -307,6 +313,9 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 ### Beta and stable on the phone, without a computer
 
+This is how I get my own builds. They are signed with my key, which only my
+Google client knows, so they won't sign you in. Build your own to use loft.
+
 GitHub builds the signed APK and attaches it to a release; [Obtainium](https://obtainium.imranr.dev/)
 on the phone installs and updates it. Add `https://github.com/pean/loft` in Obtainium.
 
@@ -330,14 +339,18 @@ Removing an account deletes its mail from the phone and gives up loft's access t
 
 ## Setup
 
-Both apps use one Google project, and it serves all your accounts. You do this
-once:
+loft has no Google client of its own. To run it you create your own Google
+project and clients in it, and only the accounts you add there can sign in.
+My builds on GitHub use my project, so they are of no use to anyone else.
+You do this once:
 
 1. In console.cloud.google.com, create a project and enable the **Gmail API**.
 2. **Google Auth Platform → Get started**: audience **External**.
 3. **Audience → Publish app**. In testing mode, tokens expire after 7 days.
 
-Each app then needs its own client in that project; its section says how.
+Each app then needs its own client in that project: the Mac app a Desktop
+client and its `client_secret.json`, the Android app an Android client tied to
+the key you sign the APK with. Its section says how.
 
 loft asks for one scope, `gmail.modify`: read, label, draft and send, but
 never delete for good. Google counts it as restricted, so your own,
