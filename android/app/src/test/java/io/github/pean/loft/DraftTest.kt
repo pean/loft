@@ -86,6 +86,16 @@ class DraftTest {
     }
 
     @Test
+    fun findsFencedCodeBlocks() {
+        val text = "hi\n```ruby\nx = 1\n```\nafter\n~~~\nopen"
+        val r = codeBlockRanges(text)
+        assertEquals(2, r.size)
+        assertEquals("```ruby\nx = 1\n```", text.substring(r[0].first, r[0].last + 1))
+        assertEquals("~~~\nopen", text.substring(r[1].first, r[1].last + 1))
+        assertTrue(codeBlockRanges("use ```x``` inline").isEmpty())
+    }
+
+    @Test
     fun emptyAndAddresses() {
         assertTrue(Draft("a").isEmpty)
         assertFalse(Draft("a", draftId = "r1").isEmpty)
