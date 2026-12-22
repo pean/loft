@@ -10,6 +10,10 @@
   entries go under the day they land (`## 2026-12-20`, newest first). Edit or
   remove entries from the same day when later work changes or undoes them; on
   a later day, add a new entry instead.
+- Feature parity: every client gets every feature. What is built for macOS is
+  built for Android, and the other way round. When something doesn't seem to
+  make sense on one of them, don't leave it out on your own: raise it with
+  Peter, and write down the exception once you've agreed on it.
 - Keys: one key per action, vim's where there is one. New keys go in
   `src/keymap.ts` and the `?` cheat sheet (`src/components/CheatSheet.tsx`).
 - Before committing: `mise run test` and `mise run lint` (or `npm test`,
@@ -21,9 +25,10 @@
 `android/` is the native Android app (Kotlin, Compose). The plan and screens
 are in the project's Claude Doc and Design canvas.
 
-- A change that makes sense on both apps ships in both in the same commit.
-  Otherwise its CHANGELOG entry sits only under that app's heading, and an
-  issue tracks the port.
+- A change ships in both apps in the same commit. If it can't, because it
+  doesn't make sense on one of them or is too big, raise it with Peter; until
+  the exception is agreed, its CHANGELOG entry sits only under that app's
+  heading and an issue tracks the port.
 - `CHANGELOG.md` has macOS and Android headings under each day.
 - Before committing Android changes: `mise run android:test`,
   `mise run android:lint` and `mise run android:build` (mise installs JDK 21;
