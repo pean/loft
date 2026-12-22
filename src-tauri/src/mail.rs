@@ -15,6 +15,14 @@ pub(crate) struct Inbox {
 }
 
 impl Inbox {
+    pub(crate) fn threads(&self) -> &[ThreadSummary] {
+        &self.threads
+    }
+
+    pub(crate) fn problems(&self) -> impl Iterator<Item = &Problem> {
+        self.problems.iter()
+    }
+
     /// What each account answered, newest first. One failing account
     /// leaves a problem beside the others' rows.
     fn merged(results: Vec<Result<Vec<ThreadSummary>, Problem>>) -> Inbox {

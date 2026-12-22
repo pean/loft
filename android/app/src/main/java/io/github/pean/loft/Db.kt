@@ -1,5 +1,6 @@
 package io.github.pean.loft
 
+import android.content.Context
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
@@ -8,6 +9,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -108,6 +110,12 @@ interface LoftDao {
 abstract class LoftDb : RoomDatabase() {
     abstract fun dao(): LoftDao
 }
+
+/** The database on the phone, for the app and for the check for new mail that runs without it. */
+fun openDb(context: Context): LoftDb =
+    Room.databaseBuilder(context, LoftDb::class.java, "loft.db")
+        .addMigrations(Migration1To2, Migration2To3, Migration3To4, Migration4To5)
+        .build()
 
 /** Version 2 adds the queue of triage actions. Accounts and the cache stay. */
 val Migration1To2 =

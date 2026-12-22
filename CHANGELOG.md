@@ -35,6 +35,11 @@ landed. The headings under a day follow
 - A group with two or more accounts has its own Inbox and Starred in the
   sidebar, listing just those accounts. `gI` and `gS` open them for the
   group you are in; press again for the next group.
+- A notification for each new inbox mail, with the sender and subject, or one
+  for the lot when several arrive together. It comes from the same check as
+  the list, every minute, and not while loft is the window in front of you.
+  Closing the window now leaves loft running so that it can tell you; click
+  its icon in the Dock to bring the window back, and quit with `Cmd-q`.
 
 #### Changed
 
@@ -71,6 +76,12 @@ landed. The headings under a day follow
 
 - A group with two or more accounts has its own Inbox and Starred at the top
   of its section in the drawer, listing just those accounts.
+- A notification for each new inbox mail, with the sender and subject, or one
+  for the lot when several arrive together. loft looks about every 15
+  minutes, even when it is closed, which is the shortest time Android allows;
+  the lock screen only says "New mail". Tapping opens loft, and notifications
+  go away when you open it. It asks for permission to send notifications once
+  you have an account.
 - loft is a mail app: it shows in Android's chooser for email links, opens a
   new mail with the address, subject and text filled in, and takes text and
   files shared from other apps. Press and hold the app icon for Compose.
