@@ -37,9 +37,20 @@ export function inverse(op: Op): Op {
   return op.kind === "trash" ? { kind: "trash", back: !op.back } : { kind: "labels", add: op.remove, remove: op.add };
 }
 
+/** loft's name for archived mail, which has no label in Gmail. */
+export const ARCHIVE = "ARCHIVE";
+
 /** Whether the op takes a conversation out of a list showing `label`. */
 export function removesFrom(op: Op, label: string): boolean {
-  return op.kind === "trash" ? !op.back : op.remove.includes(label);
+  if (op.kind === "trash") return label === "TRASH" ? op.back : !op.back;
+  if (label === ARCHIVE) return op.add.includes("INBOX");
+  return op.remove.includes(label);
+}
+
+/** Moving to a label from a list showing `view` ("" for a search): out of your own label or the trash, otherwise out of the inbox. */
+export function moveOp(to: string, view: string): Op {
+  const from = ["", "STARRED", "DRAFT", "SENT", ARCHIVE].includes(view) ? "INBOX" : view;
+  return { kind: "labels", add: [to], remove: from === to ? [] : [from] };
 }
 
 /** The row's flags after the op. */

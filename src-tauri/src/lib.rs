@@ -214,8 +214,17 @@ fn api_problem(state: &AppState, email: &str, e: ApiError) -> Problem {
 /// One account failing doesn't hide the others.
 #[tauri::command]
 async fn inbox(state: State<'_, AppState>) -> Result<Inbox, String> {
+    unified(&state, "INBOX").await
+}
+
+/// Starred conversations of every signed-in account.
+#[tauri::command]
+async fn starred(state: State<'_, AppState>) -> Result<Inbox, String> {
+    unified(&state, "STARRED").await
+}
+
+async fn unified(state: &AppState, label: &str) -> Result<Inbox, String> {
     let (config, client) = state.snapshot()?;
-    let state = &*state;
     let fetches = config
         .accounts
         .iter()
@@ -224,7 +233,7 @@ async fn inbox(state: State<'_, AppState>) -> Result<Inbox, String> {
             let client = &client;
             async move {
                 let token = token_for(state, client, &a.email).await?;
-                rows(state, &a.email, &token, "INBOX")
+                rows(state, &a.email, &token, label)
                     .await
                     .map_err(|e| api_problem(state, &a.email, e))
             }
@@ -383,7 +392,10 @@ async fn search(
     })
 }
 
-/// One account's conversations with a label.
+/// loft's name for archived mail, which has no label in Gmail.
+const ARCHIVE: &str = "ARCHIVE";
+
+/// One account's conversations with a label, or its archive.
 #[tauri::command]
 async fn label_threads(
     state: State<'_, AppState>,
@@ -394,9 +406,14 @@ async fn label_threads(
         return Err("not a Gmail label id".into());
     }
     let token = token(&state, &account).await?;
-    rows(&state, &account, &token, &label)
-        .await
-        .map_err(|e| api_problem(&state, &account, e).message)
+    let found = if label == ARCHIVE {
+        let acct = state.account(&account);
+        let mut st = acct.lock().await;
+        store::archive(&state.http, &token, &mut st, &account).await
+    } else {
+        rows(&state, &account, &token, &label).await
+    };
+    found.map_err(|e| api_problem(&state, &account, e).message)
 }
 
 /// Inline images fetched per conversation, at most: each is a Gmail call.
@@ -951,6 +968,7 @@ pub fn run() {
             reload_config,
             sign_in,
             inbox,
+            starred,
             inbox_cached,
             search,
             folded,

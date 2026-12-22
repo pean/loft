@@ -56,6 +56,7 @@ class LoftTest {
         assertEquals(2, row.count)
         assertTrue(row.unread)
         assertTrue(row.starred)
+        assertTrue(row.inbox)
         assertEquals("77", row.historyId)
     }
 

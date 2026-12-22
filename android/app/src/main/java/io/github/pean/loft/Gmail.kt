@@ -8,6 +8,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -27,6 +28,9 @@ fun parseThreadList(json: String): List<ThreadStub> {
         ThreadStub(t.getString("id"), t.optString("historyId"))
     }
 }
+
+/** One answer to a list call, and whether Gmail has more. */
+data class ThreadPage(val stubs: List<ThreadStub>, val more: Boolean)
 
 /** A threads.get (format=metadata) answer as one inbox row. */
 fun parseThread(account: String, json: String): ThreadRow {
@@ -57,6 +61,7 @@ fun parseThread(account: String, json: String): ThreadRow {
         count = messages.length(),
         unread = "UNREAD" in labels,
         starred = "STARRED" in labels,
+        inbox = "INBOX" in labels,
     )
 }
 
@@ -86,7 +91,8 @@ class GmailClient(private val http: OkHttpClient = OkHttpClient()) {
     suspend fun perform(token: String, threadId: String, kind: Kind, arg: String) {
         val thread = "$base/threads/$threadId"
         when (kind) {
-            Kind.TRASH -> post(token, "$thread/trash")
+            Kind.TRASH, Kind.DISCARD -> post(token, "$thread/trash")
+            Kind.RESTORE -> post(token, "$thread/untrash")
             Kind.UNTRASH -> {
                 post(token, "$thread/untrash")
                 modify(token, thread, kind.change(arg))
@@ -119,6 +125,23 @@ class GmailClient(private val http: OkHttpClient = OkHttpClient()) {
 
     suspend fun inbox(token: String): List<ThreadStub> =
         parseThreadList(get(token, "$base/threads?labelIds=INBOX&maxResults=50"))
+
+    /** The newest conversations in [place], from one account. */
+    suspend fun list(token: String, place: Place, max: Int): ThreadPage {
+        val url = "$base/threads".toHttpUrl().newBuilder().addQueryParameter("maxResults", "$max")
+        val label = place.mailbox.label
+        when {
+            place.search != null -> url.addQueryParameter("q", place.search.query)
+            label == ARCHIVE -> url.addQueryParameter("q", ARCHIVE_QUERY)
+            else -> {
+                url.addQueryParameter("labelIds", label)
+                // Gmail leaves the trash out of lists unless asked.
+                if (label == TRASH) url.addQueryParameter("includeSpamTrash", "true")
+            }
+        }
+        val json = get(token, url.build().toString())
+        return ThreadPage(parseThreadList(json), JSONObject(json).has("nextPageToken"))
+    }
 
     /** A whole conversation, as Gmail sends it. */
     suspend fun fullThread(token: String, id: String): JSONObject = JSONObject(get(token, "$base/threads/$id?format=full"))

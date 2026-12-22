@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Thread } from "./api";
 import type { Op } from "./inbox";
-import { applyFlags, findLabel, inverse, key, labelBinding, remove, removesFrom, restore, selectAfterRemove, visible } from "./inbox";
+import { applyFlags, findLabel, inverse, key, labelBinding, moveOp, remove, removesFrom, restore, selectAfterRemove, visible } from "./inbox";
 
 const t = (id: string, account = "a@x"): Thread => ({
   id, account, from: "", fromEmail: "", subject: id, snippet: "", date: 0, count: 1, unread: false, starred: false, draft: false,
@@ -48,6 +48,20 @@ describe("ops", () => {
     expect(removesFrom({ kind: "labels", add: ["Label_1"], remove: ["INBOX"] }, "Label_1")).toBe(false);
     expect(removesFrom({ kind: "trash", back: false }, "Label_1")).toBe(true);
     expect(inverse({ kind: "trash", back: false })).toEqual({ kind: "trash", back: true });
+  });
+  it("knows what leaves the archive and the trash", () => {
+    expect(removesFrom({ kind: "trash", back: false }, "TRASH")).toBe(false);
+    expect(removesFrom({ kind: "trash", back: true }, "TRASH")).toBe(true);
+    expect(removesFrom(moveOp("Label_1", "TRASH"), "TRASH")).toBe(true);
+    expect(removesFrom(moveOp("INBOX", "ARCHIVE"), "ARCHIVE")).toBe(true);
+    expect(removesFrom(moveOp("Label_1", "ARCHIVE"), "ARCHIVE")).toBe(false);
+  });
+  it("moves out of the list on screen, never out of a label Gmail won't take off", () => {
+    expect(moveOp("Label_1", "INBOX")).toEqual({ kind: "labels", add: ["Label_1"], remove: ["INBOX"] });
+    expect(moveOp("INBOX", "Label_1")).toEqual({ kind: "labels", add: ["INBOX"], remove: ["Label_1"] });
+    expect(moveOp("INBOX", "TRASH")).toEqual({ kind: "labels", add: ["INBOX"], remove: ["TRASH"] });
+    expect(moveOp("Label_1", "SENT")).toEqual({ kind: "labels", add: ["Label_1"], remove: ["INBOX"] });
+    expect(moveOp("INBOX", "")).toEqual({ kind: "labels", add: ["INBOX"], remove: [] });
   });
   it("finds labels and builds bindings", () => {
     expect(findLabel([{ name: "Receipts" }], " receipts")).toEqual({ name: "Receipts" });

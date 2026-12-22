@@ -11,6 +11,10 @@ landed. The headings under a day follow
 
 #### Added
 
+- All starred, under All inboxes: every account's starred conversations in one
+  list (`gs`).
+- Archive and Trash under each account. `m` moves mail out of them, to the
+  inbox or a label.
 - Right-click > Inspect Element opens the web inspector, in release builds too,
   for finding out why something doesn't work.
 
@@ -22,6 +26,9 @@ landed. The headings under a day follow
 - Light text on a background that didn't load (a dark banner image, say) is
   readable again.
 - Move to label (`m`) lists Inbox, so you can move mail back to the inbox.
+- Moving mail from Sent or Drafts works instead of failing, moving from Starred
+  keeps the star, and a search result can be moved to the inbox.
+- Deleted mail no longer shows under Starred or its labels.
 
 #### Changed
 
@@ -31,6 +38,21 @@ landed. The headings under a day follow
   they never share a colour with the archive, delete, label and star icons.
 
 ### Android
+
+#### Added
+
+- The drawer opens every mailbox: All inboxes, All starred, and for each account
+  Inbox, Drafts, Sent, Starred, Archive, Trash and its labels. Tap an account or
+  Labels to fold it; loft remembers what is folded. Back returns to All inboxes.
+- In Archive, Trash and labels, a swipe right moves the conversation to the
+  inbox.
+- Search with Gmail's syntax, in all accounts or only the one you have open.
+  Chips insert the common operators. Results stay in the list until you delete
+  them.
+
+#### Fixed
+
+- Swiping to star a conversation a second time unstars it.
 
 #### Changed
 

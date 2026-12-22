@@ -1,19 +1,24 @@
 import { useImperativeHandle, useState, type Ref } from "react";
 import { api } from "../api";
+import { ARCHIVE } from "../inbox";
 
 /** Gmail's own mailboxes, per account, under its inbox. */
 const SPECIAL = [
   { id: "STARRED", name: "Starred", icon: "star", color: "var(--yellow)" },
   { id: "DRAFT", name: "Drafts", icon: "pen", color: "var(--peach)" },
   { id: "SENT", name: "Sent", icon: "send", color: "var(--green)" },
+  { id: ARCHIVE, name: "Archive", icon: "archive", color: "var(--teal)" },
+  { id: "TRASH", name: "Trash", icon: "trash", color: "var(--red)" },
 ] as const;
 
 import type { Account, Label } from "../api";
 import { grouped } from "../format";
 import { Icon } from "./Icon";
 
-/** null = All inboxes; otherwise one account's inbox, or one of its labels. */
-export type Mailbox = { account: string; label?: Label } | null;
+/** null = All inboxes; otherwise one account's inbox, or one of its labels. Without an account: that label in all of them. */
+export type Mailbox = { account: string; label?: Label } | { account: null; label: Label } | null;
+
+export const ALL_STARRED: Mailbox = { account: null, label: { id: "STARRED", name: "All starred" } };
 
 /** One line of the sidebar as the keys see it, in screen order. */
 interface Row {
@@ -38,7 +43,7 @@ export interface SidebarKeys {
   reset: () => void;
 }
 
-const mailboxId = (m: Mailbox) => (m === null ? "all" : `m:${m.account}:${m.label?.id ?? "INBOX"}`);
+const mailboxId = (m: Mailbox) => (m === null ? "all" : `m:${m.account ?? ""}:${m.label?.id ?? "INBOX"}`);
 
 export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSelect, onSignIn, signingIn, initialFolded, active, keys }: {
   accounts: Account[];
@@ -75,7 +80,10 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
     });
 
   // Every row in screen order, folded sections left out, like the render below.
-  const rows: Row[] = [{ id: "all", mailbox: null, parents: [] }];
+  const rows: Row[] = [
+    { id: "all", mailbox: null, parents: [] },
+    { id: mailboxId(ALL_STARRED), mailbox: ALL_STARRED, parents: [] },
+  ];
   const sections: string[] = [];
   for (const { group, accounts: as } of grouped(accounts)) {
     const g = `g:${group}`;
@@ -152,6 +160,11 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
         <Icon name="inbox" size={15} />
         <span style={{ flex: 1 }}>All inboxes</span>
         <span className="count">{total}</span>
+      </button>
+      <button className={`side-item${mailboxId(mailbox) === mailboxId(ALL_STARRED) ? " active" : ""}${cur(mailboxId(ALL_STARRED))}`}
+        onClick={() => onSelect(ALL_STARRED)} data-tip="Every account's starred conversations in one list (gs)">
+        <Icon name="star" size={15} color="var(--yellow)" />
+        <span style={{ flex: 1 }}>All starred</span>
       </button>
 
       {grouped(accounts).map(({ group, accounts }) => {

@@ -21,13 +21,22 @@ class ActionsTest {
     }
 
     @Test
-    fun inboxRowAfterAnAction() {
-        assertNull(Kind.ARCHIVE.applyTo(row))
-        assertNull(Kind.TRASH.applyTo(row))
-        assertNull(Kind.MOVE.applyTo(row))
-        assertEquals(true, Kind.STAR.applyTo(row)!!.starred)
-        assertEquals(false, Kind.READ.applyTo(row)!!.unread)
-        assertEquals(row, Kind.UNARCHIVE.applyTo(row))
+    fun rowAfterAnAction() {
+        listOf(Kind.ARCHIVE, Kind.TRASH, Kind.MOVE).forEach { assertEquals(false, it.after(row).inbox) }
+        assertEquals(true, Kind.STAR.after(row).starred)
+        assertEquals(false, Kind.READ.after(row).unread)
+        assertEquals(row, Kind.UNARCHIVE.after(row))
+    }
+
+    @Test
+    fun outsideTheInboxUndoDoesNotPutItThere() {
+        val filed = row.copy(inbox = false)
+        assertNull(Kind.ARCHIVE.forRow(filed))
+        assertEquals(LabelChange(remove = listOf("Label_7")), Kind.MOVE.forRow(filed)!!.inverse().change("Label_7"))
+        assertEquals(LabelChange(), Kind.TRASH.forRow(filed)!!.inverse().change(""))
+        assertEquals(Kind.TRASH, Kind.TRASH.forRow(row))
+        // Taken out of a label while it was in the inbox all along: undo only puts the label back.
+        assertEquals(LabelChange(add = listOf("Label_7")), Kind.UNMOVE.forRow(row)!!.inverse().change("Label_7"))
     }
 
     @Test

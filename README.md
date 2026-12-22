@@ -28,7 +28,7 @@ The macOS app does all of this today. The Android app is getting there.
 | App | What it is | |
 | --- | --- | --- |
 | **macOS** | The full client, keyboard first | [macOS app](#macos-app) |
-| **Android** | The unified inbox and its conversations on the phone, read-only for now | [Android app](#android-app) |
+| **Android** | Triage, mailboxes and search on the phone; no writing yet | [Android app](#android-app) |
 
 Both need the [shared setup](#setup) first. loft talks only to Google.
 
@@ -75,8 +75,8 @@ mise install
 
 ### What the macOS app does
 
-- The unified inbox, and for each account its own inbox, Drafts, Sent and
-  labels.
+- The unified inbox and All starred, and for each account its own inbox,
+  Starred, Drafts, Sent, Archive, Trash and labels.
 - Triage from the keyboard: archive, delete, star, read/unread, move to a
   label, bulk marks, and undo for all of it. No confirmation dialogs.
 - Gmail-style conversations. HTML mail is sanitised and shown in a frame
@@ -220,16 +220,16 @@ The composer only reads files you pick in the attach dialog.
 
 ## Android app
 
-A native phone app in `android/`, read-only for now. It needs Android 17
+A native phone app in `android/`. It can't write mail yet. It needs Android 17
 (API 37). It doesn't use the Mac app's config: you add accounts in the app.
 
 | | | | |
 | --- | --- | --- | --- |
-| ![The design of the unified inbox](docs/android-inbox.png) | ![The design of an open conversation](docs/android-conversation.png) | ![The design of the four swipe actions](docs/android-swipes.png) | ![The design of the mailboxes drawer](docs/android-mailboxes.png) |
+| ![The design of the unified inbox](docs/android-inbox.png) | ![The design of an open conversation](docs/android-conversation.png) | ![The design of the four swipe actions](docs/android-swipes.png) | ![The mailboxes drawer](docs/android-mailboxes.png) |
 | The unified inbox | Reading a conversation | Swipe to archive, move, delete or star | Mailboxes and labels |
 
-These pictures are the design, with made-up mail, and show where the app is
-heading.
+The drawer is the app itself; the other pictures are the design. All of them
+show made-up mail.
 
 ### What the Android app does
 
@@ -238,13 +238,17 @@ Today:
 - The unified inbox, or one account's, with unread and starred conversations
   marked. It's kept on the phone, so it shows at once and offline.
 - Conversations, with HTML mail, inline images and attachments. The menu turns
-  images off for a sender. Opening mail doesn't mark it read yet.
+  images off for a sender.
+- Swipes to archive, move, delete or star, with undo, and bulk triage with a
+  long press.
+- All starred, and each account's Drafts, Sent, Starred, Archive, Trash and
+  labels, in a drawer that remembers what you fold.
+- Search with Gmail's syntax, in all accounts or one.
 - Refreshes every minute while it's open, and when you pull down.
 - Adds accounts with Google's account picker. Rename or remove them in the
   drawer.
 
-Not built yet: swipes and undo, labels, search, and
-writing mail.
+Not built yet: writing mail.
 
 ### 1. Install it
 

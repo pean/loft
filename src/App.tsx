@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { api, type Account, type AppView, type Attachment, type Conversation, type Draft, type Inbox, type Label, type Thread } from "./api";
 import { groupColors } from "./format";
-import { applyFlags, findLabel, inverse, key, remove, removesFrom, restore, selectAfterRemove, visible, type Op } from "./inbox";
+import { applyFlags, ARCHIVE, findLabel, inverse, key, moveOp, remove, removesFrom, restore, selectAfterRemove, visible, type Op } from "./inbox";
 import { bindKeys } from "./keymap";
 import { Icon } from "./components/Icon";
-import { Sidebar, type Mailbox, type SidebarKeys } from "./components/Sidebar";
+import { ALL_STARRED, Sidebar, type Mailbox, type SidebarKeys } from "./components/Sidebar";
 import { ThreadList } from "./components/ThreadList";
 import { Status, type ErrorLine, type Note } from "./components/Status";
 import { Reader } from "./components/Reader";
@@ -147,11 +147,21 @@ export function App() {
   const all = inbox.data?.threads ?? [];
   const labelView = useQuery({
     queryKey: ["label", mailbox?.account, mailbox?.label?.id],
-    queryFn: () => api.labelThreads(mailbox!.account, mailbox!.label!.id),
-    enabled: !!mailbox?.label,
+    queryFn: () => api.labelThreads(mailbox!.account!, mailbox!.label!.id),
+    enabled: !!mailbox?.account && !!mailbox.label,
     retry: false,
     refetchInterval: (view?.pollSeconds ?? 60) * 1000,
   });
+  // All starred: the one mailbox besides the inbox that spans the accounts.
+  const allStarred = mailbox !== null && mailbox.account === null;
+  const starredView = useQuery({
+    queryKey: ["starred"],
+    queryFn: api.starred,
+    enabled: allStarred,
+    retry: false,
+    refetchInterval: (view?.pollSeconds ?? 60) * 1000,
+  });
+  const mailboxView = allStarred ? starredView : labelView;
   const searchKey: QueryKey = ["search", search?.account ?? "", search?.query ?? ""];
   const searchView = useQuery({
     queryKey: searchKey,
@@ -160,9 +170,10 @@ export function App() {
     retry: false,
     staleTime: 60 * 1000,
   });
-  const viewKey: QueryKey = search ? searchKey : mailbox?.label ? ["label", mailbox.account, mailbox.label.id] : ["inbox"];
+  const viewKey: QueryKey = search ? searchKey : allStarred ? ["starred"] : mailbox?.label ? ["label", mailbox.account, mailbox.label.id] : ["inbox"];
   const threads = search
     ? (searchView.data?.threads ?? [])
+    : allStarred ? (starredView.data?.threads ?? [])
     : mailbox?.label ? (labelView.data ?? []) : visible(all, mailbox?.account ?? null);
 
   // Each signed-in account's own labels, for the sidebar, m and M.
@@ -244,7 +255,10 @@ export function App() {
 
   /** Every list in the cache that a change can touch, with the label it shows. */
   function lists(): { qkey: QueryKey; label: string; account?: string }[] {
-    const out: { qkey: QueryKey; label: string; account?: string }[] = [{ qkey: ["inbox"], label: "INBOX" }];
+    const out: { qkey: QueryKey; label: string; account?: string }[] = [
+      { qkey: ["inbox"], label: "INBOX" },
+      { qkey: ["starred"], label: "STARRED" },
+    ];
     for (const [qkey] of qc.getQueriesData<Thread[]>({ queryKey: ["label"] })) {
       out.push({ qkey, account: qkey[1] as string, label: qkey[2] as string });
     }
@@ -252,7 +266,7 @@ export function App() {
     for (const [qkey] of qc.getQueriesData<Inbox>({ queryKey: ["search"] })) out.push({ qkey, label: "" });
     return out;
   }
-  const inboxShaped = (qkey: QueryKey) => qkey[0] === "inbox" || qkey[0] === "search";
+  const inboxShaped = (qkey: QueryKey) => ["inbox", "starred", "search"].includes(qkey[0] as string);
   const getList = (qkey: QueryKey): Thread[] | undefined =>
     inboxShaped(qkey) ? qc.getQueryData<Inbox>(qkey)?.threads : qc.getQueryData<Thread[]>(qkey);
   const setList = (qkey: QueryKey, list: Thread[]) =>
@@ -304,6 +318,7 @@ export function App() {
   async function perform(targets: Thread[], op: Op, verb: string | null) {
     if (targets.length === 0) return;
     await qc.cancelQueries({ queryKey: ["inbox"] });
+    await qc.cancelQueries({ queryKey: ["starred"] });
     await qc.cancelQueries({ queryKey: ["label"] });
     await qc.cancelQueries({ queryKey: ["search"] });
     const { threads, selected, viewKey } = latest.current;
@@ -350,7 +365,16 @@ export function App() {
     return m.length ? m : current ? [current] : [];
   }
 
-  const viewLabel = () => latest.current.mailbox?.label?.id ?? "INBOX";
+  /** The label the list on screen shows; none for a search. */
+  const viewLabel = () => (latest.current.search ? "" : latest.current.mailbox?.label?.id ?? "INBOX");
+  /** Archiving in Archive or the trash, or deleting in the trash, does nothing: say so. */
+  function already(where: string): boolean {
+    const at = viewLabel();
+    if (at !== "TRASH" && at !== where) return false;
+    const place = at === "TRASH" ? "the trash" : "the archive";
+    setNote({ id: Date.now(), text: `Already in ${place}. Move it out with m` });
+    return true;
+  }
   const archiveOp: Op = { kind: "labels", add: [], remove: ["INBOX"] };
 
   /** Does a triage action on the targets, and remembers it for `.`. */
@@ -358,9 +382,11 @@ export function App() {
     if (ts.length === 0) return;
     switch (a.kind) {
       case "archive":
+        if (already(ARCHIVE)) return;
         perform(ts, archiveOp, "Archived");
         break;
       case "trash":
+        if (already("TRASH")) return;
         perform(ts, { kind: "trash", back: false }, "Deleted");
         break;
       case "move": {
@@ -372,9 +398,8 @@ export function App() {
           fail(`move:${a.label}`, `${accounts.get(account)?.name ?? account} has no label "${a.label}".`);
           return;
         }
-        const from = viewLabel();
-        if (label.id === from) return;
-        perform(ts, { kind: "labels", add: [label.id], remove: [from] }, `Moved to ${label.name}:`);
+        if (label.id === viewLabel()) return;
+        perform(ts, moveOp(label.id, viewLabel()), `Moved to ${label.name}:`);
         break;
       }
       case "star":
@@ -425,10 +450,9 @@ export function App() {
     return null;
   }
   function moveTo(ts: Thread[], label: Label) {
-    const from = viewLabel();
-    if (label.id === from) return;
+    if (label.id === viewLabel()) return;
     lastAction.current = { kind: "move", label: label.name };
-    perform(ts, { kind: "labels", add: [label.id], remove: [from] }, `Moved to ${label.name}:`);
+    perform(ts, moveOp(label.id, viewLabel()), `Moved to ${label.name}:`);
   }
   function moveByKey(k: string) {
     const { labelKeys, labels, accounts } = latest.current;
@@ -629,6 +653,7 @@ export function App() {
   function refresh() {
     const { search, mailbox } = latest.current;
     if (search) void searchView.refetch();
+    else if (mailbox?.account === null) void starredView.refetch();
     else if (mailbox?.label) void labelView.refetch();
     else void inbox.refetch();
     void qc.invalidateQueries({ queryKey: ["labels"] });
@@ -759,6 +784,7 @@ export function App() {
           searchRef.current?.select();
         },
         allInboxes: () => setMailbox(null),
+        allStarred: () => setMailbox(ALL_STARRED),
         accountInbox: (n) => {
           const a = latest.current.view?.accounts[n];
           if (a) setMailbox({ account: a.email });
@@ -877,7 +903,7 @@ export function App() {
     if (t) api.openInGmail(t).catch((e) => fail("gmail", `Couldn't open Gmail: ${e}`));
   }
 
-  const listLoading = anySignedIn && (search ? searchView.isLoading : mailbox?.label ? labelView.isLoading : !synced.current);
+  const listLoading = anySignedIn && (search ? searchView.isLoading : mailbox?.label ? mailboxView.isLoading : !synced.current);
   // Red lines: config errors, per-account fetch problems, failed actions.
   const errors: ErrorLine[] = [];
   if (inbox.error) errors.push({ id: "inbox", text: `Couldn't load the inbox: ${inbox.error}` });
@@ -896,9 +922,12 @@ export function App() {
   for (const p of search ? (searchView.data?.problems ?? []) : []) {
     errors.push({ id: `search:${p.account}`, text: `Search in ${accounts.get(p.account)?.name ?? p.account}: ${p.message}` });
   }
-  if (labelView.error && mailbox?.label) {
-    errors.push({ id: "label", text: `Couldn't load ${mailbox.label.name}: ${labelView.error}`,
-      action: { label: "Retry", run: () => labelView.refetch(), tip: "Load the label again" } });
+  for (const p of allStarred && !search ? (starredView.data?.problems ?? []) : []) {
+    errors.push({ id: `starred:${p.account}`, text: `Starred in ${accounts.get(p.account)?.name ?? p.account}: ${p.message}` });
+  }
+  if (mailboxView.error && mailbox?.label) {
+    errors.push({ id: "label", text: `Couldn't load ${mailbox.label.name}: ${mailboxView.error}`,
+      action: { label: "Retry", run: () => mailboxView.refetch(), tip: "Load the label again" } });
   }
   if (conversationQuery.error && shown && current && key(shown) === key(current)) {
     errors.push({ id: "thread", text: `Couldn't load "${current.subject}": ${conversationQuery.error}`,
@@ -910,10 +939,10 @@ export function App() {
 
   const currentAccount = current ? accounts.get(current.account) : undefined;
   const focusedSender = conversation?.messages[focusMsg]?.fromEmail || null;
-  const mailboxName = mailbox ? accounts.get(mailbox.account)?.name ?? mailbox.account : "";
+  const mailboxName = mailbox?.account ? accounts.get(mailbox.account)?.name ?? mailbox.account : "";
   const title = search
     ? `“${search.query}” in ${search.account ? accounts.get(search.account)?.name ?? search.account : "all accounts"}`
-    : mailbox === null ? "All inboxes" : mailbox.label ? `${mailbox.label.name} · ${mailboxName}` : `${mailboxName} inbox`;
+    : mailbox === null ? "All inboxes" : mailbox.account === null ? mailbox.label.name : mailbox.label ? `${mailbox.label.name} · ${mailboxName}` : `${mailboxName} inbox`;
   const marks = threads.filter((t) => marked.has(key(t))).length;
   const which = marks ? ` ${marks} marked` : "";
 
@@ -974,7 +1003,7 @@ export function App() {
             empty={search ? "No conversations match" : mailbox?.label ? "Nothing here" : "Nothing in flight"}
             onSelect={(k) => { setSelected(k); setReading(false); }}
             accounts={accounts} colors={colors} loading={listLoading}
-            refreshing={anySignedIn && (search ? searchView.isFetching : mailbox?.label ? labelView.isFetching : inbox.isFetching)}
+            refreshing={anySignedIn && (search ? searchView.isFetching : mailbox?.label ? mailboxView.isFetching : inbox.isFetching)}
             onRefresh={refresh}>
             <Status note={note} errors={errors} />
           </ThreadList>

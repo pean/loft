@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { App } from "./App";
@@ -82,6 +82,10 @@ function setup() {
         return (args as { label: string }).label === "DRAFT"
           ? [{ ...thread("t8", "Half done", 1000), draft: true }]
           : [thread("t9", "Hotel booking", 1000)];
+      case "starred": return {
+        threads: [{ ...thread("t5", "Lease papers", 900), starred: true }],
+        problems: [{ account: "me@gmail.com", message: "offline", signIn: false }],
+      };
       case "create_label": return { id: "Label_3", name: (args as { name: string }).name };
       case "thread": {
         const c = conversation((args as { thread: string }).thread);
@@ -202,7 +206,7 @@ describe("App", () => {
   it("shows a tooltip with the shortcut on hover", async () => {
     setup();
     await screen.findByRole("option", { name: /Q1 planning/ });
-    fireEvent.mouseOver(screen.getByRole("button", { name: "Archive" }));
+    fireEvent.mouseOver(within(screen.getByRole("toolbar")).getByRole("button", { name: "Archive" }));
     expect(await screen.findByRole("tooltip")).toHaveProperty("textContent", "Archive (a)");
   });
   it("x marks rows and d deletes all marked, U brings them back", async () => {
@@ -449,7 +453,7 @@ describe("App", () => {
     expect(nav.className).toContain("is-active");
     expect(list.className).not.toContain("is-active");
     expect(cursor()).toMatch(/All inboxes/);
-    for (let i = 0; i < 4; i++) await press("j");
+    for (let i = 0; i < 5; i++) await press("j");
     expect(cursor()).toBe("Starred");
     await press("l");
     await waitFor(() => expect(calls).toContainEqual(["label_threads", { account: "me@acme.example", label: "STARRED" }]));
@@ -551,6 +555,39 @@ describe("App", () => {
     await waitFor(() => expect(calls).toContainEqual(["label_threads", { account: "me@acme.example", label: "SENT" }]));
     fireEvent.click(screen.getByRole("button", { name: "Starred" }));
     await waitFor(() => expect(calls).toContainEqual(["label_threads", { account: "me@acme.example", label: "STARRED" }]));
+  });
+
+  it("gs shows every account's starred, says which account failed, and s takes a row out", async () => {
+    setup();
+    await screen.findByRole("option", { name: /Q1 planning/ });
+    await press("g");
+    await press("s");
+    expect(await screen.findByRole("option", { name: /Lease papers/ })).toBeTruthy();
+    expect(row(/Q1 planning/)).toBeNull();
+    expect(screen.getByText(/Starred in Private: offline/)).toBeTruthy();
+    await press("a");
+    expect(row(/Lease papers/)).toBeTruthy();
+    await press("s");
+    await waitFor(() => expect(row(/Lease papers/)).toBeNull());
+    await press("U", true);
+    expect(await screen.findByRole("option", { name: /Lease papers/ })).toBeTruthy();
+  });
+
+  it("lists Archive and Trash, and d in the trash does nothing", async () => {
+    setup();
+    const nav = await screen.findByRole("navigation", { name: "Mailboxes" });
+    fireEvent.click(await within(nav).findByRole("button", { name: "Archive" }));
+    await waitFor(() => expect(calls).toContainEqual(["label_threads", { account: "me@acme.example", label: "ARCHIVE" }]));
+    fireEvent.click(screen.getByRole("button", { name: "Trash" }));
+    await waitFor(() => expect(calls).toContainEqual(["label_threads", { account: "me@acme.example", label: "TRASH" }]));
+    await screen.findByRole("option", { name: /Hotel booking/ });
+    await press("d");
+    expect(screen.getByText(/Already in the trash/)).toBeTruthy();
+    expect(calls.some(([c]) => c === "trash")).toBe(false);
+    await press("m");
+    fireEvent.click(await screen.findByRole("option", { name: "Inbox" }));
+    await waitFor(() => expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t9", add: ["INBOX"], remove: ["TRASH"] }]));
+    await waitFor(() => expect(row(/Hotel booking/)).toBeNull());
   });
 
   it("Enter in Drafts opens the draft in the composer", async () => {
