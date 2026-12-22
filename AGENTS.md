@@ -14,6 +14,9 @@
   built for Android, and the other way round. When something doesn't seem to
   make sense on one of them, don't leave it out on your own: raise it with
   Peter, and write down the exception once you've agreed on it.
+  Agreed exceptions: Android has no fold-all for the drawer (`zM`/`zR`) and no
+  setting for how often it checks for mail; it refreshes on open, every minute
+  while open, and on pull.
 - Keys: one key per action, vim's where there is one. New keys go in
   `src/keymap.ts` and the `?` cheat sheet (`src/components/CheatSheet.tsx`).
 - Before committing: `mise run test` and `mise run lint` (or `npm test`,
