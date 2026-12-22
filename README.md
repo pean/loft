@@ -282,7 +282,8 @@ the key. Check the SHA-1, and give a new client a few minutes to start working.
 ### 3. Add your accounts
 
 Open loft, tap **Add account**, pick one and give it a short name. Add more
-from the mailboxes menu; long-press one there to rename or remove it.
+from the mailboxes menu; long-press one there to rename it, put it in a group,
+move it or remove it. Type in the menu to find a label.
 
 ### Update it
 

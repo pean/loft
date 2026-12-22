@@ -19,9 +19,9 @@ On macOS an action is a key; on Android it is a gesture. The keys are in the
 | Add an account | yes (config file) | yes (Google's picker) | |
 | Rename an account | yes (config file) | yes (long press) | |
 | Remove an account | yes (config file) | yes (long press) | |
-| Sign in again when access is lost | yes | gap (PR 51) | |
-| Groups, with a shared colour | yes (config file) | gap (PR 51) | |
-| Account order | yes (config file) | gap (PR 51) | |
+| Sign in again when access is lost | yes | yes | |
+| Groups, with a shared colour | yes (config file) | yes (long press) | |
+| Account order | yes (config file) | yes (long press) | |
 | Colour per account on conversations | yes | yes | |
 
 ## Mailboxes
@@ -31,7 +31,7 @@ On macOS an action is a key; on Android it is a gesture. The keys are in the
 | All inboxes, All starred | yes | yes | |
 | Inbox, Drafts, Sent, Starred, Archive, Trash per account | yes | yes | |
 | Your own labels | yes | yes | |
-| Go to a label by typing | yes (`gl`) | gap (PR 51) | |
+| Go to a label by typing | yes (`gl`) | yes (drawer filter) | |
 | Fold sections | yes | yes | |
 | Fold all sections | yes (`zM`, `zR`) | exception | Not asked for on the phone |
 | Unread counts | yes | yes | |
@@ -76,6 +76,6 @@ On macOS an action is a key; on Android it is a gesture. The keys are in the
 | Gmail search, in one account or all | yes | yes | |
 | Refresh on open and on request | yes (`R`) | yes (pull) | |
 | Check for mail every minute while open | yes | yes | No setting on Android: exception for how often |
-| Errors stay on screen with Retry | yes | gap (PR 51) | |
+| Errors stay on screen with Retry | yes | yes | |
 | Reload the config | yes | n/a | There is no config file on Android |
 | Notifications | gap | gap | Neither client has them yet |
