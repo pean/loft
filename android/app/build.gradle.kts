@@ -67,6 +67,7 @@ dependencies {
     ksp(libs.room.compiler)
     implementation(libs.coroutines.android)
     implementation(libs.play.services.auth)
+    implementation(libs.work.runtime)
 
     testImplementation(libs.junit)
     testImplementation(libs.org.json)

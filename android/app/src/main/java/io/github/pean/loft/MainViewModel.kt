@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.room.Room
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +31,7 @@ constructor(
     /** Stands in for Google's sign-in in tests. */
     testToken: ((String) -> String)? = null,
 ) : AndroidViewModel(app) {
-    private val db = Room.databaseBuilder(app, LoftDb::class.java, "loft.db").addMigrations(Migration1To2, Migration2To3, Migration3To4, Migration4To5).build()
+    private val db = openDb(app)
     private val dao = db.dao()
     private val bodies = Bodies(File(app.filesDir, "conversations"))
     private val prefs = Prefs(app.getSharedPreferences("loft", Context.MODE_PRIVATE))
