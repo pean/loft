@@ -28,6 +28,7 @@ data class Message(
     val attachments: List<Attachment>,
     /** Why the sender may not be who they say, from Gmail's own checks. */
     val authWarning: String?,
+    val unread: Boolean = false,
 )
 
 private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
@@ -149,6 +150,7 @@ private fun parseMessage(account: String, message: JSONObject): Message {
         html = html,
         attachments = attachments,
         authWarning = authWarning(payload.header("Authentication-Results")),
+        unread = "UNREAD" in labels,
     )
 }
 

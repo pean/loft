@@ -48,14 +48,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private object MailboxIcons {
-    val Inbox = strokeIcon("M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5")
     val Drafts = strokeIcon("M4 20h4L19 9l-4-4L4 16zM14 6l4 4")
     val Sent = strokeIcon("M21 3L3 10l7 3 3 7zM10 13l11-10")
     val Fold = strokeIcon("M6 9l6 6 6-6")
 
     fun of(label: String): ImageVector =
         when (label) {
-            INBOX -> Inbox
+            INBOX -> TriageIcons.Inbox
             "DRAFT" -> Drafts
             "SENT" -> Sent
             STARRED -> TriageIcons.Star

@@ -44,12 +44,14 @@ fun parseThread(account: String, json: String): ThreadRow {
         }
         return ""
     }
-    val first = messages.getJSONObject(0)
-    val last = messages.getJSONObject(messages.length() - 1)
-    val labels = (0 until messages.length()).flatMap { i ->
-        val l = messages.getJSONObject(i).optJSONArray("labelIds")
-        if (l == null) emptyList() else (0 until l.length()).map { l.getString(it) }
-    }
+    fun labelsOf(message: JSONObject): List<String> =
+        message.optJSONArray("labelIds")?.let { l -> (0 until l.length()).map { l.getString(it) } }.orEmpty()
+    val all = (0 until messages.length()).map { messages.getJSONObject(it) }
+    // Drafts are part of the thread but not of the conversation you read, like on desktop.
+    val sent = all.filter { "DRAFT" !in labelsOf(it) }
+    val first = sent.firstOrNull() ?: all.last()
+    val last = sent.lastOrNull() ?: all.last()
+    val labels = sent.flatMap(::labelsOf)
     return ThreadRow(
         account = account,
         id = thread.getString("id"),
@@ -58,10 +60,11 @@ fun parseThread(account: String, json: String): ThreadRow {
         subject = header(first, "Subject").ifBlank { "(no subject)" },
         snippet = unescapeHtml(last.optString("snippet")),
         dateMs = last.optString("internalDate").toLongOrNull() ?: 0L,
-        count = messages.length(),
+        count = maxOf(sent.size, 1),
         unread = "UNREAD" in labels,
         starred = "STARRED" in labels,
         inbox = "INBOX" in labels,
+        draft = sent.size < all.size,
     )
 }
 

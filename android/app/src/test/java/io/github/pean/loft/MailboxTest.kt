@@ -2,6 +2,7 @@ package io.github.pean.loft
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -62,5 +63,41 @@ class MailboxTest {
         assertEquals("from:" to 5, insertOperator("", 0, "from:"))
         assertEquals("invoice is:unread " to 18, insertOperator("invoice", 7, "is:unread"))
         assertEquals("invoice from: 2026" to 13, insertOperator("invoice 2026", 7, "from:"))
+    }
+
+    @Test
+    fun movingToALabelLeavesTheFolderItWasIn() {
+        assertEquals(Kind.MOVE to "Label_9", Place(AllInboxes).moveTo("Label_9"))
+        // Mail in Archive has no label to leave, and still counts as archived.
+        assertEquals(Kind.MOVE to "Label_9", place(ARCHIVE).moveTo("Label_9"))
+        assertEquals(Kind.LABEL, Kind.MOVE.forRow(row("a", 1)))
+        assertFalse(place(ARCHIVE).loses(Kind.LABEL, "Label_9"))
+        listOf(TRASH, "Label_7").forEach {
+            val (kind, arg) = place(it).moveTo("Label_9")!!
+            assertEquals(LabelChange(add = listOf("Label_9"), remove = listOf(it)), kind.change(arg))
+            assertTrue(it, place(it).loses(kind, arg))
+        }
+        assertNull(place("Label_7").moveTo("Label_7"))
+        // A search from a label is about all mail, so it moves out of the inbox.
+        assertEquals(Kind.MOVE to "Label_9", Place(Mailbox("me@x.se", "Label_7", "Work"), Search("x", null)).moveTo("Label_9"))
+    }
+
+    @Test
+    fun swipes() {
+        fun swipes(at: Place) = listOf(0.3f, 0.6f, -0.3f, -0.6f, 0.1f).map { swipeFor(it, at.shortRight, at.shortLeft) }
+        assertEquals(listOf(Swipe.ARCHIVE, Swipe.MOVE, Swipe.DELETE, Swipe.STAR, null), swipes(Place(AllInboxes)))
+        listOf(ARCHIVE, "Label_7").forEach {
+            assertEquals(it, listOf(Swipe.INBOX, Swipe.MOVE, Swipe.DELETE, Swipe.STAR, null), swipes(place(it)))
+        }
+        assertEquals(listOf(Swipe.INBOX, Swipe.MOVE, null, Swipe.STAR, null), swipes(place(TRASH)))
+    }
+
+    @Test
+    fun deletingLeavesArchiveAndLabelsButStarringDoesNot() {
+        listOf(ARCHIVE, "Label_7").forEach {
+            assertTrue(it, place(it).loses(Kind.TRASH.forRow(row("a", 1))!!))
+            assertFalse(it, place(it).loses(Kind.STAR))
+            assertFalse(it, place(it).loses(Kind.UNREAD))
+        }
     }
 }

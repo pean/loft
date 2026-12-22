@@ -237,8 +237,8 @@ Today:
 
 - The unified inbox, or one account's, with unread and starred conversations
   marked. It's kept on the phone, so it shows at once and offline.
-- Conversations, with HTML mail, inline images and attachments. The menu turns
-  images off for a sender.
+- Conversations, with HTML mail, inline images and attachments. The menu opens
+  one in Gmail, saves all its attachments, and turns images off for a sender.
 - Swipes to archive, move, delete or star, with undo, and bulk triage with a
   long press.
 - All starred, and each account's Drafts, Sent, Starred, Archive, Trash and

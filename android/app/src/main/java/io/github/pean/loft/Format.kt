@@ -1,5 +1,6 @@
 package io.github.pean.loft
 
+import java.net.URLEncoder
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -57,3 +58,7 @@ fun fileSize(n: Long): String =
         n < 1024 * 1024 -> "${Math.round(n / 1024.0)} KB"
         else -> String.format(Locale.ROOT, "%.1f MB", n / 1024.0 / 1024.0)
     }
+
+/** The conversation in Gmail on the web, signed in as [account]. Same address as desktop's. */
+fun gmailUrl(account: String, thread: String): String =
+    "https://mail.google.com/mail/?authuser=${URLEncoder.encode(account, "UTF-8")}#all/$thread"

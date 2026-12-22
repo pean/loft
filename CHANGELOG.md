@@ -5,6 +5,26 @@ releases or version numbers yet, so changes are grouped by the day they
 landed. The headings under a day follow
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2026-12-22
+
+### Android
+
+#### Added
+
+- Archive, Trash and labels have the inbox's swipes and buttons: move to a
+  label, delete, star and mark unread. A short swipe right still moves the
+  conversation to the inbox.
+- Open in Gmail, and save all attachments to Downloads, in a conversation's
+  menu.
+- A Draft tag on conversations with a draft you haven't sent.
+
+#### Changed
+
+- A conversation opens every unread message, not only the newest.
+- Folded messages show when they have attachments, and when the sender may not
+  be who they say.
+- A draft no longer moves its conversation up the list or adds to its count.
+
 ## 2026-12-21
 
 ### macOS

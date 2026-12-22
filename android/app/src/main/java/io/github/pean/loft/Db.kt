@@ -36,6 +36,8 @@ data class ThreadRow(
     val starred: Boolean,
     /** Always true for the rows kept on the phone; a list read from Gmail has others too. */
     @ColumnInfo(defaultValue = "1") val inbox: Boolean = true,
+    /** Has a draft you haven't sent. */
+    @ColumnInfo(defaultValue = "0") val draft: Boolean = false,
 )
 
 /** A triage action waiting to go to Gmail, in order. It waits a few seconds first so Undo can cancel it. */
@@ -98,7 +100,7 @@ interface LoftDao {
     @Query("DELETE FROM pending WHERE account = :account") suspend fun deletePending(account: String)
 }
 
-@Database(entities = [AccountRow::class, ThreadRow::class, PendingRow::class], version = 3, exportSchema = false)
+@Database(entities = [AccountRow::class, ThreadRow::class, PendingRow::class], version = 4, exportSchema = false)
 abstract class LoftDb : RoomDatabase() {
     abstract fun dao(): LoftDao
 }
@@ -119,5 +121,14 @@ val Migration2To3 =
     object : Migration(2, 3) {
         override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL("ALTER TABLE threads ADD COLUMN inbox INTEGER NOT NULL DEFAULT 1")
+        }
+    }
+
+/** Version 4 notes which conversations have a draft. Forgetting the history ids makes the next sync read them again. */
+val Migration3To4 =
+    object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE threads ADD COLUMN draft INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("UPDATE threads SET historyId = ''")
         }
     }

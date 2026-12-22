@@ -67,4 +67,24 @@ class LoftTest {
         assertEquals("(no subject)", row.subject)
         assertFalse(row.unread)
     }
+
+    @Test
+    fun aDraftIsTaggedButDoesNotMoveTheConversation() {
+        fun message(labels: String, at: Int) =
+            """{"labelIds":[$labels],"snippet":"$at","internalDate":"$at","payload":{"headers":[{"name":"From","value":"Bo <bo@x.se>"}]}}"""
+        val row = parseThread("me@x.se", """{"id":"t","messages":[${message("\"INBOX\"", 1000)},${message("\"DRAFT\"", 4000)}]}""")
+        assertTrue(row.draft)
+        assertEquals(1000L, row.dateMs)
+        assertEquals(1, row.count)
+        assertTrue(row.inbox)
+        val alone = parseThread("me@x.se", """{"id":"t","messages":[${message("\"DRAFT\"", 4000)}]}""")
+        assertTrue(alone.draft)
+        assertEquals(4000L, alone.dateMs)
+        assertEquals(1, alone.count)
+    }
+
+    @Test
+    fun gmailAddress() {
+        assertEquals("https://mail.google.com/mail/?authuser=me%40x.se#all/18c1", gmailUrl("me@x.se", "18c1"))
+    }
 }

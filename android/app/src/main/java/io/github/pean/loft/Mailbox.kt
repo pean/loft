@@ -12,7 +12,7 @@ const val ARCHIVE_QUERY = "-in:inbox -in:sent -in:drafts -in:chats"
 
 /** What the drawer opens: a label in one account, or in all of them when [account] is null. */
 data class Mailbox(val account: String?, val label: String, val name: String) {
-    /** Archive, the trash and your own labels: mail that is already sorted, where the one swipe is back to the inbox. */
+    /** Archive, the trash and your own labels: mail that is already sorted, where a short swipe right goes back to the inbox. */
     val isFolder: Boolean
         get() = label !in setOf(INBOX, STARRED, "DRAFT", "SENT")
 }
@@ -43,10 +43,10 @@ data class Place(val mailbox: Mailbox, val search: Search? = null) {
         if (search != null) return trashed
         return when (mailbox.label) {
             INBOX -> trashed || kind == Kind.ARCHIVE || kind == Kind.MOVE
-            TRASH -> kind == Kind.UNTRASH || kind == Kind.RESTORE
+            TRASH -> kind == Kind.UNTRASH || kind == Kind.RESTORE || kind == Kind.RELABEL
             ARCHIVE -> trashed || kind == Kind.UNARCHIVE || kind == Kind.UNMOVE
             STARRED -> trashed || kind == Kind.UNSTAR
-            else -> trashed || (arg == mailbox.label && (kind == Kind.UNMOVE || kind == Kind.UNLABEL))
+            else -> trashed || kind == Kind.RELABEL || (arg == mailbox.label && (kind == Kind.UNMOVE || kind == Kind.UNLABEL))
         }
     }
 
@@ -57,6 +57,28 @@ data class Place(val mailbox: Mailbox, val search: Search? = null) {
             ARCHIVE -> Kind.UNARCHIVE to ""
             else -> Kind.UNMOVE to mailbox.label
         }
+
+    /**
+     * The action, and its label or labels, that moves a conversation from this list to [label]: out of the label or
+     * the trash on screen, otherwise out of the inbox. Null when it is there already. Same rule as desktop's moveOp.
+     */
+    fun moveTo(label: String): Pair<Kind, String>? =
+        when {
+            !isFolder || mailbox.label == ARCHIVE -> Kind.MOVE to label
+            mailbox.label == label -> null
+            else -> Kind.RELABEL to "$label ${mailbox.label}"
+        }
+
+    /** The short swipe right. */
+    val shortRight: Swipe
+        get() = if (isFolder) Swipe.INBOX else Swipe.ARCHIVE
+
+    /** The short swipe left. None in the trash, where everything is deleted already. */
+    val shortLeft: Swipe?
+        get() = if (canDelete) Swipe.DELETE else null
+
+    val canDelete: Boolean
+        get() = !isFolder || mailbox.label != TRASH
 }
 
 /** A list read from Gmail, as far as it has come. */
