@@ -66,7 +66,7 @@ On macOS an action is a key; on Android it is a gesture. The keys are in the
 | Feature | macOS | Android | Notes |
 | --- | --- | --- | --- |
 | New mail, reply to everyone, forward | yes | yes | |
-| Markdown with preview | yes | yes | |
+| Markdown with preview | yes | yes | Code blocks are shaded in the editor on macOS only; both shade them in Preview and the sent mail |
 | Attachments | yes | yes | |
 | Drafts saved while writing, continued later | yes | yes | |
 | Open a mailto link, share into loft | n/a | yes | |

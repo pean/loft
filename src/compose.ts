@@ -103,10 +103,14 @@ export function forwardDraft(c: Conversation, m: Message): Draft {
   };
 }
 
+/** Mail clients ignore stylesheets, so a code block carries its look with it. */
+export const PRE_STYLE =
+  "margin:8px 0;padding:10px 12px;background:#f4f4f5;color:#1f2328;border-radius:6px;overflow-x:auto;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.45";
+
 /** Markdown to the HTML that is sent, and shown in Preview. */
 export function render(markdown: string): string {
   const html = marked.parse(markdown, { async: false, gfm: true, breaks: true }) as string;
-  return DOMPurify.sanitize(html);
+  return DOMPurify.sanitize(html).replaceAll("<pre>", `<pre style="${PRE_STYLE}">`);
 }
 
 /** Nothing worth keeping in Drafts. */

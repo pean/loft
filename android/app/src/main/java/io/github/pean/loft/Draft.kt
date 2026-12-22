@@ -151,8 +151,14 @@ private val markdown = listOf(TablesExtension.create(), StrikethroughExtension.c
 private val parser = Parser.builder().extensions(markdown).build()
 private val renderer = HtmlRenderer.builder().extensions(markdown).softbreak("<br>\n").build()
 
+/** Mail clients ignore stylesheets, so a code block carries its look with it. */
+private const val PRE_STYLE =
+    "margin:8px 0;padding:10px 12px;background:#f4f4f5;color:#1f2328;border-radius:6px;overflow-x:auto;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.45"
+
 /** Markdown to the HTML that is sent, and shown in Preview. */
-fun renderMarkdown(text: String): String = Jsoup.clean(renderer.render(parser.parse(text)), "", mailSafelist, org.jsoup.nodes.Document.OutputSettings().prettyPrint(false))
+fun renderMarkdown(text: String): String =
+    Jsoup.clean(renderer.render(parser.parse(text)), "", mailSafelist, org.jsoup.nodes.Document.OutputSettings().prettyPrint(false))
+        .replace("<pre>", "<pre style=\"$PRE_STYLE\">")
 
 fun Draft.toJson(): JSONObject =
     JSONObject().put("account", account).put("draftId", draftId).put("threadId", threadId).put("to", to).put("cc", cc)

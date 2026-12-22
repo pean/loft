@@ -54,6 +54,12 @@ describe("forwardDraft", () => {
 });
 
 describe("render and isEmpty", () => {
+  it("keeps a multi-line code block as one styled block", () => {
+    const html = render("```ruby\ndef a\n  1\nend\n```");
+    expect(html.match(/<pre /g)).toHaveLength(1);
+    expect(html).toContain("background:#f4f4f5");
+    expect(html).toContain("def a\n  1\nend");
+  });
   it("turns Markdown into clean HTML", () => {
     const html = render("**hi** <script>alert(1)</script>");
     expect(html).toContain("<strong>hi</strong>");

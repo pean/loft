@@ -79,6 +79,13 @@ class DraftTest {
     }
 
     @Test
+    fun rendersCodeBlockAsOneStyledBlock() {
+        val html = renderMarkdown("```ruby\ndef a\n  1\nend\n```")
+        assertEquals(1, Regex("<pre ").findAll(html).count())
+        assertTrue("background:#f4f4f5" in html && "def a\n  1\nend" in html)
+    }
+
+    @Test
     fun emptyAndAddresses() {
         assertTrue(Draft("a").isEmpty)
         assertFalse(Draft("a", draftId = "r1").isEmpty)
