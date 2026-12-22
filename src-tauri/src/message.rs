@@ -6,7 +6,8 @@ use base64::Engine;
 use base64::engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
 
-use crate::gmail::{Header, display_name};
+use crate::address::{self, display_name};
+use crate::gmail::Header;
 
 #[derive(Debug, Deserialize)]
 pub struct FullThread {
@@ -258,47 +259,14 @@ fn has(m: &FullMessage, label: &str) -> bool {
     m.label_ids.iter().any(|l| l == label)
 }
 
-/// `"Anna Lind" <Anna@x.se>` → `anna@x.se`.
-pub(crate) fn address(from: &str) -> String {
-    let a = match (from.rfind('<'), from.rfind('>')) {
-        (Some(s), Some(e)) if s < e => &from[s + 1..e],
-        _ => from,
-    };
-    a.trim().to_ascii_lowercase()
-}
-
 /// Names from an address list header, for the "to …" line.
 fn names(list: &str) -> String {
-    split_addresses(list)
+    address::split(list, &[])
         .iter()
         .map(|a| display_name(a))
         .filter(|n| !n.is_empty())
         .collect::<Vec<_>>()
         .join(", ")
-}
-
-/// Splits on commas outside quotes and angle brackets.
-fn split_addresses(list: &str) -> Vec<String> {
-    let (mut out, mut cur) = (Vec::new(), String::new());
-    let (mut quoted, mut angle) = (false, false);
-    for c in list.chars() {
-        match c {
-            '"' => quoted = !quoted,
-            '<' => angle = true,
-            '>' => angle = false,
-            ',' if !quoted && !angle => {
-                out.push(std::mem::take(&mut cur));
-                continue;
-            }
-            _ => {}
-        }
-        cur.push(c);
-    }
-    out.push(cur);
-    out.into_iter()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .collect()
 }
 
 /// A warning when Gmail's sender checks failed. Only the topmost
@@ -359,7 +327,7 @@ pub fn view(account: &str, t: &FullThread) -> ThreadView {
                 } else {
                     display_name(&from)
                 },
-                from_email: address(&from),
+                from_email: address::email(&from),
                 to: names(&h("To")),
                 cc: names(&h("Cc")),
                 date: m
