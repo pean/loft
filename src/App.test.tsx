@@ -5,7 +5,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { App } from "./App";
 import type { AppView, Inbox } from "./api";
 
-const view: AppView = {
+let view: AppView = {
   configPath: "/Users/p/.config/loft/config.toml",
   error: null,
   pollSeconds: 60,
@@ -83,7 +83,11 @@ function setup() {
           ? [{ ...thread("t8", "Half done", 1000), draft: true }]
           : [thread("t9", "Hotel booking", 1000)];
       case "starred": return {
-        threads: [{ ...thread("t5", "Lease papers", 900), starred: true }],
+        threads: [
+          { ...thread("t5", "Lease papers", 900), starred: true },
+          { ...thread("t6", "Passport", 800), account: "me@work2.example", starred: true },
+          { ...thread("t4", "Holiday", 700), account: "me@gmail.com", starred: true },
+        ],
         problems: [{ account: "me@gmail.com", message: "offline", signIn: false }],
       };
       case "create_label": return { id: "Label_3", name: (args as { name: string }).name };
@@ -294,6 +298,41 @@ describe("App", () => {
     await key(".", "Period");
     await waitFor(() => expect(moved()).toBe(2));
     expect(screen.queryByText(/has no label/)).toBeNull();
+  });
+
+  it("gI and gS open a group's inbox and starred, and again the next group's", async () => {
+    const saved = view;
+    view = { ...view, accounts: [
+      { email: "me@acme.example", group: "Work", name: "Acme", signedIn: true },
+      { email: "me@work2.example", group: "Work", name: "Second", signedIn: true },
+      { email: "me@gmail.com", group: "Personal", name: "Private", signedIn: true },
+    ] };
+    try {
+      inboxResult = () => ({ threads: [thread("t1", "Q1 planning", 3000), { ...thread("t3", "Home loan", 2500), account: "me@gmail.com" }], problems: [] });
+      setup();
+      await screen.findByRole("option", { name: /Q1 planning/ });
+      expect(row(/Home loan/)).not.toBeNull();
+      await press("g");
+      await press("I", true);
+      await screen.findByRole("heading", { name: /Work inbox/ });
+      expect(row(/Q1 planning/)).not.toBeNull();
+      expect(row(/Home loan/)).toBeNull();
+      await act(async () => { await new Promise((r) => setTimeout(r, 1100)); }); // tinykeys keeps half a sequence for a second after one fires
+      await press("g");
+      await press("S", true);
+      await screen.findByRole("heading", { name: /Work starred/ });
+      await screen.findByRole("option", { name: /Passport/ });
+      expect(row(/Lease papers/)).not.toBeNull();
+      expect(row(/Holiday/)).toBeNull();
+      await act(async () => { await new Promise((r) => setTimeout(r, 1100)); });
+      await press("g");
+      await press("S", true);
+      await screen.findByRole("heading", { name: /Personal starred/ });
+      await screen.findByRole("option", { name: /Holiday/ });
+      expect(row(/Passport/)).toBeNull();
+    } finally {
+      view = saved;
+    }
   });
 
   it(". after s stars the next conversation instead of toggling", async () => {

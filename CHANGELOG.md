@@ -30,6 +30,12 @@ landed. The headings under a day follow
 
 ### macOS
 
+#### Added
+
+- A group with two or more accounts has its own Inbox and Starred in the
+  sidebar, listing just those accounts. `gI` and `gS` open them for the
+  group you are in; press again for the next group.
+
 #### Changed
 
 - Remote images are off until you allow them for a sender (`i`), and that
@@ -63,6 +69,8 @@ landed. The headings under a day follow
 
 #### Added
 
+- A group with two or more accounts has its own Inbox and Starred at the top
+  of its section in the drawer, listing just those accounts.
 - loft is a mail app: it shows in Android's chooser for email links, opens a
   new mail with the address, subject and text filled in, and takes text and
   files shared from other apps. Press and hold the app icon for Compose.

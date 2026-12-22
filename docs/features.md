@@ -29,6 +29,7 @@ On macOS an action is a key; on Android it is a gesture. The keys are in the
 | Feature | macOS | Android | Notes |
 | --- | --- | --- | --- |
 | All inboxes, All starred | yes | yes | |
+| A group's own Inbox and Starred (groups of two or more accounts) | yes (`gI`, `gS`) | yes | |
 | Inbox, Drafts, Sent, Starred, Archive, Trash per account | yes | yes | |
 | Your own labels | yes | yes | |
 | Go to a label by typing | yes (`gl`) | yes (drawer filter) | |

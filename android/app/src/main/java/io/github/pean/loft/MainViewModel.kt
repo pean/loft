@@ -145,6 +145,11 @@ constructor(
         if (to.isBlank()) return
         viewModelScope.launch {
             dao.putAccounts(renamedGroup(dao.accountList(), group, to))
+            // The group's own mailbox follows its new name.
+            val at = mailboxes.place.value
+            if (at.mailbox.group == group && at.search == null) {
+                mailboxes.select(if (at.mailbox.label == STARRED) groupStarred(to.trim()) else groupInbox(to.trim()))
+            }
             val was = "g:$group"
             if (was in folded.value && group != to.trim()) {
                 folded.value = folded.value - was + "g:${to.trim()}"

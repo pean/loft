@@ -21,6 +21,17 @@ class MailboxTest {
     }
 
     @Test
+    fun aGroupsMailboxesHoldItsAccountsOnly() {
+        val accounts = listOf(AccountRow("a@x.se", "A", 0, 0, "Work"), AccountRow("b@x.se", "B", 0, 1, "Work"), AccountRow("c@x.se", "C", 1, 2))
+        val rows = listOf("a@x.se", "b@x.se", "c@x.se").map { row("1", 1).copy(account = it) }
+        assertEquals(listOf("a@x.se", "b@x.se"), rows.inGroup(groupStarred("Work"), accounts).map { it.account })
+        assertEquals(rows, rows.inGroup(AllStarred, accounts))
+        assertFalse(Place(groupInbox("Work")).isLive)
+        assertTrue(Place(groupStarred("Work")).isLive)
+        assertEquals(listOf(rows[1]), afterSteps(Place(groupStarred("Work")), rows.take(2), listOf(Step(rows[0], Kind.UNSTAR)), ""))
+    }
+
+    @Test
     fun foldersAreArchiveTrashAndLabels() {
         assertEquals(listOf("Archive", "Trash"), mailboxesOf("me@x.se").filter { it.isFolder }.map { it.name })
         assertTrue(place("Label_7").isFolder)

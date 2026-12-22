@@ -7,9 +7,9 @@ import { useStatus } from "./useStatus";
 import { useComposer } from "./useComposer";
 import { SCROLL_STEP, useConversation } from "./useConversation";
 import { groupColors } from "./format";
-import { ARCHIVE, findLabel, groupByOp, INBOX_LABEL, inverse, key, moveOp, selectAfterRemove, visible, type Op } from "./inbox";
+import { ARCHIVE, findLabel, groupByOp, INBOX_LABEL, inverse, key, moveOp, inScope, selectAfterRemove, visible, type Op } from "./inbox";
 import { bindKeys } from "./keymap";
-import { ALL_STARRED, Sidebar, type Mailbox, type SidebarKeys } from "./components/Sidebar";
+import { ALL_STARRED, groupInbox, groupStarred, isStarredBox, Sidebar, type Mailbox, type SidebarKeys } from "./components/Sidebar";
 import { ThreadList } from "./components/ThreadList";
 import { Status, type ErrorLine } from "./components/Status";
 import { Reader } from "./components/Reader";
@@ -39,6 +39,12 @@ type PickerState =
 
 /** Rows moved by Ctrl-d / Ctrl-u. */
 const HALF_PAGE = 8;
+
+/** The first signed-in account of the group a mailbox shows, to write from. */
+function groupAccount(mailbox: Mailbox, view: AppView | undefined): string | undefined {
+  if (mailbox?.account !== null || mailbox.group === undefined) return undefined;
+  return view?.accounts.find((a) => a.signedIn && a.group === mailbox.group)?.email;
+}
 
 export function App() {
   const qc = useQueryClient();
@@ -122,7 +128,12 @@ export function App() {
     refetchInterval: (view?.pollSeconds ?? 60) * 1000,
   });
   // All starred: the one mailbox besides the inbox that spans the accounts.
-  const allStarred = mailbox !== null && mailbox.account === null;
+  const allStarred = isStarredBox(mailbox);
+  // A group's mailboxes show only its accounts.
+  const scope = useMemo(() => {
+    const g = mailbox?.account === null ? mailbox.group : undefined;
+    return g === undefined ? null : new Set((view?.accounts ?? []).filter((a) => a.group === g).map((a) => a.email));
+  }, [mailbox, view]);
   const starredView = useQuery({
     queryKey: ["starred"],
     queryFn: api.starred,
@@ -142,8 +153,8 @@ export function App() {
   const viewKey: QueryKey = search ? searchKey : allStarred ? ["starred"] : mailbox?.label ? ["label", mailbox.account, mailbox.label.id] : ["inbox"];
   const threads = search
     ? (searchView.data?.threads ?? [])
-    : allStarred ? (starredView.data?.threads ?? [])
-    : mailbox?.label ? (labelView.data ?? []) : visible(all, mailbox?.account ?? null);
+    : allStarred ? inScope(starredView.data?.threads ?? [], scope)
+    : mailbox?.label ? (labelView.data ?? []) : inScope(visible(all, mailbox?.account ?? null), scope);
 
   // Each signed-in account's own labels, for the sidebar, m and M.
   const signedIn = (view?.accounts ?? []).filter((a) => a.signedIn);
@@ -359,7 +370,7 @@ export function App() {
   }
   function openGoPicker() {
     const { mailbox, current, view } = latest.current;
-    const account = mailbox?.account ?? current?.account ?? view?.accounts.find((a) => a.signedIn)?.email;
+    const account = (mailbox?.account ?? groupAccount(mailbox, view)) ?? current?.account ?? view?.accounts.find((a) => a.signedIn)?.email;
     if (account) setPicker({ mode: "go", account });
   }
   async function onPick(p: PickResult<Label>) {
@@ -390,7 +401,7 @@ export function App() {
 
   function composeNew() {
     const { mailbox, current, view } = latest.current;
-    const account = mailbox?.account ?? current?.account ?? view?.accounts.find((a) => a.signedIn)?.email;
+    const account = (mailbox?.account ?? groupAccount(mailbox, view)) ?? current?.account ?? view?.accounts.find((a) => a.signedIn)?.email;
     if (account) void startCompose(newDraft(account), "to");
   }
   function composeReply(i?: number, forward = false) {
@@ -432,11 +443,22 @@ export function App() {
     searchRef.current?.blur();
   }
 
+  /** A group's mailbox: the current one's group, or the next group when already there. */
+  function goToGroup(box: (group: string) => Mailbox) {
+    const { mailbox, current, view } = latest.current;
+    const groups = [...new Set((view?.accounts ?? []).filter((a) => a.signedIn).map((a) => a.group))];
+    if (groups.length === 0) return;
+    const mine = mailbox?.account === null ? mailbox.group : view?.accounts.find((a) => a.email === (mailbox?.account ?? current?.account))?.group;
+    const i = mine === undefined ? -1 : groups.indexOf(mine);
+    const here = mailbox && i >= 0 && JSON.stringify(mailbox) === JSON.stringify(box(groups[i]));
+    setMailbox(box(groups[here ? (i + 1) % groups.length : Math.max(i, 0)]));
+  }
+
   /** Asks Gmail again for the list on screen, and the labels. */
   function refresh() {
     const { search, mailbox } = latest.current;
     if (search) void searchView.refetch();
-    else if (mailbox?.account === null) void starredView.refetch();
+    else if (isStarredBox(mailbox)) void starredView.refetch();
     else if (mailbox?.label) void labelView.refetch();
     else void inbox.refetch();
     void qc.invalidateQueries({ queryKey: ["labels"] });
@@ -568,6 +590,8 @@ export function App() {
         },
         allInboxes: () => setMailbox(null),
         allStarred: () => setMailbox(ALL_STARRED),
+        groupInbox: () => goToGroup(groupInbox),
+        groupStarred: () => goToGroup(groupStarred),
         accountInbox: (n) => {
           const a = latest.current.view?.accounts[n];
           if (a) setMailbox({ account: a.email });
@@ -663,7 +687,7 @@ export function App() {
   for (const p of search ? (searchView.data?.problems ?? []) : []) {
     errors.push({ id: `search:${p.account}`, text: `Search in ${accounts.get(p.account)?.name ?? p.account}: ${p.message}` });
   }
-  for (const p of allStarred && !search ? (starredView.data?.problems ?? []) : []) {
+  for (const p of allStarred && !search ? (starredView.data?.problems ?? []).filter((p) => !scope || scope.has(p.account)) : []) {
     errors.push({ id: `starred:${p.account}`, text: `Starred in ${accounts.get(p.account)?.name ?? p.account}: ${p.message}` });
   }
   if (mailboxView.error && mailbox?.label) {
@@ -683,7 +707,8 @@ export function App() {
   const mailboxName = mailbox?.account ? accounts.get(mailbox.account)?.name ?? mailbox.account : "";
   const title = search
     ? `“${search.query}” in ${search.account ? accounts.get(search.account)?.name ?? search.account : "all accounts"}`
-    : mailbox === null ? "All inboxes" : mailbox.account === null ? mailbox.label.name : mailbox.label ? `${mailbox.label.name} · ${mailboxName}` : `${mailboxName} inbox`;
+    : mailbox === null ? "All inboxes"
+    : mailbox.account === null ? mailbox.label?.name ?? `${mailbox.group} inbox` : mailbox.label ? `${mailbox.label.name} · ${mailboxName}` : `${mailboxName} inbox`;
   const marks = threads.filter((t) => marked.has(key(t))).length;
   const which = marks ? ` ${marks} marked` : "";
 

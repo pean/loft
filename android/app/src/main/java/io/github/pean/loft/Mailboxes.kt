@@ -65,7 +65,7 @@ class Mailboxes(
                 InboxState(
                     accounts = accounts,
                     place = place,
-                    threads = list.rows.filter { it.account in emails },
+                    threads = list.rows.filter { it.account in emails }.inGroup(place.mailbox, accounts),
                     unread = unread,
                     refreshing = list.loading && list.loaded,
                     synced = list.loaded,
@@ -77,7 +77,7 @@ class Mailboxes(
                 InboxState(
                     accounts = accounts,
                     place = place,
-                    threads = if (account == null) inbox else inbox.filter { it.account == account },
+                    threads = if (account == null) inbox.inGroup(place.mailbox, accounts) else inbox.filter { it.account == account },
                     unread = unread,
                     refreshing = sync.running,
                     synced = sync.done,
@@ -137,7 +137,8 @@ class Mailboxes(
         val old = live.value[at]?.rows.orEmpty()
         // Conversations that haven't changed since loft last saw them cost nothing more.
         val seen = (dao.threadList() + live.value.values.flatMap { it.rows }).associateBy { it.key }
-        val parts = dao.accountList().filter { only == null || it.email == only }.map { a ->
+        val group = if (at.search == null) at.mailbox.group else null
+        val parts = dao.accountList().filter { (only == null || it.email == only) && (group == null || it.groupName == group) }.map { a ->
             async {
                 try {
                     val token = tokens.get(a.email)
