@@ -9,6 +9,7 @@ mod mail;
 mod menu;
 mod message;
 mod mime;
+mod notify;
 mod prefs;
 mod reading;
 mod state;
@@ -44,6 +45,7 @@ pub fn run() {
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(links::links_to_browser());
     if let Some(key) = updates::PUBKEY {
         builder = builder
@@ -70,6 +72,7 @@ pub fn run() {
         .manage(state)
         .setup(|app| {
             tauri::async_runtime::spawn(reading::prefetch(app.handle().clone()));
+            tauri::async_runtime::spawn(notify::watch(app.handle().clone()));
             if updates::PUBKEY.is_some() {
                 let app = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
@@ -107,6 +110,36 @@ pub fn run() {
             links::open_attachment,
             links::download_attachments
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running loft");
+        .build(tauri::generate_context!())
+        .expect("error while building loft")
+        .run(|app, event| keep_running(app, &event));
 }
+
+/// Closing the window leaves loft running, so that it can tell you about new
+/// mail; a click on the Dock icon brings the window back and Cmd-Q quits.
+#[cfg(target_os = "macos")]
+fn keep_running(app: &tauri::AppHandle, event: &tauri::RunEvent) {
+    use tauri::{Manager, RunEvent, WindowEvent};
+    match event {
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::CloseRequested { api, .. },
+            ..
+        } if label == "main" => {
+            api.prevent_close();
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.hide();
+            }
+        }
+        RunEvent::Reopen { .. } => {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }
+        _ => {}
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn keep_running(_: &tauri::AppHandle, _: &tauri::RunEvent) {}
