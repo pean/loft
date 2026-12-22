@@ -11,6 +11,9 @@ landed. The headings under a day follow
 
 #### Added
 
+- loft is a mail app: it shows in Android's chooser for email links, opens a
+  new mail with the address, subject and text filled in, and takes text and
+  files shared from other apps. Press and hold the app icon for Compose.
 - Write mail, in Markdown with a preview: new mail, reply to everyone and
   forward, with attachments. New mail asks which account sends it.
 - What you write is saved to Drafts while you write and when you close it.
