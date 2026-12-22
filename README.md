@@ -57,6 +57,10 @@ The macOS app does all of this today, and the Android app nearly all of it.
 
 Both need the [shared setup](#setup) first. loft talks only to Google.
 
+The full list of features, one column per app, is in
+[docs/features.md](docs/features.md). What changed and when is in the
+[changelog](CHANGELOG.md).
+
 ## Privacy
 
 Privacy is an ambition for loft, on both apps: it shouldn't expose you to
