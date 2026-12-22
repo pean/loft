@@ -71,9 +71,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
 /** An open conversation. [messages] is null until it has loaded, from the phone or from Gmail. */
-data class Conversation(val messages: List<Message>? = null, val error: String? = null)
+data class Conversation(
+    val messages: List<Message>? = null,
+    val error: String? = null,
+    /** Ids of the messages that were unread when it opened, or came in since. */
+    val unread: Set<String> = emptySet(),
+)
 
-/** One conversation: earlier messages folded to a line, the newest open. Back returns to the list. */
+/** One conversation: earlier messages folded to a line, the unread and the newest open. Back returns to the list. */
 @Composable
 fun ConversationScreen(
     row: ThreadRow,
@@ -89,12 +94,14 @@ fun ConversationScreen(
     onImages: (sender: String, on: Boolean) -> Unit,
     onLink: (String) -> Unit,
     onAttachment: (Attachment) -> Unit,
+    onSave: (List<Attachment>) -> Unit,
     onArchive: () -> Unit,
-    onDelete: () -> Unit,
+    /** Null in the trash. */
+    onDelete: (() -> Unit)?,
     onMove: () -> Unit,
     onStar: () -> Unit,
     onUnread: () -> Unit,
-    /** Set for a conversation in a folder, where it is the only action. */
+    /** Set for a conversation in a folder, where it takes archive's place. */
     onInbox: (() -> Unit)? = null,
 ) {
     BackHandler(onBack = onBack)
@@ -106,7 +113,7 @@ fun ConversationScreen(
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
-                ConversationBar(place, messages.orEmpty(), imagesOff, row.starred, onBack, onImages, onArchive, onDelete, onMove, onStar, onUnread, onInbox)
+                ConversationBar(place, messages.orEmpty(), imagesOff, row.starred, onBack, onImages, { onLink(gmailUrl(row.account, row.id)) }, onSave, onArchive, onDelete, onMove, onStar, onUnread, onInbox)
             },
         ) { padding ->
             Column(
@@ -128,11 +135,11 @@ fun ConversationScreen(
                     messages != null ->
                         messages.forEachIndexed { i, m ->
                             key(m.id) {
-                                val open = folds[m.id] ?: (i == messages.lastIndex)
+                                val open = folds[m.id] ?: (i == messages.lastIndex || m.id in conversation.unread)
                                 if (open) {
                                     OpenMessage(m, account, m.fromEmail !in imagesOff, { folds[m.id] = false }, onLink, onAttachment)
                                 } else {
-                                    FoldedMessage(m) { folds[m.id] = true }
+                                    FoldedMessage(m, m.id in conversation.unread) { folds[m.id] = true }
                                 }
                             }
                         }
@@ -157,8 +164,10 @@ private fun ConversationBar(
     starred: Boolean,
     onBack: () -> Unit,
     onImages: (String, Boolean) -> Unit,
+    onGmail: () -> Unit,
+    onSave: (List<Attachment>) -> Unit,
     onArchive: () -> Unit,
-    onDelete: () -> Unit,
+    onDelete: (() -> Unit)?,
     onMove: () -> Unit,
     onStar: () -> Unit,
     onUnread: () -> Unit,
@@ -175,18 +184,24 @@ private fun ConversationBar(
             Text(place, Modifier.weight(1f), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // Only HTML mail has images to turn off.
             val senders = messages.filter { it.html != null }.distinctBy { it.fromEmail }
-            if (senders.isNotEmpty()) {
-                var menu by remember { mutableStateOf(false) }
-                Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More") }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        senders.forEach { m ->
-                            val off = m.fromEmail in imagesOff
-                            DropdownMenuItem(
-                                text = { Text(if (off) "Show images from ${m.from}" else "Turn off images from ${m.from}") },
-                                onClick = { menu = false; onImages(m.fromEmail, off) },
-                            )
-                        }
+            val attachments = messages.flatMap { it.attachments }
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Open in Gmail") }, onClick = { menu = false; onGmail() })
+                    if (attachments.isNotEmpty()) {
+                        DropdownMenuItem(
+                            text = { Text(if (attachments.size == 1) "Save attachment" else "Save all ${attachments.size} attachments") },
+                            onClick = { menu = false; onSave(attachments) },
+                        )
+                    }
+                    senders.forEach { m ->
+                        val off = m.fromEmail in imagesOff
+                        DropdownMenuItem(
+                            text = { Text(if (off) "Show images from ${m.from}" else "Turn off images from ${m.from}") },
+                            onClick = { menu = false; onImages(m.fromEmail, off) },
+                        )
                     }
                 }
             }
@@ -206,22 +221,41 @@ private fun Avatar(name: String, size: Int, background: Color, color: Color) {
 }
 
 @Composable
-private fun FoldedMessage(m: Message, onOpen: () -> Unit) {
+private fun FoldedMessage(m: Message, unread: Boolean, onOpen: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().clip(CardShape).background(colors.surfaceContainer)) {
+        Row(
+            Modifier.fillMaxWidth()
+                .clickable(onClickLabel = "Open message", onClick = onOpen).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Avatar(m.from, 32, colors.surfaceContainerHighest, colors.onSurfaceVariant)
+            Column(Modifier.weight(1f)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(m.from, Modifier.weight(1f).alignByBaseline(), fontSize = 14.sp, lineHeight = 18.sp, fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(listDate(m.dateMs), Modifier.alignByBaseline(), fontSize = 12.sp, lineHeight = 18.sp, color = colors.onSurfaceVariant)
+                }
+                Text(m.snippet, fontSize = 14.sp, lineHeight = 18.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (m.attachments.isNotEmpty()) Icon(Clip, contentDescription = "Has attachments", tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
+        }
+        m.authWarning?.let { SenderWarning(it) }
+    }
+}
+
+private val Clip = strokeIcon("m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7")
+
+/** Gmail's sender checks failed. Shown on a folded message too, before you open it. */
+@Composable
+private fun SenderWarning(text: String) {
     val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().clip(CardShape).background(colors.surfaceContainer)
-            .clickable(onClickLabel = "Open message", onClick = onOpen).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(colors.errorContainer).padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Avatar(m.from, 32, colors.surfaceContainerHighest, colors.onSurfaceVariant)
-        Column(Modifier.weight(1f)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(m.from, Modifier.weight(1f).alignByBaseline(), fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(listDate(m.dateMs), Modifier.alignByBaseline(), fontSize = 12.sp, lineHeight = 18.sp, color = colors.onSurfaceVariant)
-            }
-            Text(m.snippet, fontSize = 14.sp, lineHeight = 18.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        Icon(Icons.Default.Warning, contentDescription = null, tint = colors.onErrorContainer, modifier = Modifier.size(18.dp))
+        Text("$text Be careful with links, attachments and requests for money or passwords.", fontSize = 13.sp, lineHeight = 18.sp, color = colors.onErrorContainer)
     }
 }
 
@@ -251,15 +285,7 @@ private fun OpenMessage(
                 }
             }
         }
-        m.authWarning?.let {
-            Row(
-                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(colors.errorContainer).padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(Icons.Default.Warning, contentDescription = null, tint = colors.onErrorContainer, modifier = Modifier.size(18.dp))
-                Text("$it Be careful with links, attachments and requests for money or passwords.", fontSize = 13.sp, lineHeight = 18.sp, color = colors.onErrorContainer)
-            }
-        }
+        m.authWarning?.let { SenderWarning(it) }
         if (m.html != null) HtmlBody(m.html, imagesOn, onLink) else PlainBody(m.text ?: m.snippet, onLink)
         if (m.attachments.isNotEmpty()) {
             FlowRow(

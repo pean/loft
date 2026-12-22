@@ -77,6 +77,7 @@ internal fun strokeIcon(path: String): ImageVector =
         .build()
 
 internal object TriageIcons {
+    val Inbox = strokeIcon("M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5")
     val Archive = strokeIcon("M3 5h18v4H3zM5 9v10h14V9M10 13h4")
     val Delete = strokeIcon("M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13")
     val Label = strokeIcon("M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01")
@@ -84,18 +85,31 @@ internal object TriageIcons {
     val Mail = strokeIcon("M3 5h18v14H3zM3 6l9 7 9-7")
 }
 
-/** The four swipe slots: Mocha's green, mauve, red and yellow with dark text. INBOX is the only one in a folder. */
+/** The four swipe slots: Mocha's green, mauve, red and yellow with dark text. INBOX takes ARCHIVE's place in a folder. */
 enum class Swipe(val label: String, val colour: Color, val icon: ImageVector) {
     ARCHIVE("Archive", Color(0xFFA6E3A1), TriageIcons.Archive),
     MOVE("Move to…", Color(0xFFCBA6F7), TriageIcons.Label),
     DELETE("Delete", Color(0xFFF38BA8), TriageIcons.Delete),
     STAR("Star", Color(0xFFF9E2AF), TriageIcons.Star),
-    INBOX("Inbox", Color(0xFFA6E3A1), TriageIcons.Mail),
+    INBOX("Inbox", Color(0xFFA6E3A1), TriageIcons.Inbox),
 }
 
 /** How far across the row a swipe has to go, as a share of its width. */
 private const val SHORT_SWIPE = 0.25f
 private const val LONG_SWIPE = 0.5f
+
+/**
+ * The action for a swipe [across] the row, as a share of its width: positive to the right. The long swipes are the
+ * same everywhere; the short ones depend on the list.
+ */
+fun swipeFor(across: Float, shortRight: Swipe, shortLeft: Swipe?): Swipe? {
+    val right = across > 0
+    return when {
+        abs(across) >= LONG_SWIPE -> if (right) Swipe.MOVE else Swipe.STAR
+        abs(across) >= SHORT_SWIPE -> if (right) shortRight else shortLeft
+        else -> null
+    }
+}
 
 /** Star toggles: a starred conversation's swipe says Unstar. */
 private fun labelOf(swipe: Swipe, starred: Boolean) = if (swipe == Swipe.STAR && starred) "Unstar" else swipe.label
@@ -106,7 +120,7 @@ internal val OnAction = Color(0xFF11111B)
  * A row with four swipe slots: a short and a long swipe each way. Past a quarter of the width is short, past half
  * is long; the colour, icon and a haptic tick change at the long threshold, before you let go.
  *
- * In a [folder] the one swipe is right, to the inbox. [leaves] says whether an action takes the row out of the list.
+ * [leaves] says whether an action takes the row out of the list.
  */
 @Composable
 fun SwipeRow(
@@ -114,7 +128,9 @@ fun SwipeRow(
     starred: Boolean,
     onSwipe: (Swipe) -> Unit,
     modifier: Modifier = Modifier,
-    folder: Boolean = false,
+    shortRight: Swipe = Swipe.ARCHIVE,
+    /** Null where the short swipe left does nothing. */
+    shortLeft: Swipe? = Swipe.DELETE,
     leaves: (Swipe) -> Boolean = { it == Swipe.ARCHIVE || it == Swipe.DELETE },
     content: @Composable () -> Unit,
 ) {
@@ -125,26 +141,16 @@ fun SwipeRow(
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     var width by remember { mutableIntStateOf(1) }
-    var wasLong by remember { mutableStateOf(false) }
-    var wasShort by remember { mutableStateOf(false) }
+    var was by remember { mutableStateOf<Swipe?>(null) }
     // The action chosen on release, so the row keeps its colour while it slides away.
     var chosen by remember { mutableStateOf<Swipe?>(null) }
 
-    fun pick(x: Float): Swipe? {
-        val f = abs(x) / width
-        val right = x > 0
-        return when {
-            folder -> Swipe.INBOX.takeIf { right && f >= SHORT_SWIPE }
-            f >= LONG_SWIPE -> if (right) Swipe.MOVE else Swipe.STAR
-            f >= SHORT_SWIPE -> if (right) Swipe.ARCHIVE else Swipe.DELETE
-            else -> null
-        }
-    }
+    fun pick(x: Float): Swipe? = swipeFor(x / width, shortRight, shortLeft)
 
     Box(modifier.onSizeChanged { width = maxOf(it.width, 1) }.clip(RectangleShape)) {
         val x = offset.value
         if (x != 0f) {
-            val shown = chosen ?: pick(x) ?: if (folder) Swipe.INBOX else if (x > 0) Swipe.ARCHIVE else Swipe.DELETE
+            val shown = chosen ?: pick(x) ?: if (x > 0) shortRight else shortLeft ?: Swipe.STAR
             // Until the swipe counts it is a faint hint; past the threshold the colour fills in and the icon pops.
             val armed = chosen != null || pick(x) != null
             val ink = if (armed) OnAction else MaterialTheme.colorScheme.onSurfaceVariant
@@ -166,12 +172,11 @@ fun SwipeRow(
         Box(
             Modifier.offset { IntOffset(offset.value.roundToInt(), 0) }
                 .background(MaterialTheme.colorScheme.surface)
-                .pointerInput(enabled, folder) {
+                .pointerInput(enabled, shortRight, shortLeft) {
                     if (!enabled) return@pointerInput
                     detectHorizontalDragGestures(
                         onDragStart = {
-                            wasLong = false
-                            wasShort = false
+                            was = null
                             chosen = null
                         },
                         onDragCancel = { scope.launch { offset.animateTo(0f) } },
@@ -199,13 +204,11 @@ fun SwipeRow(
                         onHorizontalDrag = { change, dx ->
                             change.consume()
                             scope.launch {
-                                offset.snapTo((offset.value + dx).let { if (folder) maxOf(it, 0f) else it })
-                                val long = !folder && abs(offset.value) / width >= LONG_SWIPE
-                                val short = abs(offset.value) / width >= SHORT_SWIPE
+                                offset.snapTo(offset.value + dx)
+                                val now = pick(offset.value)
                                 // A tick when the swipe starts to count, and another when it becomes the long one.
-                                if (long != wasLong || short != wasShort) {
-                                    wasLong = long
-                                    wasShort = short
+                                if (now != was) {
+                                    was = now
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
                             }
@@ -227,12 +230,13 @@ fun SelectionBar(
     onFrom: () -> Unit,
     onAll: () -> Unit,
     onArchive: () -> Unit,
-    onDelete: () -> Unit,
+    /** Null in the trash. */
+    onDelete: (() -> Unit)?,
     onMove: () -> Unit,
     onStar: () -> Unit,
     onUnread: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Set in a folder, where it is the only action. */
+    /** Set in a folder, where it takes archive's place. */
     onInbox: (() -> Unit)? = null,
 ) {
     Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
@@ -243,13 +247,9 @@ fun SelectionBar(
                 if (from != null) Pill("From $from", onFrom)
                 Pill("All", onAll)
             }
-            if (onInbox != null) {
-                Row(Modifier.padding(horizontal = 4.dp)) { BarButton(TriageIcons.Mail, "Move to inbox", onInbox) }
-                return@Column
-            }
             Row(Modifier.padding(horizontal = 4.dp)) {
-                BarButton(TriageIcons.Archive, "Archive", onArchive)
-                BarButton(TriageIcons.Delete, "Delete", onDelete)
+                if (onInbox != null) BarButton(TriageIcons.Inbox, "Inbox", onInbox) else BarButton(TriageIcons.Archive, "Archive", onArchive)
+                if (onDelete != null) BarButton(TriageIcons.Delete, "Delete", onDelete)
                 BarButton(TriageIcons.Label, "Label", onMove)
                 BarButton(TriageIcons.Star, "Star", onStar)
                 BarButton(TriageIcons.Mail, "Unread", onUnread)
@@ -285,14 +285,10 @@ private fun androidx.compose.foundation.layout.RowScope.BarButton(icon: ImageVec
 
 /** The action buttons of a conversation's bottom bar. */
 @Composable
-fun ConversationActions(starred: Boolean, onArchive: () -> Unit, onDelete: () -> Unit, onMove: () -> Unit, onStar: () -> Unit, onUnread: () -> Unit, onInbox: (() -> Unit)? = null) {
+fun ConversationActions(starred: Boolean, onArchive: () -> Unit, onDelete: (() -> Unit)?, onMove: () -> Unit, onStar: () -> Unit, onUnread: () -> Unit, onInbox: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (onInbox != null) {
-            BarButton(TriageIcons.Mail, "Move to inbox", onInbox)
-            return@Row
-        }
-        BarButton(TriageIcons.Archive, "Archive", onArchive)
-        BarButton(TriageIcons.Delete, "Delete", onDelete)
+        if (onInbox != null) BarButton(TriageIcons.Inbox, "Inbox", onInbox) else BarButton(TriageIcons.Archive, "Archive", onArchive)
+        if (onDelete != null) BarButton(TriageIcons.Delete, "Delete", onDelete)
         BarButton(TriageIcons.Label, "Move to label", onMove)
         BarButton(TriageIcons.Star, if (starred) "Unstar" else "Star", onStar, tint = if (starred) Color(0xFFF9E2AF) else MaterialTheme.colorScheme.onSurfaceVariant)
         BarButton(TriageIcons.Mail, "Mark unread", onUnread)

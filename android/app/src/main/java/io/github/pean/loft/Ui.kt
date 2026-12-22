@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -174,8 +175,9 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
                 onImages = vm::setImages,
                 onLink = vm::openLink,
                 onAttachment = { vm.openAttachment(row.account, it) },
+                onSave = { vm.saveAttachments(row.account, it) },
                 onArchive = { vm.act(listOf(row), Kind.ARCHIVE, verb = "Archived"); vm.close() },
-                onDelete = { vm.act(listOf(row), Kind.TRASH, verb = "Deleted"); vm.close() },
+                onDelete = if (place.canDelete) ({ vm.act(listOf(row), Kind.TRASH, verb = "Deleted"); vm.close() }) else null,
                 onMove = { moving = listOf(row) },
                 onStar = {
                     val on = !row.starred
@@ -296,7 +298,8 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
                                         SwipeRow(
                                             enabled = !selecting,
                                             starred = row.starred,
-                                            folder = place.isFolder,
+                                            shortRight = place.shortRight,
+                                            shortLeft = place.shortLeft,
                                             leaves = { swipe ->
                                                 when (swipe) {
                                                     Swipe.ARCHIVE -> place.loses(Kind.ARCHIVE)
@@ -361,7 +364,7 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
                         },
                         onAll = { if (picked.size == state.threads.size) marked = emptySet() else mark(state.threads, true) },
                         onArchive = { triage(Kind.ARCHIVE, "Archived") },
-                        onDelete = { triage(Kind.TRASH, "Deleted") },
+                        onDelete = if (place.canDelete) ({ triage(Kind.TRASH, "Deleted") }) else null,
                         onMove = {
                             if (picked.map { it.account }.distinct().size > 1) vm.message.value = "Pick conversations from one account to move them"
                             else moving = picked
@@ -562,7 +565,20 @@ private fun ThreadItem(row: ThreadRow, account: AccountRow, marked: Boolean, onC
                 )
             }
             val subject = if (row.count > 1) "${row.subject} (${row.count})" else row.subject
-            Text(subject, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = weight, fontSize = 14.sp, style = text)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (row.draft) {
+                    val red = MaterialTheme.colorScheme.error
+                    Text(
+                        "Draft",
+                        Modifier.border(1.dp, red, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp),
+                        color = red,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        style = text,
+                    )
+                }
+                Text(subject, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = weight, fontSize = 14.sp, style = text)
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(row.snippet, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, color = muted, style = text)
                 if (row.starred) Icon(Icons.Default.Star, contentDescription = "Starred", tint = StarYellow, modifier = Modifier.size(18.dp))

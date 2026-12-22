@@ -3,8 +3,10 @@ package io.github.pean.loft
 import android.accounts.Account
 import android.app.Application
 import android.content.ActivityNotFoundException
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
@@ -17,6 +19,7 @@ import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.auth.api.identity.RevokeAccessRequest
 import com.google.android.gms.common.api.Scope
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -95,7 +98,7 @@ constructor(
     /** Stands in for Google's sign-in in tests. */
     private val testToken: ((String) -> String)? = null,
 ) : AndroidViewModel(app) {
-    private val db = Room.databaseBuilder(app, LoftDb::class.java, "loft.db").addMigrations(Migration1To2, Migration2To3).build()
+    private val db = Room.databaseBuilder(app, LoftDb::class.java, "loft.db").addMigrations(Migration1To2, Migration2To3, Migration3To4).build()
     private val dao = db.dao()
     private val bodies = Bodies(File(app.filesDir, "conversations"))
     private val prefs = app.getSharedPreferences("loft", Context.MODE_PRIVATE)
@@ -351,19 +354,25 @@ constructor(
     suspend fun labels(account: String): List<Label> =
         labels.value[account] ?: gmail.labels(tokenFor(account)).also { labels.value += account to it }
 
-    fun move(rows: List<ThreadRow>, label: Label) {
+    /** Moves [rows] from the list they were picked in, [from], to [label]. */
+    fun move(rows: List<ThreadRow>, label: Label, from: Place = place.value) {
         val account = rows.firstOrNull()?.account ?: return
+        val (kind, arg) = from.moveTo(label.id) ?: run {
+            message.value = "Already in ${label.name}"
+            return
+        }
         remember(account, label)
-        act(rows, Kind.MOVE, label.id, "Moved to ${label.name}:")
+        act(rows, kind, arg, "Moved to ${label.name}:")
     }
 
     fun createLabelAndMove(rows: List<ThreadRow>, name: String) {
         val account = rows.firstOrNull()?.account ?: return
+        val from = place.value
         viewModelScope.launch {
             try {
                 val label = gmail.createLabel(tokenFor(account), name)
                 labels.value -= account
-                move(rows, label)
+                move(rows, label, from)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -384,7 +393,6 @@ constructor(
         loading?.cancel()
         conversation.value = Conversation()
         opened.value = row
-        if (row.unread) act(listOf(row), Kind.READ)
     }
 
     fun close() {
@@ -393,31 +401,51 @@ constructor(
         conversation.value = Conversation()
     }
 
-    /** Shows the conversation from the phone, then from Gmail if it has changed since. */
+    /**
+     * Shows the conversation from the phone, then from Gmail if it has changed since. It counts as read once it shows:
+     * not before, or Gmail's answer would no longer say which messages were unread.
+     */
     fun load(row: ThreadRow) {
         loading?.cancel()
         loading = viewModelScope.launch {
+            var unread = row.unread
+            suspend fun showNow(thread: JSONObject) {
+                show(row.account, thread, findUnread = row.unread)
+                if (unread) act(listOf(row), Kind.READ)
+                unread = false
+            }
             val cached = withContext(Dispatchers.IO) { bodies.read(row.account, row.id) }
             if (cached != null) {
-                show(row.account, cached)
-                if (isFresh(cached, row) && missingImages(cached).isEmpty()) return@launch
+                if (isFresh(cached, row)) {
+                    showNow(cached)
+                    if (missingImages(cached).isEmpty()) return@launch
+                } else {
+                    // What was unread in an old copy says nothing about now.
+                    show(row.account, cached, findUnread = false)
+                }
             } else {
                 conversation.value = conversation.value.copy(error = null)
             }
             try {
-                fetchConversation(row) { show(row.account, it) }
+                fetchConversation(row) { showNow(it) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (conversation.value.messages == null) {
                     conversation.value = Conversation(error = "Could not load the conversation: ${e.message}")
+                } else if (unread) {
+                    // The old copy is what there is to read.
+                    act(listOf(row), Kind.READ)
                 }
             }
         }
     }
 
-    private suspend fun show(account: String, thread: JSONObject) {
-        conversation.value = Conversation(withContext(Dispatchers.Default) { parseMessages(account, thread) })
+    /** With [findUnread], notes the messages that are unread now. They stay noted, and open, while the conversation is. */
+    private suspend fun show(account: String, thread: JSONObject, findUnread: Boolean) {
+        val messages = withContext(Dispatchers.Default) { parseMessages(account, thread) }
+        val unread = if (findUnread) messages.filter { it.unread }.map { it.id } else emptyList()
+        conversation.value = Conversation(messages, unread = conversation.value.unread + unread)
     }
 
     /** Reads a conversation from Gmail and keeps it. [onText] gets it before its inline images are fetched. */
@@ -477,17 +505,14 @@ constructor(
             try {
                 val app = getApplication<Application>()
                 val name = safeFilename(a.filename)
-                val data = gmail.attachment(tokenFor(account), a.messageId, a.attachmentId)
+                val data = decodeData(gmail.attachment(tokenFor(account), a.messageId, a.attachmentId))
                 val file = withContext(Dispatchers.IO) {
                     val dir = File(app.cacheDir, "attachments/${safeFilename(a.messageId)}").apply { mkdirs() }
-                    File(dir, name).apply { writeBytes(decodeData(data)) }
+                    File(dir, name).apply { writeBytes(data) }
                 }
-                // Senders often call everything octet-stream; the file name knows better.
-                val byName = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
-                val type = if (a.mimeType.isEmpty() || a.mimeType == "application/octet-stream") byName ?: "application/octet-stream" else a.mimeType
                 val uri = FileProvider.getUriForFile(app, "${app.packageName}.files", file)
                 startOutside(
-                    Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                    Intent(Intent.ACTION_VIEW).setDataAndType(uri, typeOf(a)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
                     "No app on this phone opens $name",
                 )
             } catch (e: CancellationException) {
@@ -495,6 +520,53 @@ constructor(
             } catch (e: Exception) {
                 message.value = "Could not open ${a.filename}: ${e.message}"
             }
+        }
+    }
+
+    /** Senders often call everything octet-stream; the file name knows better. */
+    private fun typeOf(a: Attachment): String {
+        if (a.mimeType.isNotEmpty() && a.mimeType != "application/octet-stream") return a.mimeType
+        val extension = safeFilename(a.filename).substringAfterLast('.', "").lowercase()
+        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
+    }
+
+    /** Saves attachments to the phone's Downloads. Android numbers a name that is taken. */
+    fun saveAttachments(account: String, attachments: List<Attachment>) {
+        if (attachments.isEmpty()) return
+        fun files(n: Int) = if (n == 1) "1 file" else "$n files"
+        viewModelScope.launch {
+            message.value = "Saving ${files(attachments.size)}…"
+            var saved = 0
+            try {
+                attachments.forEach { a ->
+                    val data = decodeData(gmail.attachment(tokenFor(account), a.messageId, a.attachmentId))
+                    withContext(Dispatchers.IO) { saveToDownloads(safeFilename(a.filename), typeOf(a), data) }
+                    saved++
+                }
+                message.value = "Saved ${if (saved == 1) safeFilename(attachments[0].filename) else files(saved)} to Downloads"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message.value = "Saved $saved of ${files(attachments.size)}. ${attachments[saved].filename}: ${e.message}"
+            }
+        }
+    }
+
+    private fun saveToDownloads(name: String, type: String, data: ByteArray) {
+        val resolver = getApplication<Application>().contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, name)
+            put(MediaStore.Downloads.MIME_TYPE, type)
+            // Hidden from other apps until it is whole.
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw IOException("no Downloads folder")
+        try {
+            (resolver.openOutputStream(uri) ?: throw IOException("can't write to Downloads")).use { it.write(data) }
+            resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)
+            throw e
         }
     }
 

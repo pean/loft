@@ -2,10 +2,11 @@ package io.github.pean.loft
 
 /**
  * What triage can do to a conversation. Each has an inverse, which is what Undo sends. LABEL and DISCARD are MOVE and
- * TRASH for a conversation that is not in the inbox, so that undoing them doesn't put it there.
+ * TRASH for a conversation that is not in the inbox, so that undoing them doesn't put it there. RELABEL moves from one
+ * label, or the trash, to another: its arg is both, "to from".
  */
 enum class Kind {
-    ARCHIVE, UNARCHIVE, TRASH, UNTRASH, STAR, UNSTAR, UNREAD, READ, MOVE, UNMOVE, LABEL, UNLABEL, DISCARD, RESTORE;
+    ARCHIVE, UNARCHIVE, TRASH, UNTRASH, STAR, UNSTAR, UNREAD, READ, MOVE, UNMOVE, LABEL, UNLABEL, DISCARD, RESTORE, RELABEL, UNRELABEL;
 
     fun inverse(): Kind =
         when (this) {
@@ -23,6 +24,8 @@ enum class Kind {
             UNLABEL -> LABEL
             DISCARD -> RESTORE
             RESTORE -> DISCARD
+            RELABEL -> UNRELABEL
+            UNRELABEL -> RELABEL
         }
 
     /** The labels Gmail adds and removes for this action; [arg] is the label a move is to or from. */
@@ -41,6 +44,8 @@ enum class Kind {
             UNLABEL -> LabelChange(remove = listOf(arg))
             DISCARD -> LabelChange(add = listOf("TRASH"))
             RESTORE -> LabelChange()
+            RELABEL -> LabelChange(add = listOf(arg.substringBefore(' ')), remove = listOf(arg.substringAfter(' ')))
+            UNRELABEL -> LabelChange(add = listOf(arg.substringAfter(' ')), remove = listOf(arg.substringBefore(' ')))
         }
 
     /** This action as it applies to [row], or null when it would change nothing. */
@@ -62,7 +67,7 @@ enum class Kind {
             UNSTAR -> row.copy(starred = false)
             UNREAD -> row.copy(unread = true)
             READ -> row.copy(unread = false)
-            LABEL, UNLABEL, RESTORE -> row
+            LABEL, UNLABEL, RESTORE, RELABEL, UNRELABEL -> row
         }
 }
 

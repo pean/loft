@@ -44,4 +44,13 @@ class ActionsTest {
         assertEquals("Archived “Plans”", doneText("Archived", listOf(row)))
         assertEquals("Deleted 2 conversations", doneText("Deleted", listOf(row, row)))
     }
+
+    @Test
+    fun relabelSwapsTheLabelsAndUndoSwapsThemBack() {
+        val filed = row.copy(inbox = false)
+        val kind = Kind.RELABEL.forRow(filed)!!
+        assertEquals(LabelChange(add = listOf("Label_7"), remove = listOf("TRASH")), kind.change("Label_7 TRASH"))
+        assertEquals(LabelChange(add = listOf("TRASH"), remove = listOf("Label_7")), kind.inverse().change("Label_7 TRASH"))
+        assertEquals(filed, kind.after(filed))
+    }
 }
