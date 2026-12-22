@@ -111,7 +111,7 @@ fun DrawerContent(
     fun Entry(mailbox: Mailbox, height: Dp, indent: Dp, count: Int = 0, tint: Color? = null) {
         DrawerRow(
             mailbox.name,
-            selected = mailbox.account == open.account && mailbox.label == open.label,
+            selected = mailbox.account == open.account && mailbox.label == open.label && mailbox.group == open.group,
             count = count,
             height = height,
             indent = indent,
@@ -223,7 +223,14 @@ fun DrawerContent(
                                 DropdownMenuItem(text = { Text("Move down") }, onClick = { menu = false; onMoveGroup(s.group, 1) })
                             }
                         }
-                        if (section !in folded) s.accounts.forEach { key(it.email) { AccountSection(it, 12.dp) } }
+                        if (section !in folded) {
+                            // One account's inbox and starred are the group's own already.
+                            if (s.accounts.size > 1) {
+                                Entry(groupInbox(s.group), 48.dp, 28.dp, s.accounts.sumOf { unread[it.email] ?: 0 })
+                                Entry(groupStarred(s.group), 48.dp, 28.dp, tint = StarYellow)
+                            }
+                            s.accounts.forEach { key(it.email) { AccountSection(it, 12.dp) } }
+                        }
                     }
                 }
             }

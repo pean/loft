@@ -127,7 +127,7 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
 
     // Outside the conversation, so the list is where you left it on the way back.
     val place = state.place
-    val mailboxList = rememberSaveable(place.mailbox.account, place.mailbox.label, saver = LazyListState.Saver) { LazyListState() }
+    val mailboxList = rememberSaveable(place.mailbox.account, place.mailbox.label, place.mailbox.group, saver = LazyListState.Saver) { LazyListState() }
     val foundList = rememberSaveable(place.search?.query, place.search?.account, saver = LazyListState.Saver) { LazyListState() }
     val list = if (place.search == null) mailboxList else foundList
     fun toInbox(rows: List<ThreadRow>) {

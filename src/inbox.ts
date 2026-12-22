@@ -28,6 +28,11 @@ export function visible(list: Thread[], account: string | null): Thread[] {
   return account ? list.filter((t) => t.account === account) : list;
 }
 
+/** Keeps the conversations of a group's accounts; all of them without a scope. */
+export function inScope(list: Thread[], scope: Set<string> | null): Thread[] {
+  return scope ? list.filter((t) => scope.has(t.account)) : list;
+}
+
 /** A change to conversations, as the server and the lists see it. */
 export type Op =
   | { kind: "labels"; add: string[]; remove: string[] }

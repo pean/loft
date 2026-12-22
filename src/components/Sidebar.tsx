@@ -15,10 +15,24 @@ import type { Account, Label } from "../api";
 import { grouped } from "../format";
 import { Icon } from "./Icon";
 
-/** null = All inboxes; otherwise one account's inbox, or one of its labels. Without an account: that label in all of them. */
-export type Mailbox = { account: string; label?: Label } | { account: null; label: Label } | null;
+/**
+ * null = All inboxes; otherwise one account's inbox, or one of its labels.
+ * Without an account: that label in all of them, or in one group's accounts
+ * (`group`; no label is the group's inbox).
+ */
+export type Mailbox =
+  | { account: string; label?: Label }
+  | { account: null; label: Label; group?: undefined }
+  | { account: null; group: string; label?: Label }
+  | null;
 
 export const ALL_STARRED: Mailbox = { account: null, label: { id: "STARRED", name: "All starred" } };
+export const groupInbox = (group: string): Mailbox => ({ account: null, group });
+export const groupStarred = (group: string): Mailbox => ({ account: null, group, label: { id: "STARRED", name: `${group} starred` } });
+/** The mailbox lists starred conversations from several accounts. */
+export const isStarredBox = (m: Mailbox) => m !== null && m.account === null && m.label?.id === "STARRED";
+/** A group's mailboxes need two accounts to be worth a line of their own. */
+const hasGroupBoxes = (as: Account[]) => as.filter((a) => a.signedIn).length > 1;
 
 /** One line of the sidebar as the keys see it, in screen order. */
 interface Row {
@@ -43,7 +57,7 @@ export interface SidebarKeys {
   reset: () => void;
 }
 
-const mailboxId = (m: Mailbox) => (m === null ? "all" : `m:${m.account ?? ""}:${m.label?.id ?? "INBOX"}`);
+const mailboxId = (m: Mailbox) => (m === null ? "all" : `m:${m.account ?? (m.group !== undefined ? `@${m.group}` : "")}:${m.label?.id ?? "INBOX"}`);
 
 export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSelect, onSignIn, signingIn, initialFolded, active, keys }: {
   accounts: Account[];
@@ -90,6 +104,9 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
     sections.push(g);
     rows.push({ id: g, fold: g, parents: [] });
     if (folded.has(g)) continue;
+    if (hasGroupBoxes(as)) {
+      for (const m of [groupInbox(group), groupStarred(group)]) rows.push({ id: mailboxId(m), mailbox: m, parents: [g] });
+    }
     for (const a of as) {
       const ak = `a:${a.email}`;
       sections.push(ak);
@@ -177,6 +194,20 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
               <Icon name="chevron" size={12} className={`chev${open ? " open" : ""}`} />
               {group}
             </button>
+            {open && hasGroupBoxes(accounts) && (
+              <div className="account-body">
+                <button className={`side-item${mailboxId(mailbox) === mailboxId(groupInbox(group)) ? " active" : ""}${cur(mailboxId(groupInbox(group)))}`}
+                  onClick={() => onSelect(groupInbox(group))} data-tip={`Every ${group} account's inbox in one list (gI)`}>
+                  <Icon name="inbox" size={13} color="var(--blue)" />
+                  <span style={{ flex: 1 }}>Inbox</span>
+                </button>
+                <button className={`side-item${mailboxId(mailbox) === mailboxId(groupStarred(group)) ? " active" : ""}${cur(mailboxId(groupStarred(group)))}`}
+                  onClick={() => onSelect(groupStarred(group))} data-tip={`Every ${group} account's starred conversations in one list (gS)`}>
+                  <Icon name="star" size={13} color="var(--yellow)" />
+                  <span style={{ flex: 1 }}>Starred</span>
+                </button>
+              </div>
+            )}
             {open &&
               accounts.map((a) => {
                 const aOpen = !folded.has(`a:${a.email}`);

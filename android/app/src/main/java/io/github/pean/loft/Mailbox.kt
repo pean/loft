@@ -10,8 +10,11 @@ const val ARCHIVE = "ARCHIVE"
 /** Received mail that is not in the inbox. Gmail searches leave out trash and spam by themselves. */
 const val ARCHIVE_QUERY = "-in:inbox -in:sent -in:drafts -in:chats"
 
-/** What the drawer opens: a label in one account, or in all of them when [account] is null. */
-data class Mailbox(val account: String?, val label: String, val name: String) {
+/**
+ * What the drawer opens: a label in one account, or in all of them when [account] is null,
+ * or in the accounts of one [group] when that is set too.
+ */
+data class Mailbox(val account: String?, val label: String, val name: String, val group: String? = null) {
     /** Archive, the trash and your own labels: mail that is already sorted, where a short swipe right goes back to the inbox. */
     val isFolder: Boolean
         get() = label !in setOf(INBOX, STARRED, "DRAFT", "SENT")
@@ -19,6 +22,18 @@ data class Mailbox(val account: String?, val label: String, val name: String) {
 
 val AllInboxes = Mailbox(null, INBOX, "All inboxes")
 val AllStarred = Mailbox(null, STARRED, "All starred")
+
+/** A group's inbox and starred, over the accounts in it. */
+fun groupInbox(group: String) = Mailbox(null, INBOX, "$group inbox", group)
+
+fun groupStarred(group: String) = Mailbox(null, STARRED, "$group starred", group)
+
+/** The conversations of the accounts in this mailbox's group; all of them when it has none. */
+fun List<ThreadRow>.inGroup(mailbox: Mailbox, accounts: List<AccountRow>): List<ThreadRow> {
+    val group = mailbox.group ?: return this
+    val members = accounts.filter { it.groupName == group }.map { it.email }.toSet()
+    return filter { it.account in members }
+}
 
 /** The mailboxes under each account, above its labels. */
 fun mailboxesOf(account: String): List<Mailbox> =

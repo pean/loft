@@ -85,8 +85,8 @@ about you collected. It isn't all there yet.
 
 ### What the macOS app does
 
-- The unified inbox and All starred, and for each account its own inbox,
-  Starred, Drafts, Sent, Archive, Trash and labels.
+- The unified inbox and All starred, the same for each group of accounts,
+  and for each account its own inbox, Starred, Drafts, Sent, Archive, Trash and labels.
 - Triage from the keyboard: archive, delete, star, read/unread, move to a
   label, bulk marks, and undo for all of it. No confirmation dialogs.
 - Gmail-style conversations. HTML mail is sanitised and shown in a frame
@@ -141,7 +141,7 @@ Today:
   one in Gmail, saves all its attachments, and allows images for a sender.
 - Swipes to archive, move, delete or star, with undo, and bulk triage with a
   long press.
-- All starred, and each account's Drafts, Sent, Starred, Archive, Trash and
+- All starred, the same for each group of accounts, and each account's Drafts, Sent, Starred, Archive, Trash and
   labels, in a drawer that remembers what you fold.
 - Search with Gmail's syntax, in all accounts or one.
 - A Markdown composer with a preview: new mail, reply to everyone, forward and
