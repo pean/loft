@@ -34,11 +34,10 @@ The screenshots use made-up mail: `mise run screenshots` retakes them.
 
 | | | | |
 | --- | --- | --- | --- |
-| ![The design of the unified inbox](docs/android-inbox.png) | ![The design of an open conversation](docs/android-conversation.png) | ![The design of the four swipe actions](docs/android-swipes.png) | ![The mailboxes drawer](docs/android-mailboxes.png) |
+| ![The unified inbox](docs/android-inbox.png) | ![An open conversation](docs/android-conversation.png) | ![Swiping a conversation to archive it](docs/android-swipes.png) | ![The mailboxes drawer](docs/android-mailboxes.png) |
 | The unified inbox | Reading a conversation | Swipe to archive, move, delete or star | Mailboxes and labels |
 
-The drawer is the app itself; the other pictures are the design. All of them
-show made-up mail.
+These are the app itself, taken from its tests with made-up mail.
 
 ## What it does
 
