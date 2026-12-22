@@ -29,11 +29,12 @@ data class Message(
     /** Why the sender may not be who they say, from Gmail's own checks. */
     val authWarning: String?,
     val unread: Boolean = false,
+    val reply: ReplyHeaders = ReplyHeaders(),
 )
 
-private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
+internal fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
 
-private fun JSONObject.header(name: String): String? =
+internal fun JSONObject.header(name: String): String? =
     optJSONArray("headers").objects().firstOrNull { it.getString("name").equals(name, ignoreCase = true) }?.getString("value")
 
 private fun JSONObject.contentId(): String? =
@@ -76,8 +77,8 @@ fun address(from: String): String {
     return (if (start in 0 until end) from.substring(start + 1, end) else from).trim().lowercase()
 }
 
-/** Splits an address list on commas outside quotes and angle brackets. */
-fun splitAddresses(list: String): List<String> {
+/** Splits an address list on commas outside quotes and angle brackets; what you type may use [semicolons] too. */
+fun splitAddresses(list: String, semicolons: Boolean = false): List<String> {
     val out = mutableListOf(StringBuilder())
     var quoted = false
     var angle = false
@@ -87,7 +88,7 @@ fun splitAddresses(list: String): List<String> {
             '<' -> angle = true
             '>' -> angle = false
         }
-        if (c == ',' && !quoted && !angle) out += StringBuilder() else out.last().append(c)
+        if ((c == ',' || (semicolons && c == ';')) && !quoted && !angle) out += StringBuilder() else out.last().append(c)
     }
     return out.map { it.toString().trim() }.filter { it.isNotEmpty() }
 }
@@ -109,7 +110,7 @@ fun authWarning(results: String?): String? {
     return null
 }
 
-private fun parseMessage(account: String, message: JSONObject): Message {
+internal fun parseMessage(account: String, message: JSONObject): Message {
     val payload = message.optJSONObject("payload") ?: JSONObject()
     val id = message.getString("id")
     val labels = message.optJSONArray("labelIds")?.let { l -> (0 until l.length()).map { l.getString(it) } }.orEmpty()
@@ -151,6 +152,15 @@ private fun parseMessage(account: String, message: JSONObject): Message {
         attachments = attachments,
         authWarning = authWarning(payload.header("Authentication-Results")),
         unread = "UNREAD" in labels,
+        reply = ReplyHeaders(
+            from = from,
+            to = payload.header("To").orEmpty(),
+            cc = payload.header("Cc").orEmpty(),
+            replyTo = payload.header("Reply-To").orEmpty(),
+            messageId = payload.header("Message-ID").orEmpty(),
+            references = payload.header("References").orEmpty(),
+            subject = payload.header("Subject").orEmpty(),
+        ),
     )
 }
 

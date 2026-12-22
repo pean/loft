@@ -103,6 +103,10 @@ fun ConversationScreen(
     onUnread: () -> Unit,
     /** Set for a conversation in a folder, where it takes archive's place. */
     onInbox: (() -> Unit)? = null,
+    onReply: (Message) -> Unit,
+    onForward: (Message) -> Unit,
+    /** Set when the conversation has a draft. */
+    onDraft: (() -> Unit)? = null,
 ) {
     BackHandler(onBack = onBack)
     val messages = conversation.messages
@@ -137,7 +141,7 @@ fun ConversationScreen(
                             key(m.id) {
                                 val open = folds[m.id] ?: (i == messages.lastIndex || m.id in conversation.unread)
                                 if (open) {
-                                    OpenMessage(m, account, m.fromEmail !in imagesOff, { folds[m.id] = false }, onLink, onAttachment)
+                                    OpenMessage(m, account, m.fromEmail !in imagesOff, { folds[m.id] = false }, onLink, onAttachment, { onReply(m) }, { onForward(m) })
                                 } else {
                                     FoldedMessage(m, m.id in conversation.unread) { folds[m.id] = true }
                                 }
@@ -151,6 +155,7 @@ fun ConversationScreen(
                     else ->
                         Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 }
+                if (messages != null && onDraft != null) DraftCard(onDraft)
             }
         }
     }
@@ -214,7 +219,7 @@ private fun ConversationBar(
 private val CardShape = RoundedCornerShape(16.dp)
 
 @Composable
-private fun Avatar(name: String, size: Int, background: Color, color: Color) {
+internal fun Avatar(name: String, size: Int, background: Color, color: Color) {
     Box(Modifier.size(size.dp).clip(CircleShape).background(background), contentAlignment = Alignment.Center) {
         Text(name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?", color = color, fontSize = (size * 0.4).sp, fontWeight = FontWeight.Medium)
     }
@@ -246,6 +251,22 @@ private fun FoldedMessage(m: Message, unread: Boolean, onOpen: () -> Unit) {
 
 private val Clip = strokeIcon("m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7")
 
+private val ReplyAll = strokeIcon("M7 7l-5 5 5 5M12 7l-5 5 5 5M7 12h8a6 6 0 0 1 6 6v1")
+private val Forward = strokeIcon("M15 5l6 6-6 6M21 11H9a6 6 0 0 0-6 6v2")
+
+/** The conversation's unsent reply, after its messages. */
+@Composable
+private fun DraftCard(onOpen: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clip(CardShape).background(colors.surfaceContainer).clickable(onClick = onOpen).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Draft", Modifier.weight(1f), color = colors.error, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Text("Continue writing", color = colors.primary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
 /** Gmail's sender checks failed. Shown on a folded message too, before you open it. */
 @Composable
 private fun SenderWarning(text: String) {
@@ -268,11 +289,13 @@ private fun OpenMessage(
     onFold: () -> Unit,
     onLink: (String) -> Unit,
     onAttachment: (Attachment) -> Unit,
+    onReply: () -> Unit,
+    onForward: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().clip(CardShape).background(colors.surfaceContainer)) {
         Row(
-            Modifier.fillMaxWidth().clickable(onClickLabel = "Fold message", onClick = onFold).padding(16.dp),
+            Modifier.fillMaxWidth().clickable(onClickLabel = "Fold message", onClick = onFold).padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -283,6 +306,10 @@ private fun OpenMessage(
                     Text("to ${m.to.ifEmpty { "undisclosed recipients" }}", Modifier.weight(1f, fill = false), fontSize = 12.sp, lineHeight = 16.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(" · ${messageDate(m.dateMs)}", fontSize = 12.sp, lineHeight = 16.sp, color = colors.onSurfaceVariant, maxLines = 1)
                 }
+            }
+            Row {
+                IconButton(onClick = onReply) { Icon(ReplyAll, contentDescription = "Reply all", tint = colors.onSurfaceVariant, modifier = Modifier.size(22.dp)) }
+                IconButton(onClick = onForward) { Icon(Forward, contentDescription = "Forward", tint = colors.onSurfaceVariant, modifier = Modifier.size(22.dp)) }
             }
         }
         m.authWarning?.let { SenderWarning(it) }
@@ -329,7 +356,7 @@ private fun PlainBody(text: String, onLink: (String) -> Unit) {
 /** Sanitised HTML on a light card, as tall as the mail. Runs no scripts and opens nothing itself. */
 @SuppressLint("ClickableViewAccessibility")
 @Composable
-private fun HtmlBody(html: String, imagesOn: Boolean, onLink: (String) -> Unit) {
+internal fun HtmlBody(html: String, imagesOn: Boolean, onLink: (String) -> Unit) {
     val document = remember(html, imagesOn) { mailDocument(html, imagesOn) }
     val open by rememberUpdatedState(onLink)
     AndroidView(

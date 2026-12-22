@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
@@ -46,6 +47,8 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(owner) {
                     owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.prefetch() }
                 }
+                // Android may end the app once it is off screen, so what you are writing is saved first.
+                LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.composer.leaving() }
                 LoftApp(vm, rememberAddAccount(vm))
             }
         }

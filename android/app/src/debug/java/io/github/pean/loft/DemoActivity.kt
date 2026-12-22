@@ -43,6 +43,8 @@ class DemoActivity : ComponentActivity() {
                     onMove = {},
                     onStar = {},
                     onUnread = {},
+                    onReply = {},
+                    onForward = {},
                 )
             }
         }

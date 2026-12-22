@@ -9,7 +9,7 @@ import org.jsoup.safety.Safelist
 // The WebView runs no scripts; the mail is sanitised first and carries its own
 // Content-Security-Policy, so with images off nothing is fetched from the internet.
 
-private val mailSafelist: Safelist =
+internal val mailSafelist: Safelist =
     Safelist.relaxed()
         .addTags("style", "center", "font", "hr", "s", "del", "ins", "address", "article", "aside", "section", "header", "footer", "main", "nav", "figure", "figcaption", "big", "tt", "wbr")
         .addAttributes(":all", "style", "class", "id", "align", "valign", "bgcolor", "background", "width", "height", "dir", "lang", "title", "border", "cellpadding", "cellspacing", "role")
