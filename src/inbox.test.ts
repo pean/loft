@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Thread } from "./api";
 import type { Op } from "./inbox";
-import { applyFlags, findLabel, inverse, key, labelBinding, moveOp, remove, removesFrom, restore, selectAfterRemove, visible } from "./inbox";
+import { applyFlags, findLabel, forThread, groupByOp, inverse, key, labelBinding, moveOp, remove, removesFrom, restore, selectAfterRemove, visible } from "./inbox";
 
 const t = (id: string, account = "a@x"): Thread => ({
-  id, account, from: "", fromEmail: "", subject: id, snippet: "", date: 0, count: 1, unread: false, starred: false, draft: false,
+  id, account, from: "", fromEmail: "", subject: id, snippet: "", date: 0, count: 1, unread: false, starred: false, draft: false, inbox: true,
 });
 
 describe("optimistic triage", () => {
@@ -39,7 +39,7 @@ describe("optimistic triage", () => {
 });
 
 describe("ops", () => {
-  const t = { id: "t", account: "a", from: "", fromEmail: "", subject: "", snippet: "", date: 0, count: 1, unread: true, starred: false, draft: false };
+  const t = { id: "t", account: "a", from: "", fromEmail: "", subject: "", snippet: "", date: 0, count: 1, unread: true, starred: false, draft: false, inbox: true };
   it("inverts and applies", () => {
     const star: Op = { kind: "labels", add: ["STARRED"], remove: [] };
     expect(applyFlags(t, star).starred).toBe(true);
@@ -62,6 +62,16 @@ describe("ops", () => {
     expect(moveOp("INBOX", "TRASH")).toEqual({ kind: "labels", add: ["INBOX"], remove: ["TRASH"] });
     expect(moveOp("Label_1", "SENT")).toEqual({ kind: "labels", add: ["Label_1"], remove: ["INBOX"] });
     expect(moveOp("INBOX", "")).toEqual({ kind: "labels", add: ["INBOX"], remove: [] });
+  });
+  it("leaves the inbox alone for a conversation that isn't in it, so undo doesn't put it there", () => {
+    const out = { ...t, inbox: false };
+    const archive: Op = { kind: "labels", add: [], remove: ["INBOX"] };
+    expect(forThread(archive, t)).toBe(archive);
+    expect(forThread(archive, out)).toEqual({ kind: "labels", add: [], remove: [] });
+    const move = moveOp("Label_1", "");
+    expect(inverse(forThread(move, out))).toEqual({ kind: "labels", add: [], remove: ["Label_1"] });
+    expect(groupByOp([t, out], archive).map((g) => g.targets.length)).toEqual([1, 1]);
+    expect(applyFlags(out, { kind: "labels", add: ["INBOX"], remove: [] }).inbox).toBe(true);
   });
   it("finds labels and builds bindings", () => {
     expect(findLabel([{ name: "Receipts" }], " receipts")).toEqual({ name: "Receipts" });

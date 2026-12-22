@@ -27,6 +27,8 @@ pub struct ThreadSummary {
     pub unread: bool,
     pub starred: bool,
     pub draft: bool,
+    /// Some message is still in the inbox.
+    pub inbox: bool,
 }
 
 /// A thread's metadata: what the list needs, never bodies. Kept on disk by
@@ -137,6 +139,7 @@ pub fn summarize(account: &str, t: &Thread) -> Option<ThreadSummary> {
         unread: sent.iter().any(|m| m.has("UNREAD")),
         starred: sent.iter().any(|m| m.has("STARRED")),
         draft: t.messages.iter().any(|m| m.has("DRAFT")),
+        inbox: t.messages.iter().any(|m| m.has("INBOX")),
     })
 }
 
@@ -881,6 +884,7 @@ mod tests {
         assert!(s.unread);
         assert!(!s.starred);
         assert!(s.draft);
+        assert!(s.inbox);
     }
 
     #[test]
@@ -910,6 +914,7 @@ mod tests {
             unread: false,
             starred: false,
             draft: false,
+            inbox: true,
         };
         let m = merge(vec![mk("a", 1), mk("b", 3), mk("c", 2)]);
         assert_eq!(

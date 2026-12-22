@@ -57,7 +57,25 @@ export function moveOp(to: string, view: string): Op {
 export function applyFlags(t: Thread, op: Op): Thread {
   if (op.kind !== "labels") return t;
   const flag = (name: string, now: boolean) => (op.add.includes(name) ? true : op.remove.includes(name) ? false : now);
-  return { ...t, starred: flag("STARRED", t.starred), unread: flag("UNREAD", t.unread) };
+  return { ...t, starred: flag("STARRED", t.starred), unread: flag("UNREAD", t.unread), inbox: flag("INBOX", t.inbox) };
+}
+
+/** The op as it applies to one conversation: leaving the inbox means nothing for one that isn't in it, and undoing it must not put it there. */
+export function forThread(op: Op, t: Thread): Op {
+  if (op.kind !== "labels" || t.inbox || !op.remove.includes("INBOX")) return op;
+  return { ...op, remove: op.remove.filter((l) => l !== "INBOX") };
+}
+
+/** The targets in groups that the same op applies to. */
+export function groupByOp(targets: Thread[], op: Op): { targets: Thread[]; op: Op }[] {
+  const groups = new Map<string, { targets: Thread[]; op: Op }>();
+  for (const t of targets) {
+    const o = forThread(op, t);
+    const g = groups.get(JSON.stringify(o));
+    if (g) g.targets.push(t);
+    else groups.set(JSON.stringify(o), { targets: [t], op: o });
+  }
+  return [...groups.values()];
 }
 
 /** Labels by name, ignoring case, for the M shortcuts. */

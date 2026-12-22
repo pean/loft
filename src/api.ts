@@ -38,6 +38,8 @@ export interface Thread {
   unread: boolean;
   starred: boolean;
   draft: boolean;
+  /** Still in the inbox; a conversation found by search or in a label may not be. */
+  inbox: boolean;
 }
 
 export interface Problem {
