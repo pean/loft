@@ -4,8 +4,8 @@
 #   brew tap pean/loft https://github.com/pean/loft
 #   brew install --cask pean/loft/loft
 cask "loft" do
-  version "0.1.19"
-  sha256 "ee929328eebc59bf6e5a08f1885563a9e0fa51eb9b2c3a5fb4466ea3d1b39d5c"
+  version "0.1.20"
+  sha256 "5d9cb608656c6a46fe58cd5e1ba57925d0ebff9b52b0c3cebd2f48a3b31bb4b6"
 
   url "https://github.com/pean/loft/releases/download/macos-v#{version}/loft_#{version}_universal.dmg"
   name "loft"
