@@ -102,7 +102,9 @@ about you collected. It isn't all there yet.
 - [Tauri 2](https://tauri.app): a React + TypeScript window over a small
   Rust core.
 - Gmail API only, no IMAP. Polling asks Gmail's history what changed, a
-  couple of quota units a minute per account. `R` refreshes now.
+  couple of quota units a minute per account. `R` refreshes now. Closing the
+  window leaves loft running, so it can notify you of new inbox mail; `Cmd-q`
+  quits.
 - All configuration is one file, `~/.config/loft/config.toml`. There is no
   settings screen. Edit the file and press `Cmd-r` to reload it.
 - Sent mail carries your name from Gmail's **Send mail as** setting.
@@ -148,7 +150,8 @@ Today:
   attachments. It saves to Gmail's Drafts while you write and when you close
   it, and you can continue a draft from Drafts or its conversation. Without a
   connection the draft waits on the phone.
-- Refreshes every minute while it's open, and when you pull down.
+- Refreshes every minute while it's open, and when you pull down. About every
+  15 minutes, even when closed, it checks for new inbox mail and notifies you.
 - Adds accounts with Google's account picker. Rename or remove them in the
   drawer.
 

@@ -1,6 +1,9 @@
 package io.github.pean.loft
 
+import android.Manifest
 import android.accounts.Account
+import android.app.NotificationManager
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -17,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
@@ -34,10 +38,17 @@ class MainActivity : ComponentActivity() {
         vm.incoming(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        // You are here: what loft said about new mail is out of date.
+        getSystemService(NotificationManager::class.java).cancelAll()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // A restart (turning the phone, Android ending the app) brings the same intent back: it was handled the first time.
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) vm.incoming(intent)
+        scheduleMailChecks(this)
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         setContent {
             LoftTheme {
@@ -57,6 +68,7 @@ class MainActivity : ComponentActivity() {
                 }
                 // Android may end the app once it is off screen, so what you are writing is saved first.
                 LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.composer.leaving() }
+                AskToNotify(vm)
                 val authorize = rememberAuthorize(vm)
                 LoftApp(vm, onAddAccount = { authorize(null) }, onSignIn = { authorize(it) })
             }
@@ -110,5 +122,17 @@ private fun rememberAuthorize(vm: MainViewModel): (String?) -> Unit {
                 }
             }
             .addOnFailureListener { vm.message.value = "Could not add the account: ${it.message}" }
+    }
+}
+
+/** Asks once there is an account to tell you about, and for as long as Android lets loft ask. */
+@Composable
+private fun AskToNotify(vm: MainViewModel) {
+    val context = LocalContext.current
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val signedIn = vm.mailboxes.state.collectAsStateWithLifecycle().value.accounts.isNotEmpty()
+    LaunchedEffect(signedIn) {
+        val granted = context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (signedIn && !granted) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 }
