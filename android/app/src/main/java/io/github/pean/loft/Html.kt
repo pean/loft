@@ -27,6 +27,7 @@ fun mailDocument(html: String, imagesOn: Boolean): String {
     val clean: Document = Cleaner(mailSafelist).clean(dirty)
     clean.outputSettings().prettyPrint(false)
     if (!imagesOn) clean.select("img").filter { it.attr("src").trim().startsWith("http", ignoreCase = true) }.forEach { it.remove() }
+    fixContrast(clean, imagesOn)
     val remote = if (imagesOn) " https: http:" else ""
     val csp = "default-src 'none'; style-src 'unsafe-inline'; img-src data:$remote; font-src data:$remote; upgrade-insecure-requests"
     return """<!doctype html><html><head><meta charset="utf-8">

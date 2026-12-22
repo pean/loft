@@ -30,6 +30,11 @@ landed. The headings under a day follow
   be who they say.
 - A draft no longer moves its conversation up the list or adds to its count.
 
+#### Fixed
+
+- Light text in HTML mail is readable when the dark background it was made for
+  is missing.
+
 ## 2026-12-21
 
 ### macOS
