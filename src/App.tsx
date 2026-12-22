@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { api, type Account, type AppView, type Attachment, type Conversation, type Draft, type Inbox, type Label, type Thread } from "./api";
 import { groupColors } from "./format";
-import { applyFlags, ARCHIVE, findLabel, inverse, key, moveOp, remove, removesFrom, restore, selectAfterRemove, visible, type Op } from "./inbox";
+import { applyFlags, ARCHIVE, findLabel, groupByOp, inverse, key, moveOp, remove, removesFrom, restore, selectAfterRemove, visible, type Op } from "./inbox";
 import { bindKeys } from "./keymap";
 import { Icon } from "./components/Icon";
 import { ALL_STARRED, Sidebar, type Mailbox, type SidebarKeys } from "./components/Sidebar";
@@ -33,10 +33,16 @@ interface Removed {
   index: number;
 }
 
-interface Undo {
+/** Conversations that one op applies to alike, with what left the lists. */
+interface Part {
   targets: Thread[];
   op: Op;
   removed: Removed[];
+}
+
+interface Undo {
+  targets: Thread[];
+  parts: Part[];
   verb: string;
 }
 
@@ -312,6 +318,7 @@ export function App() {
 
   const send = (targets: Thread[], op: Op) =>
     Promise.all(targets.map((t) => (op.kind === "trash" ? api.trash(t, op.back) : api.modifyLabels(t, op.add, op.remove))));
+  const sendParts = (parts: Part[], inv: boolean) => Promise.all(parts.map((p) => send(p.targets, inv ? inverse(p.op) : p.op)));
 
   const describe = (targets: Thread[]) => (targets.length === 1 ? `"${targets[0].subject}"` : `${targets.length} conversations`);
 
@@ -323,22 +330,29 @@ export function App() {
     await qc.cancelQueries({ queryKey: ["label"] });
     await qc.cancelQueries({ queryKey: ["search"] });
     const { threads, selected, viewKey } = latest.current;
-    const removed = applyLocal(targets, op);
+    // what Undo sends back must not put a conversation in the inbox that wasn't there
+    const parts: Part[] = [];
+    for (const g of groupByOp(targets, op)) {
+      if (g.op.kind === "labels" && g.op.add.length === 0 && g.op.remove.length === 0) continue;
+      parts.push({ targets: g.targets, op: g.op, removed: applyLocal(g.targets, g.op) });
+    }
+    if (parts.length === 0) return;
+    const removed = parts.flatMap((p) => p.removed);
     // the next row takes the place of a selected row that left this view
     const gone = new Set(removed.filter((r) => sameKey(r.qkey, viewKey)).map((r) => key(r.thread)));
     if (selected && gone.has(selected)) {
       setSelected(selectAfterRemove(threads.filter((t) => !gone.has(key(t))), threads.findIndex((t) => key(t) === selected)));
     }
     setMarked(new Set());
-    const entry: Undo = { targets, op, removed, verb: verb ?? "" };
+    const entry: Undo = { targets, parts, verb: verb ?? "" };
     if (verb) {
       undoStack.current.push(entry);
       setNote({ id: Date.now(), text: `${verb} ${describe(targets)}`, undo: true });
     }
     try {
-      await send(targets, op);
+      await sendParts(parts, false);
     } catch (e) {
-      revertLocal(targets, op, removed);
+      for (const p of parts) revertLocal(p.targets, p.op, p.removed);
       undoStack.current = undoStack.current.filter((u) => u !== entry);
       const what = verb ? verb.toLowerCase() : "update";
       fail(`op:${targets.map(key).join(",")}`, `Couldn't ${what === "update" ? "update" : `do that (${what})`} ${describe(targets)}: ${e}`);
@@ -348,13 +362,13 @@ export function App() {
   async function undo() {
     const u = undoStack.current.pop();
     if (!u) return;
-    revertLocal(u.targets, u.op, u.removed);
+    for (const p of u.parts) revertLocal(p.targets, p.op, p.removed);
     setSelected(key(u.targets[0]));
     setNote({ id: Date.now(), text: `Undone for ${describe(u.targets)}` });
     try {
-      await send(u.targets, inverse(u.op));
+      await sendParts(u.parts, true);
     } catch (e) {
-      applyLocal(u.targets, u.op);
+      for (const p of u.parts) applyLocal(p.targets, p.op);
       fail(`undo:${u.targets.map(key).join(",")}`, `Couldn't undo: ${e}`);
     }
   }

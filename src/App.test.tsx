@@ -18,7 +18,7 @@ const view: AppView = {
 
 const thread = (id: string, subject: string, date: number, fromEmail = "anna@x.se") => ({
   id, account: "me@acme.example", from: "Anna Lind", fromEmail, subject, snippet: "…", date, count: 1,
-  unread: true, starred: false, draft: false,
+  unread: true, starred: false, draft: false, inbox: true,
 });
 
 let calls: [string, unknown][];

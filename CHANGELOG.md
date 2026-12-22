@@ -19,6 +19,11 @@ landed. The headings under a day follow
 - Tracking pixels are dropped even when images are allowed, and the reader
   notes how many trackers it blocked.
 
+#### Fixed
+
+- Undoing an archive or a move no longer puts a conversation in the inbox if
+  it wasn't there before, for example one you found by search or in a label.
+
 ### Android
 
 #### Added
