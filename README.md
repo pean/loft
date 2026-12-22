@@ -187,9 +187,12 @@ accept updates signed with it.
 
 `mise run release:cert` makes a free certificate of your own that signs
 `loft.app`, and prints the commands that give it to GitHub. Every build then
-has the same signer, so the Keychain's **Always Allow** for loft's tokens
-stays after an update instead of asking again. Keep `signing.p12` and
-`signing.pass` in `~/.config/loft`: a new certificate makes macOS ask once more.
+has the same signer. Keep `signing.p12` and `signing.pass` in
+`~/.config/loft`.
+
+macOS still asks once after each update before it lets loft read its tokens
+from the Keychain. Choose **Always Allow**, or it asks at every launch. Only
+an Apple Developer ID makes that choice last across updates.
 
 ### How it works
 

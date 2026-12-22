@@ -33,6 +33,11 @@ landed. The headings under a day follow
 - Mail with its own dark mode no longer gets a black background on loft's light
   paper.
 
+#### Changed
+
+- The README no longer says the Keychain's **Always Allow** stays across
+  updates: macOS asks once after each one.
+
 ### Android
 
 #### Added
