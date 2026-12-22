@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sharedJson from "../fixtures/trackers.json";
-import { cleanUrl, contrast, fileSize, fixContrast, isTrackerImage, linkify, openable, prepareMail, srcdoc } from "./mail";
+import { cleanUrl, contrast, fileSize, fixContrast, isTrackerImage, lightOnly, linkify, openable, prepareMail, srcdoc } from "./mail";
 
 const shared = sharedJson as { links: { in: string; out: string }[]; pixels: { img: string; tracker: boolean }[] };
 
@@ -63,6 +63,22 @@ describe("tracking", () => {
 
   it("counts nothing for a clean mail", () => {
     expect(prepareMail("<p>Hi</p>", true).trackers).toBe(0);
+  });
+});
+
+describe("dark mode in mail", () => {
+  it("never applies: dark styles can't match, light ones always do", () => {
+    expect(lightOnly("@media (prefers-color-scheme: dark) and (min-width: 9px){a{}}")).toBe("@media (max-width: 0) and (min-width: 9px){a{}}");
+    expect(lightOnly("@media ( Prefers-Color-Scheme:light ){a{}}")).toBe("@media (min-width: 0){a{}}");
+  });
+
+  it("is taken out of styles in the head, in the body and in media attributes", () => {
+    const d = srcdoc(`<html><head><style>@media (prefers-color-scheme: dark){body{background:#000 !important}}</style>
+      <style media="(prefers-color-scheme: dark)">p{color:#fff}</style></head>
+      <body><style>@media screen and (prefers-color-scheme:dark){td{background:#111}}</style><p>Hi</p></body></html>`, true);
+    expect(d).toContain("Hi");
+    expect(d).toContain("background:#000");
+    expect(d).not.toMatch(/prefers-color-scheme/i);
   });
 });
 

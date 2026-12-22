@@ -1,5 +1,5 @@
 // Pure list operations behind optimistic triage and undo.
-import type { Thread } from "./api";
+import type { Label, Thread } from "./api";
 
 export const key = (t: Pick<Thread, "account" | "id">) => `${t.account}/${t.id}`;
 
@@ -78,10 +78,13 @@ export function groupByOp(targets: Thread[], op: Op): { targets: Thread[]; op: O
   return [...groups.values()];
 }
 
-/** Labels by name, ignoring case, for the M shortcuts. */
-export function findLabel<L extends { name: string }>(labels: L[], name: string): L | undefined {
+/** Gmail's own label for the inbox; an account's label list only holds your own. */
+export const INBOX_LABEL: Label = { id: "INBOX", name: "Inbox" };
+
+/** Where mail can move, by name, ignoring case: one of the account's labels, or the inbox. */
+export function findLabel(labels: Label[], name: string): Label | undefined {
   const n = name.trim().toLowerCase();
-  return labels.find((l) => l.name.toLowerCase() === n);
+  return [INBOX_LABEL, ...labels].find((l) => l.name.toLowerCase() === n);
 }
 
 /** The tinykeys binding for a label key from the config: "v" → "Shift+m v". */

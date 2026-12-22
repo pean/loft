@@ -125,7 +125,7 @@ export function prepareMail(html: string, imagesOn: boolean): { doc: string; tra
   const doc = `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <style>
-  html { color-scheme: light; }
+  html { color-scheme: light !important; }
   body { margin: 0; padding: 16px; font: 14px/1.5 -apple-system, system-ui, sans-serif;
          color: #4c4f69; background: #eff1f5; overflow-wrap: anywhere; }
   img { max-width: 100%; height: auto; }
@@ -134,9 +134,25 @@ export function prepareMail(html: string, imagesOn: boolean): { doc: string; tra
   return { doc, trackers };
 }
 
+/**
+ * Mail is always shown on light paper, so its styles for dark mode must not
+ * apply: the frame would match them whenever the system is dark, and turn the
+ * mail's background black. Their media queries become ones that never match,
+ * and those for light mode ones that always do.
+ */
+export function lightOnly(css: string): string {
+  return css
+    .replace(/\(\s*prefers-color-scheme\s*:\s*dark\s*\)/gi, "(max-width: 0)")
+    .replace(/\(\s*prefers-color-scheme\s*:\s*light\s*\)/gi, "(min-width: 0)");
+}
+
 /** The inside of <body>, plus any <style> from <head>, of a whole document. */
 function bodyOf(doc: string): string {
   const parsed = new DOMParser().parseFromString(doc, "text/html");
+  for (const s of Array.from(parsed.querySelectorAll("style"))) {
+    s.textContent = lightOnly(s.textContent ?? "");
+    if (s.media) s.media = lightOnly(s.media);
+  }
   const styles = Array.from(parsed.head.querySelectorAll("style")).map((s) => s.outerHTML).join("");
   return styles + parsed.body.innerHTML;
 }
