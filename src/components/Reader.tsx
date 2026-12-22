@@ -75,7 +75,7 @@ export function Reader({ conversation, subject, chip, open, focused, imagesAllow
                 )}
                 {isOpen && (
                   <>
-                    <Body message={m} imagesOn={imagesAllowed.has(m.fromEmail)} onOpenLink={onOpenLink} />
+                    <Body message={m} imagesOn={imagesAllowed.has(m.fromEmail)} onOpenLink={onOpenLink} onClickInside={() => onFocus(i)} />
                     {m.attachments.length > 0 && (
                       <div className="files">
                         {m.attachments.map((a) => (
@@ -107,12 +107,14 @@ export function Reader({ conversation, subject, chip, open, focused, imagesAllow
   );
 }
 
-function Body({ message, imagesOn, onOpenLink }: {
+function Body({ message, imagesOn, onOpenLink, onClickInside }: {
   message: Message;
   imagesOn: boolean;
   onOpenLink: (url: string) => void;
+  /** A click in an HTML mail, which the card around it doesn't see. */
+  onClickInside: () => void;
 }) {
-  if (message.html) return <HtmlBody html={message.html} imagesOn={imagesOn} onOpenLink={onOpenLink} />;
+  if (message.html) return <HtmlBody html={message.html} imagesOn={imagesOn} onOpenLink={onOpenLink} onClickInside={onClickInside} />;
   const text = message.text ?? message.snippet;
   const pieces = linkify(text);
   const trackers = pieces.filter((p) => "link" in p && cleanUrl(p.link) !== p.link).length;
@@ -138,13 +140,54 @@ function Blocked({ count }: { count: number }) {
   return <div className="blocked">Blocked {count} {count === 1 ? "tracker" : "trackers"}</div>;
 }
 
+/** How often to look whether a clicked mail can give the keys back. */
+const KEYS_BACK_MS = 200;
+
+/**
+ * A click in the mail moves the keyboard into its frame. WebKit runs no
+ * listeners in a frame without scripts, not even ours, so every key would go
+ * dead there. This takes the keyboard back, unless text is selected: then the
+ * frame keeps it, or Cmd-c would have nothing to copy.
+ */
+function useKeysBack(frame: React.RefObject<HTMLIFrameElement | null>, onClickInside: () => void) {
+  const clicked = useRef(onClickInside);
+  clicked.current = onClickInside;
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const stop = () => clearInterval(timer);
+    const inside = () => !!frame.current && document.activeElement === frame.current;
+    const onBlur = () => {
+      // set only once the focus has moved
+      setTimeout(() => {
+        if (!inside()) return;
+        clicked.current();
+        stop();
+        timer = setInterval(() => {
+          if (!inside()) return stop();
+          if (frame.current?.contentDocument?.getSelection()?.toString()) return;
+          stop();
+          frame.current?.blur();
+          window.focus();
+        }, KEYS_BACK_MS);
+      });
+    };
+    window.addEventListener("blur", onBlur);
+    return () => {
+      stop();
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [frame]);
+}
+
 /** Sanitised HTML in a script-free iframe, grown to its content's height. */
-function HtmlBody({ html, imagesOn, onOpenLink }: {
+function HtmlBody({ html, imagesOn, onOpenLink, onClickInside }: {
   html: string;
   imagesOn: boolean;
   onOpenLink: (url: string) => void;
+  onClickInside: () => void;
 }) {
   const frame = useRef<HTMLIFrameElement | null>(null);
+  useKeysBack(frame, onClickInside);
   const { doc, trackers } = useMemo(() => prepareMail(html, imagesOn), [html, imagesOn]);
   const linkRef = useRef(onOpenLink);
   linkRef.current = onOpenLink;
@@ -188,14 +231,6 @@ function HtmlBody({ html, imagesOn, onOpenLink }: {
       const href = a.getAttribute("href");
       if (openable(href)) linkRef.current(href.trim());
     }, true);
-    // Keys typed while the mail has focus still drive loft.
-    d.addEventListener("keydown", (e) => {
-      if ((e.metaKey && e.key === "c") || (e.metaKey && e.key === "a")) return;
-      e.preventDefault();
-      window.dispatchEvent(new KeyboardEvent("keydown", {
-        key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey,
-      }));
-    });
   };
 
   onLoadRef.current = onLoad;

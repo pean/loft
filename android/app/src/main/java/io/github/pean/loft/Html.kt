@@ -1,6 +1,7 @@
 package io.github.pean.loft
 
 import org.jsoup.Jsoup
+import org.jsoup.nodes.DataNode
 import org.jsoup.nodes.Document
 import org.jsoup.safety.Cleaner
 import org.jsoup.safety.Safelist
@@ -23,6 +24,14 @@ internal val mailSafelist: Safelist =
 /** The document for the WebView, and how many trackers were left out of it: pixels removed, links cleaned. */
 class MailDocument(val html: String, val trackers: Int)
 
+/**
+ * Mail is always shown on light paper, so its styles for dark mode must not apply: a phone in dark mode
+ * would match them and turn the mail's background black. Same rule as lightOnly in src/mail.ts.
+ */
+fun lightOnly(css: String): String =
+    css.replace(Regex("""\(\s*prefers-color-scheme\s*:\s*dark\s*\)""", RegexOption.IGNORE_CASE), "(max-width: 0)")
+        .replace(Regex("""\(\s*prefers-color-scheme\s*:\s*light\s*\)""", RegexOption.IGNORE_CASE), "(min-width: 0)")
+
 /** The whole document for the WebView. */
 fun mailDocument(html: String, imagesOn: Boolean): String = prepareMail(html, imagesOn).html
 
@@ -30,6 +39,12 @@ fun prepareMail(html: String, imagesOn: Boolean): MailDocument {
     val dirty = Jsoup.parse(html)
     // The cleaner only reads the body; styles usually sit in the head.
     dirty.head().select("style").reversed().forEach { dirty.body().prependChild(it) }
+    dirty.select("style").forEach { style ->
+        // the cleaner drops the media attribute, so its condition moves into the styles
+        val media = style.attr("media").trim()
+        val css = if (media.isEmpty()) style.data() else "@media $media {${style.data()}}"
+        style.empty().appendChild(DataNode(lightOnly(css)))
+    }
     val clean: Document = Cleaner(mailSafelist).clean(dirty)
     clean.outputSettings().prettyPrint(false)
     var trackers = 0
@@ -57,7 +72,7 @@ fun prepareMail(html: String, imagesOn: Boolean): MailDocument {
 <meta http-equiv="Content-Security-Policy" content="$csp">
 <meta name="viewport" content="width=device-width">
 <style>
-html { color-scheme: light; }
+html { color-scheme: light !important; }
 body { margin: 0; padding: 16px; font: 15px/1.5 sans-serif; color: #4c4f69; background: #eff1f5; overflow-wrap: anywhere; }
 img { max-width: 100%; height: auto; }
 a { color: #1e66f5; }

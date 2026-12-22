@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { api, type Account, type AppView, type Attachment, type Conversation, type Draft, type Inbox, type Label, type Thread } from "./api";
 import { groupColors } from "./format";
-import { applyFlags, ARCHIVE, findLabel, groupByOp, inverse, key, moveOp, remove, removesFrom, restore, selectAfterRemove, visible, type Op } from "./inbox";
+import { applyFlags, ARCHIVE, findLabel, groupByOp, INBOX_LABEL, inverse, key, moveOp, remove, removesFrom, restore, selectAfterRemove, visible, type Op } from "./inbox";
 import { bindKeys } from "./keymap";
 import { Icon } from "./components/Icon";
 import { ALL_STARRED, Sidebar, type Mailbox, type SidebarKeys } from "./components/Sidebar";
@@ -53,9 +53,6 @@ type Action =
   | { kind: "move"; label: string }
   | { kind: "star"; on: boolean }
   | { kind: "unread"; on: boolean };
-
-/** Gmail's own label for the inbox; the label list only holds your own. */
-const INBOX_LABEL: Label = { id: "INBOX", name: "Inbox" };
 
 type PickerState =
   | { mode: "move"; account: string; targets: Thread[] }

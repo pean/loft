@@ -74,7 +74,8 @@ describe("ops", () => {
     expect(applyFlags(out, { kind: "labels", add: ["INBOX"], remove: [] }).inbox).toBe(true);
   });
   it("finds labels and builds bindings", () => {
-    expect(findLabel([{ name: "Receipts" }], " receipts")).toEqual({ name: "Receipts" });
+    expect(findLabel([{ id: "L1", name: "Receipts" }], " receipts")).toEqual({ id: "L1", name: "Receipts" });
+    expect(findLabel([], "inbox")).toEqual({ id: "INBOX", name: "Inbox" });
     expect(labelBinding("r")).toBe("Shift+m r");
     expect(labelBinding("R")).toBe("Shift+m Shift+r");
   });

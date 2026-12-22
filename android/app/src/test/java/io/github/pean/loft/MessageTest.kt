@@ -76,6 +76,18 @@ class MessageTest {
     }
 
     @Test
+    fun darkModeStylesNeverApply() {
+        val out = mailDocument(
+            """<html><head><style>@media (prefers-color-scheme: dark){body{background:#000}}</style>
+            <style media="(prefers-color-scheme: dark)">p{color:#fff}</style></head><body><p>Hi</body></html>""",
+            true,
+        )
+        assertTrue(out.contains("@media (max-width: 0){body{background:#000}}"))
+        assertTrue(out.contains("@media (max-width: 0) {p{color:#fff}}"))
+        assertFalse(out.contains("prefers-color-scheme"))
+    }
+
+    @Test
     fun stylesCannotCloseTheirTag() {
         val out = mailDocument("<style>a{}</style><svg><style><img src=x onerror=alert(1)></style></svg><p>ok", true)
         assertFalse(out.contains("onerror"))

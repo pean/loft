@@ -278,6 +278,24 @@ describe("App", () => {
     await waitFor(() => expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t2", add: ["Label_2"], remove: ["INBOX"] }]));
   });
 
+  it(". repeats a move to Inbox, which is not among the account's own labels", async () => {
+    setup();
+    await screen.findByRole("option", { name: /Q1 planning/ });
+    await press("g");
+    await press("s");
+    await screen.findByRole("heading", { name: /All starred/ });
+    const moved = () => calls.filter(([c, a]) => c === "modify_labels" && (a as { add: string[] }).add.includes("INBOX")).length;
+    await waitFor(() => expect(screen.getAllByRole("option").length).toBeGreaterThan(0));
+    await press("m");
+    const input = await screen.findByRole("textbox", { name: /Move to label/ });
+    fireEvent.change(input, { target: { value: "inbox" } });
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+    await waitFor(() => expect(moved()).toBe(1));
+    await key(".", "Period");
+    await waitFor(() => expect(moved()).toBe(2));
+    expect(screen.queryByText(/has no label/)).toBeNull();
+  });
+
   it(". after s stars the next conversation instead of toggling", async () => {
     setup();
     await screen.findByRole("option", { name: /Q1 planning/ });

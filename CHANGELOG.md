@@ -26,6 +26,12 @@ landed. The headings under a day follow
 - A code block in a mail you write is one block: a shaded block in the
   editor, in Preview and in the sent mail, instead of lines that looked like
   plain text. Only fenced blocks (```) are shaded while you write.
+- `.` repeats a move to Inbox instead of saying the account has no such label,
+  and a label key (`M`) can be set to Inbox.
+- The keys keep working after a click in an HTML mail, `za` to fold the message
+  among them, and the click selects that message.
+- Mail with its own dark mode no longer gets a black background on loft's light
+  paper.
 
 ### Android
 
@@ -75,6 +81,8 @@ landed. The headings under a day follow
   Preview and in the sent mail, not lines of plain text.
 - Light text in HTML mail is readable when the dark background it was made for
   is missing.
+- Mail with its own dark mode no longer gets a black background when the phone
+  is in dark mode.
 
 ## 2026-12-21
 
