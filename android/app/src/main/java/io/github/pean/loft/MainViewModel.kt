@@ -3,10 +3,13 @@ package io.github.pean.loft
 import android.accounts.Account
 import android.app.Application
 import android.content.ActivityNotFoundException
+import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
@@ -57,6 +60,8 @@ private const val UNDO_MS = 8_000L
 private const val RECENT_LABELS = 5
 
 private const val FOLDED = "folded"
+
+private const val WRITING = "writing"
 
 /** Conversations read from Gmail per account: for one mailbox, and for a search or All starred. */
 private const val MAILBOX_PAGE = 50
@@ -111,6 +116,14 @@ constructor(
 
     val pending = MutableStateFlow<PendingAccount?>(null)
     val message = MutableStateFlow<String?>(null)
+
+    val composer = Composer(
+        viewModelScope, gmail, ::tokenFor, File(app.filesDir, "writing"),
+        load = { prefs.getString(WRITING, null) },
+        persist = { prefs.edit { putString(WRITING, it) } },
+        say = { message.value = it },
+        onGmailChanged = ::mailChanged,
+    )
 
     val state: StateFlow<InboxState> =
         combine(dao.accounts(), dao.threads(), place, sync, live) { accounts, inbox, place, (refreshing, synced, error), live ->
@@ -462,6 +475,35 @@ constructor(
         if (dao.accountList().any { it.email == row.account }) withContext(Dispatchers.IO) { bodies.write(row.account, thread) }
     }
 
+    /** A draft was saved or a mail sent: reads the lists again, and the conversation if it is the open one. */
+    private fun mailChanged(account: String, thread: String?) {
+        readLive()
+        refresh()
+        val row = opened.value?.takeIf { it.account == account && it.id == thread } ?: return
+        viewModelScope.launch {
+            try {
+                fetchConversation(row) { if (opened.value?.key == row.key) show(account, it, findUnread = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {} // the next sync brings it
+        }
+    }
+
+    /** Attaches files picked on the phone to the mail being written. */
+    fun attach(uris: List<Uri>) {
+        val resolver = getApplication<Application>().contentResolver
+        // Only what another app shares: a file: address could point into loft's own storage.
+        uris.filter { it.scheme == ContentResolver.SCHEME_CONTENT }.forEach { uri ->
+            var name = "attachment"
+            var type = ""
+            try {
+                type = resolver.getType(uri).orEmpty()
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0)?.let { name = it } }
+            } catch (_: Exception) {} // reading the file says what is wrong
+            composer.attach(safeFilename(name), type.ifEmpty { "application/octet-stream" }) { resolver.openInputStream(uri) }
+        }
+    }
+
     /** Fetches inbox conversations the phone doesn't have, newest first, until cancelled. */
     suspend fun prefetch() {
         val failed = mutableSetOf<String>()
@@ -599,6 +641,7 @@ constructor(
             var error: String? = null
             try {
                 drain()
+                composer.flush()
                 val accounts = dao.accountList()
                 coroutineScope {
                     accounts.map { a ->
@@ -670,6 +713,7 @@ constructor(
         folded.value = folded.value - "a:$email" - "l:$email"
         prefs.edit { putStringSet(FOLDED, folded.value) }
         labels.value -= email
+        composer.forget(email)
         viewModelScope.launch {
             dao.deleteThreads(email)
             dao.deletePending(email)

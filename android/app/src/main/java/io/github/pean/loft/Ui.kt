@@ -51,6 +51,7 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
@@ -64,6 +65,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -92,13 +94,25 @@ internal val AvatarText = Color(0xFF11111B)
 
 internal fun accountPastel(index: Int): Color = AccountPastels[Math.floorMod(index, AccountPastels.size)]
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
+    val snackbar = remember { SnackbarHostState() }
+    val writing by vm.composer.writing.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
+    // Without accounts loaded there is no one to send from yet.
+    val open = writing?.takeIf { state.accounts.isNotEmpty() }
+    Box {
+        // The composer lies on top, so the list or conversation is where you left it when it closes.
+        Box(if (open == null) Modifier else Modifier.clearAndSetSemantics {}) { MailScreens(vm, state, snackbar, onAddAccount) }
+        if (open != null) key(open.id) { ComposerScreen(open, state.accounts, snackbar, vm.composer, vm::attach) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: SnackbarHostState, onAddAccount: () -> Unit) {
     val pending by vm.pending.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
     val drawer = rememberDrawerState(androidx.compose.material3.DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
@@ -185,6 +199,9 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
                 },
                 onUnread = { vm.act(listOf(row), Kind.UNREAD, verb = "Marked unread"); vm.close() },
                 onInbox = if (place.isFolder) ({ toInbox(listOf(row)); vm.close() }) else null,
+                onReply = { m -> vm.composer.start(replyDraft(row.account, row.id, row.subject, m, state.accounts.map { it.email })) },
+                onForward = { m -> vm.composer.start(forwardDraft(row.account, row.subject, m)) },
+                onDraft = if (row.draft) ({ vm.composer.resume(row.account, row.id) }) else null,
             )
             return
         }
@@ -326,7 +343,14 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
                                                 row,
                                                 state.accounts.first { it.email == row.account },
                                                 marked = key in marked,
-                                                onClick = { if (selecting) mark(listOf(row), key !in marked) else vm.open(row) },
+                                                onClick = {
+                                                    when {
+                                                        selecting -> mark(listOf(row), key !in marked)
+                                                        // From Drafts straight to writing, like on desktop.
+                                                        place.search == null && place.mailbox.label == "DRAFT" -> vm.composer.resume(row.account, row.id)
+                                                        else -> vm.open(row)
+                                                    }
+                                                },
                                                 onLongClick = { mark(listOf(row), key !in marked) },
                                             )
                                         }
@@ -399,7 +423,8 @@ fun LoftApp(vm: MainViewModel, onAddAccount: () -> Unit) {
                             everywhere = false
                             searching = true
                         },
-                        onCompose = { vm.message.value = "Writing mail isn't in the Android app yet" },
+                        // With several accounts, you say which one sends it.
+                        onCompose = { vm.composer.start(Draft(state.accounts.singleOrNull()?.email)) },
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding()),
                     )
                 }

@@ -1,6 +1,9 @@
 package io.github.pean.loft
 
+import java.io.FilterOutputStream
 import java.io.IOException
+import java.time.Duration
+import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -10,9 +13,12 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Request
+import okio.BufferedSink
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -72,10 +78,34 @@ fun parseThread(account: String, json: String): ThreadRow {
 fun unescapeHtml(s: String): String =
     s.replace("&#39;", "'").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 
+/** The JSON around a message, written as it is sent: a mail with big attachments would not fit in memory as text. */
+private class MailBody(private val raw: ByteArray, private val threadId: String?) : RequestBody() {
+    override fun contentType(): MediaType = "application/json".toMediaType()
+
+    override fun writeTo(sink: BufferedSink) {
+        val thread = if (threadId == null) "" else "\"threadId\":${JSONObject.quote(threadId)},"
+        sink.writeUtf8("{\"message\":{$thread\"raw\":\"")
+        // Closing the encoder writes its last bytes; the sink stays open for the rest.
+        val open = object : FilterOutputStream(sink.outputStream()) {
+            override fun write(b: ByteArray, off: Int, len: Int) = out.write(b, off, len)
+
+            override fun close() = flush()
+        }
+        Base64.getUrlEncoder().withoutPadding().wrap(open).use { it.write(raw) }
+        sink.writeUtf8("\"}}")
+    }
+}
+
 class GmailClient(private val http: OkHttpClient = OkHttpClient()) {
     private val base = "https://gmail.googleapis.com/gmail/v1/users/me"
 
-    private suspend fun call(request: Request): String =
+    /** Waits longer, for mail with attachments. */
+    private val mailHttp = http.newBuilder().readTimeout(Duration.ofSeconds(60)).writeTimeout(Duration.ofSeconds(60)).build()
+
+    /** Never tries again by itself: the first try may have sent the mail. */
+    private val sendHttp = mailHttp.newBuilder().retryOnConnectionFailure(false).build()
+
+    private suspend fun call(request: Request, http: OkHttpClient = this.http): String =
         withContext(Dispatchers.IO) {
             http.newCall(request).execute().use { response ->
                 val body = response.body.string()
@@ -89,6 +119,34 @@ class GmailClient(private val http: OkHttpClient = OkHttpClient()) {
 
     private suspend fun post(token: String, url: String, json: String = "{}"): String =
         call(Request.Builder().url(url).header("Authorization", "Bearer $token").post(json.toRequestBody("application/json".toMediaType())).build())
+
+    /** Your name for mail from [account], as set in Gmail. Empty when there is none. */
+    suspend fun sendAsName(token: String, account: String): String =
+        JSONObject(get(token, "$base/settings/sendAs")).optJSONArray("sendAs").objects()
+            .firstOrNull { it.optString("sendAsEmail").equals(account, ignoreCase = true) }?.optString("displayName").orEmpty()
+
+    /** Creates the draft, or replaces the one called [id]. Gives its id. */
+    suspend fun saveDraft(token: String, id: String?, raw: ByteArray, threadId: String?): String {
+        val request = Request.Builder().url(if (id == null) "$base/drafts" else "$base/drafts/$id").header("Authorization", "Bearer $token")
+        val body = MailBody(raw, threadId)
+        return JSONObject(call((if (id == null) request.post(body) else request.put(body)).build(), mailHttp)).getString("id")
+    }
+
+    suspend fun sendDraft(token: String, id: String) {
+        val body = JSONObject().put("id", id).toString().toRequestBody("application/json".toMediaType())
+        call(Request.Builder().url("$base/drafts/send").header("Authorization", "Bearer $token").post(body).build(), sendHttp)
+    }
+
+    suspend fun deleteDraft(token: String, id: String) {
+        call(Request.Builder().url("$base/drafts/$id").header("Authorization", "Bearer $token").delete().build())
+    }
+
+    /** The draft in a conversation, whole. Null when it has none. */
+    suspend fun draftIn(token: String, threadId: String): JSONObject? {
+        val id = JSONObject(get(token, "$base/drafts?maxResults=500")).optJSONArray("drafts").objects()
+            .firstOrNull { it.optJSONObject("message")?.optString("threadId") == threadId }?.getString("id") ?: return null
+        return JSONObject(get(token, "$base/drafts/$id?format=full"))
+    }
 
     /** Does a triage action to a whole conversation. */
     suspend fun perform(token: String, threadId: String, kind: Kind, arg: String) {

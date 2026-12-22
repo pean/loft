@@ -23,12 +23,12 @@ effort as possible, and nothing left in flight.
   everything matches what you see there.
 - **Little to set up.** Add your accounts and go; there is no settings screen.
 
-The macOS app does all of this today. The Android app is getting there.
+The macOS app does all of this today, and the Android app nearly all of it.
 
 | App | What it is | |
 | --- | --- | --- |
 | **macOS** | The full client, keyboard first | [macOS app](#macos-app) |
-| **Android** | Triage, mailboxes and search on the phone; no writing yet | [Android app](#android-app) |
+| **Android** | Triage, mailboxes, search and writing on the phone | [Android app](#android-app) |
 
 Both need the [shared setup](#setup) first. loft talks only to Google.
 
@@ -220,8 +220,8 @@ The composer only reads files you pick in the attach dialog.
 
 ## Android app
 
-A native phone app in `android/`. It can't write mail yet. It needs Android 17
-(API 37). It doesn't use the Mac app's config: you add accounts in the app.
+A native phone app in `android/`. It needs Android 17 (API 37). It doesn't use
+the Mac app's config: you add accounts in the app.
 
 | | | | |
 | --- | --- | --- | --- |
@@ -244,11 +244,13 @@ Today:
 - All starred, and each account's Drafts, Sent, Starred, Archive, Trash and
   labels, in a drawer that remembers what you fold.
 - Search with Gmail's syntax, in all accounts or one.
+- A Markdown composer with a preview: new mail, reply to everyone, forward and
+  attachments. It saves to Gmail's Drafts while you write and when you close
+  it, and you can continue a draft from Drafts or its conversation. Without a
+  connection the draft waits on the phone.
 - Refreshes every minute while it's open, and when you pull down.
 - Adds accounts with Google's account picker. Rename or remove them in the
   drawer.
-
-Not built yet: writing mail.
 
 ### 1. Install it
 

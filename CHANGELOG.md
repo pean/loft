@@ -11,6 +11,11 @@ landed. The headings under a day follow
 
 #### Added
 
+- Write mail, in Markdown with a preview: new mail, reply to everyone and
+  forward, with attachments. New mail asks which account sends it.
+- What you write is saved to Drafts while you write and when you close it.
+  Without a connection it is kept on the phone and saved later.
+- Continue a draft, from Drafts or from its conversation.
 - Archive, Trash and labels have the inbox's swipes and buttons: move to a
   label, delete, star and mark unread. A short swipe right still moves the
   conversation to the inbox.
