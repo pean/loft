@@ -19,7 +19,7 @@ On macOS an action is a key; on Android it is a gesture. The keys are in the
 | Add an account | yes (config file) | yes (Google's picker) | |
 | Rename an account | yes (config file) | yes (long press) | |
 | Remove an account | yes (config file) | yes (long press) | |
-| Sign in again when access is lost | yes | PR 51 | |
+| Sign in again when access is lost | yes | gap (PR 51) | |
 | Groups, with a shared colour | yes (config file) | gap (PR 51) | |
 | Account order | yes (config file) | gap (PR 51) | |
 | Colour per account on conversations | yes | yes | |
