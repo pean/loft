@@ -87,18 +87,26 @@ as the address in the config, then keeps the token in the Keychain.
 asks once per new build before it lets loft read its Keychain item. Choose
 **Always Allow**.
 
-### Install with Homebrew (my builds)
-
-```fish
-brew tap pean/loft https://github.com/pean/loft
-brew install --cask pean/loft/loft
-```
+### My builds
 
 GitHub builds `loft.app` for Apple Silicon and Intel and attaches it to a
-release. It still reads `client_secret.json` from your own Google project, so
-it only works once you've done the [Google project](#the-google-project) steps. It isn't signed with an Apple Developer ID, so the cask clears
-macOS's quarantine flag for you; a copy downloaded by hand needs
-`xattr -dr com.apple.quarantine /Applications/loft.app`.
+release in my private repo `pean/loft-builds`, so the code is public and the
+builds, which carry my Google client, are not. It still reads
+`client_secret.json` from your own Google project, so it only works once
+you've done the [Google project](#the-google-project) steps. The first
+install is by hand, with a read-only token for that repo (see
+[Private builds](#private-builds)):
+
+```fish
+gh release list -R pean/loft-builds          # pick the newest macos-v0.1.N
+gh release download macos-v0.1.N -R pean/loft-builds --pattern '*.dmg' --dir ~/Downloads
+```
+
+Open the disk image, drag loft to Applications, and clear macOS's quarantine
+flag, since the app isn't signed with an Apple Developer ID:
+`xattr -dr com.apple.quarantine /Applications/loft.app`. Then save the
+read-only token in `~/.local/state/loft/builds-token`, because loft sends it
+when it looks for updates.
 
 loft updates itself: it looks for a new build at launch and asks before it
 installs. **loft > Check for Updates…** looks right away.
@@ -106,10 +114,8 @@ installs. **loft > Check for Updates…** looks right away.
 There are two channels, and they are the same app with the same accounts and
 settings, so switching loses nothing. **loft > Beta Channel** switches to the
 beta builds and offers the newest right away; untick it to go back to stable.
-(`brew upgrade` leaves loft alone: it updates itself.)
 
-- **Stable:** a push to `main` publishes a release (`macos-v0.1.N`) and the
-  cask follows it.
+- **Stable:** a push to `main` publishes a release (`macos-v0.1.N`).
 - **Beta:** a push to the `beta` branch publishes a pre-release
   (`macos-beta.N`). To test a change, merge its branch into `beta` by hand.
   Whatever lands on `main` is merged into `beta` for you (the `sync-beta`
@@ -119,7 +125,7 @@ beta builds and offers the newest right away; untick it to go back to stable.
 Obtainium for the phone lists the macOS releases too: in its settings for
 loft, set *Filter Release Titles* to `Android`.
 
-Setting this up once: `mise run release:key` makes the key that signs
+Setting up the update key once: `mise run release:key` makes the key that signs
 updates and prints the `gh secret set` and `gh variable set` commands that
 give it to GitHub. Keep `~/.config/loft/updater.key`: installed copies only
 accept updates signed with it.
@@ -201,8 +207,10 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 This is how I get my own builds. They are signed with my key, which only my
 Google client knows, so they won't sign you in. Build your own to use loft.
 
-GitHub builds the signed APK and attaches it to a release; [Obtainium](https://obtainium.imranr.dev/)
-on the phone installs and updates it. Add `https://github.com/pean/loft` in Obtainium.
+GitHub builds the signed APK and attaches it to a release in my private
+repo `pean/loft-builds`; [Obtainium](https://obtainium.imranr.dev/)
+on the phone installs and updates it. Add `https://github.com/pean/loft-builds` in Obtainium, with the read-only token
+from [Private builds](#private-builds) in its *GitHub Personal Access Token* setting.
 
 - **Beta:** a push to the `beta` branch publishes a pre-release
   (`android-v0.1.N-betaN`). To test a pull request, merge its branch into `beta` by
@@ -215,3 +223,21 @@ on the phone installs and updates it. Add `https://github.com/pean/loft` in Obta
 
 Both are the same app signed with the same key, so one installs over the
 other. Set the repository secrets once with the commands `mise run android:keystore` prints.
+
+## Private builds
+
+The code is here, public; the signed builds are not, because they carry my
+Google client. Both workflows build here and publish to the private repo
+`pean/loft-builds`, which holds nothing but a README and its releases (plus
+`macos-stable.json` and `macos-beta.json`, the files loft reads to look for
+updates). Set it up once:
+
+1. Create `pean/loft-builds`, private, with a README, so it has a `main`.
+2. A fine-grained token for that repo only, with *Contents: read and write*.
+   Give it to the workflows: `gh secret set BUILDS_TOKEN -R pean/loft`.
+3. A second fine-grained token for that repo only, with *Contents: read-only*.
+   Put it in Obtainium (*GitHub Personal Access Token*) and in
+   `~/.local/state/loft/builds-token` on the Mac.
+
+Fine-grained tokens expire: when updates stop, renew the tokens. Releases
+there point at the commit in `pean/loft` they were built from in their notes.

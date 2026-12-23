@@ -1,15 +1,16 @@
 name: macos-release
 
-# Two channels, both on GitHub Releases. They are the same app and share its settings;
+# Two channels, both as GitHub Releases in the private repo pean/loft-builds (the code stays public here). BUILDS_TOKEN
+# is a token that can write there. They are the same app and share its settings;
 # loft's menu switches between them (loft > Beta Channel):
 #  - beta: a push to the beta branch builds a pre-release (macos-beta.N). To test a change, merge its branch
 #    into beta by hand;
-#  - stable: a push to main builds a release (macos-v0.1.N) and points the Homebrew cask at it.
-# Each channel also has a release that only holds latest.json (macos-feed-beta, macos-feed-stable), which the
-# app reads to look for updates.
+#  - stable: a push to main builds a release (macos-v0.1.N).
+# Each channel also has a file in that repo (macos-beta.json, macos-stable.json) that the app reads, with its
+# read-only token, to look for updates.
 #
 # One-time setup: `mise run release:key`, then add what it prints as the secret TAURI_SIGNING_PRIVATE_KEY and the
-# variable LOFT_UPDATER_PUBKEY in the repository's settings.
+# variable LOFT_UPDATER_PUBKEY in the repository's settings. docs/development-setup.md has the rest.
 on:
   push:
     branches: [main, beta]
@@ -26,7 +27,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 # One build at a time, so releases come out in order.
 concurrency: macos-release
@@ -104,35 +105,26 @@ jobs:
           codesign -dr - src-tauri/target/universal-apple-darwin/release/bundle/macos/loft.app
       - name: release
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.BUILDS_TOKEN }}
+          GH_REPO: pean/loft-builds
         run: |
           bundle=src-tauri/target/universal-apple-darwin/release/bundle
           mkdir out
           cp "$bundle"/dmg/*.dmg "out/loft_${VERSION}_universal.dmg"
           cp "$bundle/macos/loft.app.tar.gz" "out/loft_${VERSION}_universal.app.tar.gz"
-          jq -n --arg v "$VERSION" --arg sig "$(cat "$bundle/macos/loft.app.tar.gz.sig")" \
-            --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/loft_${VERSION}_universal.app.tar.gz" \
-            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            '{version: $v, notes: "", pub_date: $date, platforms: {"darwin-aarch64": {signature: $sig, url: $url}, "darwin-x86_64": {signature: $sig, url: $url}}}' > out/latest.json
-          gh release create "$TAG" out/loft_*.dmg out/loft_*.app.tar.gz $PRERELEASE --latest=false --target "$GITHUB_SHA" \
+          gh release create "$TAG" out/loft_*.dmg out/loft_*.app.tar.gz $PRERELEASE --latest=false \
             --title "loft for macOS $VERSION" \
-            --notes "Install with Homebrew: \`brew tap pean/loft https://github.com/pean/loft && brew install --cask pean/loft/loft\`. loft updates itself."
+            --notes "Built from https://github.com/$GITHUB_REPOSITORY/commit/$GITHUB_SHA"
+          # a private repo's files are only served through the API, so the feed points at the asset's API address
+          asset=$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '.assets[] | select(.name | endswith(".app.tar.gz")) | .url')
+          jq -n --arg v "$VERSION" --arg sig "$(cat "$bundle/macos/loft.app.tar.gz.sig")" --arg url "$asset" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{version: $v, notes: "", pub_date: $date, platforms: {"darwin-aarch64": {signature: $sig, url: $url}, "darwin-x86_64": {signature: $sig, url: $url}}}' > latest.json
           # the feed the app reads, at an address that never changes
-          gh release view "macos-feed-$CHANNEL" > /dev/null 2>&1 || gh release create "macos-feed-$CHANNEL" --prerelease --latest=false \
-            --target "$GITHUB_SHA" --title "loft for macOS update feed ($CHANNEL)" --notes "Read by loft to look for updates. Nothing to download here."
-          gh release upload "macos-feed-$CHANNEL" out/latest.json --clobber
+          file="macos-$CHANNEL.json"
+          old=$(gh api "repos/$GH_REPO/contents/$file" --jq .sha 2> /dev/null || true)
+          gh api -X PUT "repos/$GH_REPO/contents/$file" -f message="$VERSION" -f content="$(base64 < latest.json | tr -d '\n')" ${old:+-f sha=$old}
           # Keep the five newest betas; stable releases stay.
           gh release list --limit 100 --json tagName --jq '.[].tagName | select(startswith("macos-beta."))' | tail -n +6 | while read -r old; do
             gh release delete "$old" --cleanup-tag --yes
           done
-      - name: cask
-        if: env.CHANNEL == 'stable'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          sha=$(shasum -a 256 "out/loft_${VERSION}_universal.dmg" | cut -d' ' -f1)
-          sed -i '' -e "s/^  version \".*\"/  version \"$VERSION\"/" -e "s/^  sha256 \".*\"/  sha256 \"$sha\"/" Casks/loft.rb
-          old=$(gh api "repos/$GITHUB_REPOSITORY/contents/Casks/loft.rb?ref=main" --jq .sha)
-          gh api -X PUT "repos/$GITHUB_REPOSITORY/contents/Casks/loft.rb" \
-            -f message="chore: cask for loft $VERSION" -f branch=main -f sha="$old" \
-            -f content="$(base64 < Casks/loft.rb)"

@@ -2,6 +2,12 @@
 //! are the same app (same identifier, same data), so switching only changes
 //! which feed loft reads: the choice is kept in `~/.local/state/loft/channel`.
 //!
+//! The builds live as releases in the private repo `pean/loft-builds`, so
+//! every request carries a read-only token, kept in
+//! `~/.local/state/loft/builds-token`. Each channel's `latest.json` is a file
+//! in that repo (raw.githubusercontent.com takes the token); the download
+//! url inside it is the release asset's API address.
+//!
 //! Builds made by CI carry the updater's public key (`LOFT_UPDATER_PUBKEY`
 //! at compile time). A build without it, such as `mise run dev`, has no
 //! updater and no update menu items.
@@ -30,11 +36,11 @@ impl Channel {
         }
     }
 
-    /// A release per channel that only holds `latest.json`, replaced by
-    /// every build, so the address never changes.
+    /// A file per channel, replaced by every build, so the address never
+    /// changes.
     pub fn feed(self) -> String {
         format!(
-            "https://github.com/pean/loft/releases/download/macos-feed-{}/latest.json",
+            "https://raw.githubusercontent.com/pean/loft-builds/main/macos-{}.json",
             self.name()
         )
     }
@@ -66,6 +72,20 @@ pub fn channel_path() -> PathBuf {
     prefs::default_path().with_file_name("channel")
 }
 
+pub fn token_path() -> PathBuf {
+    prefs::default_path().with_file_name("builds-token")
+}
+
+fn read_token(path: &Path) -> Result<String, String> {
+    match std::fs::read_to_string(path) {
+        Ok(t) if !t.trim().is_empty() => Ok(t.trim().to_string()),
+        _ => Err(format!(
+            "Put a read-only GitHub token for pean/loft-builds in {}.",
+            path.display()
+        )),
+    }
+}
+
 async fn say(app: &AppHandle, title: &str, text: String, kind: MessageDialogKind) {
     let app = app.clone();
     let title = title.to_string();
@@ -94,8 +114,11 @@ pub async fn check(app: AppHandle, channel: Channel, asked: bool) {
 
 async fn try_check(app: &AppHandle, channel: Channel, asked: bool) -> Result<(), String> {
     let url = channel.feed().parse().map_err(|e| format!("{e}"))?;
+    let token = read_token(&token_path())?;
     let updater = app
         .updater_builder()
+        .header("Authorization", format!("Bearer {token}"))
+        .map_err(|e| e.to_string())?
         .endpoints(vec![url])
         .map_err(|e| e.to_string())?
         .version_comparator(|current, update| update.version != current)
@@ -155,6 +178,19 @@ mod tests {
         assert_eq!(Channel::load(&path), Channel::Beta);
         Channel::Stable.save(&path).unwrap();
         assert_eq!(Channel::load(&path), Channel::Stable);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn token_comes_from_the_file() {
+        let dir = std::env::temp_dir().join(format!("loft-token-{}", std::process::id()));
+        let path = dir.join("builds-token");
+        assert!(read_token(&path).is_err());
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&path, "\n").unwrap();
+        assert!(read_token(&path).is_err());
+        std::fs::write(&path, "ghp_x\n").unwrap();
+        assert_eq!(read_token(&path).unwrap(), "ghp_x");
         std::fs::remove_dir_all(dir).unwrap();
     }
 

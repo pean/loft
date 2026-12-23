@@ -1,10 +1,13 @@
 name: android-release
 
-# Two channels, both on GitHub Releases, where Obtainium on the phone picks them up:
+# Two channels, both as GitHub Releases in the private repo pean/loft-builds (the code stays public here), where
+# Obtainium on the phone picks them up with a read-only token. BUILDS_TOKEN is a token that can write releases there:
+#
 #  - beta: a push to the beta branch builds a pre-release (android-v0.1.N-betaN). To test a pull request, merge its
 #    branch into beta by hand;
 #  - stable: a push to main builds a regular release (android-v0.1.N), so merging a tested pull request is the release.
 # In Obtainium the stable channel is the default; turn on "Include prereleases" for the beta one.
+# One-time setup is in docs/development-setup.md.
 on:
   push:
     branches: [main, beta]
@@ -13,7 +16,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 # One build at a time, so releases come out in order.
 concurrency: android-release
@@ -58,10 +61,12 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk "loft-$TAG.apk"
       - name: release
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.BUILDS_TOKEN }}
+          GH_REPO: pean/loft-builds
         run: |
-          gh release create "$TAG" "loft-$TAG.apk" $PRERELEASE --target "$GITHUB_SHA" --title "$TITLE" --notes "Install or update with Obtainium."
+          gh release create "$TAG" "loft-$TAG.apk" $PRERELEASE --title "$TITLE" \
+            --notes "Install or update with Obtainium. Built from https://github.com/$GITHUB_REPOSITORY/commit/$GITHUB_SHA"
           # Keep the five newest betas; stable releases stay.
-          gh release list --limit 100 --json tagName,isPrerelease --jq '.[]|select(.isPrerelease)|.tagName|select(startswith("android-beta."))' | tail -n +6 | while read -r old; do
+          gh release list --limit 100 --json tagName,isPrerelease --jq '.[]|select(.isPrerelease)|.tagName|select(startswith("android-"))' | tail -n +6 | while read -r old; do
             gh release delete "$old" --cleanup-tag --yes
           done
