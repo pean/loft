@@ -9,11 +9,11 @@
 
 > A personal tool, built for my own mail. The source is public so you can read
 > it, not as an invitation to use loft. I don't publish builds for anyone else:
-> the Mac and Android builds on GitHub are mine, and nobody else can sign in
-> with them. Expect rough edges, and no support.
+> my builds are private and carry my Google client. Expect rough edges, and no
+> support.
 >
 > To run it anyway, build it yourself with your own Google project and client.
-> See the [development setup](docs/development-setup.md).
+> See [Using loft](#using-loft).
 
 ## Showcase
 
@@ -158,10 +158,27 @@ loft keeps the inbox, its conversations and your account names in its own
 storage on the phone. Attachments you open are kept in its cache. Google Play services handles sign-in, so loft doesn't store tokens.
 Removing an account deletes its mail from the phone and gives up loft's access to it.
 
+## Using loft
+
+There is no download. You build loft yourself, from your own Google project,
+and only the accounts you allow there can sign in. All of it is in
+[docs/development-setup.md](docs/development-setup.md):
+
+1. [Make the Google project](docs/development-setup.md#the-google-project)
+   and its clients (once).
+2. [macOS](docs/development-setup.md#macos-app): write a config with your
+   accounts, then `mise run build` and copy `loft.app` to Applications.
+3. [Android](docs/development-setup.md#android-app): `mise run android:build`
+   and `adb install` it on the phone.
+
+My own builds, and how they are made and updated, are in
+[docs/releases.md](docs/releases.md). Nothing there is needed to run loft.
+
 ## Development
 
-Setting loft up to run, from your own Google project to release builds, is in
-[docs/development-setup.md](docs/development-setup.md).
+[docs/development-setup.md](docs/development-setup.md#developing) has the
+tools, how to run each app from source and what CI checks. The rules for
+changes (commits, changelog, both apps in step) are in [AGENTS.md](AGENTS.md).
 
 ```fish
 # macOS
