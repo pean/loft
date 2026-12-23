@@ -83,5 +83,15 @@ and stable, because they share a key and `versionCode` is the run number.
 
 While the Google project is in *Testing*, Google ends each sign-in after 7
 days. **Audience → Publish app** (In production) ends that. loft is then
-unverified: Google warns at sign-in, and stops at 100 users. The builds are
-private, so only my own accounts use my client in practice.
+unverified: Google warns at sign-in, and stops at 100 users.
+
+Do it last, in this order:
+
+1. Both apps update from `loft-builds`.
+2. Delete the old public releases in `pean/loft`: their APKs are signed with
+   the key my client accepts, so once the app is published, anyone who has
+   one could sign in and use up the 100 users. Copies already downloaded
+   can't be recalled, which is a small risk to accept.
+3. Publish the app. Sign in once more on each device.
+
+After that the client only ships in the private builds.
