@@ -2,7 +2,8 @@
 //! are the same app (same identifier, same data), so switching only changes
 //! which feed loft reads: the choice is kept in `~/.local/state/loft/channel`.
 //!
-//! The builds live as releases in the private repo `pean/loft-builds`, so
+//! The builds live as releases in a private repo (`LOFT_BUILDS_REPO` at
+//! compile time, `owner/name`), so
 //! every request carries a read-only token, kept in
 //! `~/.local/state/loft/builds-token`. Each channel's `latest.json` is a file
 //! in that repo (raw.githubusercontent.com takes the token); the download
@@ -19,6 +20,12 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_updater::UpdaterExt;
 
 use crate::prefs;
+
+/// The private repo that holds the builds.
+const BUILDS_REPO: &str = match option_env!("LOFT_BUILDS_REPO") {
+    Some(r) => r,
+    None => "pean/loft-builds",
+};
 
 pub const PUBKEY: Option<&str> = option_env!("LOFT_UPDATER_PUBKEY");
 
@@ -40,7 +47,7 @@ impl Channel {
     /// changes.
     pub fn feed(self) -> String {
         format!(
-            "https://raw.githubusercontent.com/pean/loft-builds/main/macos-{}.json",
+            "https://raw.githubusercontent.com/{BUILDS_REPO}/main/macos-{}.json",
             self.name()
         )
     }
@@ -80,7 +87,7 @@ fn read_token(path: &Path) -> Result<String, String> {
     match std::fs::read_to_string(path) {
         Ok(t) if !t.trim().is_empty() => Ok(t.trim().to_string()),
         _ => Err(format!(
-            "Put a read-only GitHub token for pean/loft-builds in {}.",
+            "Put a read-only GitHub token for {BUILDS_REPO} in {}.",
             path.display()
         )),
     }

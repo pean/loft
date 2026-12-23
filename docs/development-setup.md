@@ -2,8 +2,9 @@
 
 loft is a personal tool and has no Google client of its own. To run it you
 create your own Google project and clients in it, and only the accounts you
-allow there can sign in. My own builds are private and carry my client; how
-they are made and shipped is in [releases.md](releases.md).
+allow there can sign in. There are no downloads: you build it yourself.
+[releases.md](releases.md) is for those who also want builds that update
+themselves.
 
 ## The Google project
 
@@ -95,8 +96,8 @@ cp -R src-tauri/target/release/bundle/macos/loft.app /Applications/
 
 The app isn't signed, so macOS asks once per new build before it lets loft
 read its Keychain item. Choose **Always Allow**. To update, pull, build and
-copy again. A build like this has no self-update; that is only in my release
-builds (see [releases.md](releases.md)).
+copy again. A build like this has no self-update; see
+[releases.md](releases.md) for builds that do.
 
 ## Android app
 

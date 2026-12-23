@@ -8,9 +8,8 @@
 </div>
 
 > A personal tool, built for my own mail. The source is public so you can read
-> it, not as an invitation to use loft. I don't publish builds for anyone else:
-> my builds are private and carry my Google client. Expect rough edges, and no
-> support.
+> it, not as an invitation to use loft. There are no downloads, expect rough
+> edges, and no support.
 >
 > To run it anyway, build it yourself with your own Google project and client.
 > See [Using loft](#using-loft).
@@ -171,8 +170,8 @@ and only the accounts you allow there can sign in. All of it is in
 3. [Android](docs/development-setup.md#android-app): `mise run android:build`
    and `adb install` it on the phone.
 
-My own builds, and how they are made and updated, are in
-[docs/releases.md](docs/releases.md). Nothing there is needed to run loft.
+If you also want builds that update themselves, see
+[docs/releases.md](docs/releases.md).
 
 ## Development
 

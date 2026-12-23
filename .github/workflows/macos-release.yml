@@ -1,6 +1,6 @@
 name: macos-release
 
-# Two channels, both as GitHub Releases in the private repo pean/loft-builds (the code stays public here). BUILDS_TOKEN
+# Two channels, both as GitHub Releases in the private repo named by the variable LOFT_BUILDS_REPO (the code stays public here). BUILDS_TOKEN
 # is a token that can write there. They are the same app and share its settings;
 # loft's menu switches between them (loft > Beta Channel):
 #  - beta: a push to the beta branch builds a pre-release (macos-beta.N). To test a change, merge its branch
@@ -49,6 +49,7 @@ jobs:
           workspaces: src-tauri
       - name: channel
         run: |
+          [ -n "${{ vars.LOFT_BUILDS_REPO }}" ] || { echo "Set the variable LOFT_BUILDS_REPO to your private builds repo (owner/name): see docs/releases.md." >&2; exit 1; }
           if [ "$GITHUB_REF_NAME" = main ]; then
             echo "CHANNEL=stable" >> "$GITHUB_ENV"
             echo "VERSION=0.1.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
@@ -92,6 +93,8 @@ jobs:
           LOFT_UPDATER_PUBKEY: ${{ vars.LOFT_UPDATER_PUBKEY }}
           # the Google client, built into the app so nobody has to put client_secret.json in place
           LOFT_GOOGLE_CLIENT: ${{ secrets.LOFT_GOOGLE_CLIENT }}
+          # where the app looks for updates
+          LOFT_BUILDS_REPO: ${{ vars.LOFT_BUILDS_REPO }}
         run: |
           if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ] || [ -z "$LOFT_UPDATER_PUBKEY" ]; then
             echo "Missing the updater key: run 'mise run release:key' and follow what it prints." >&2
@@ -108,7 +111,7 @@ jobs:
       - name: release
         env:
           GH_TOKEN: ${{ secrets.BUILDS_TOKEN }}
-          GH_REPO: pean/loft-builds
+          GH_REPO: ${{ vars.LOFT_BUILDS_REPO }}
         run: |
           bundle=src-tauri/target/universal-apple-darwin/release/bundle
           mkdir out
