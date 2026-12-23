@@ -15,6 +15,8 @@ landed. The headings under a day follow
   there with a read-only token, saved in `~/.local/state/loft/builds-token`.
   Without it, Check for Updates says where to put it. The Homebrew cask is
   gone: the first install is a download from the private releases.
+- Release builds have the Google client built in, so `[google]` is no longer
+  needed in the config; with one, loft uses that client instead.
 
 ## 2026-12-22
 

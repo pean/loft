@@ -38,7 +38,20 @@ struct ClientFileInner {
     client_secret: String,
 }
 
+/// The contents of a `client_secret.json`, put into release builds by CI
+/// (`LOFT_GOOGLE_CLIENT`). Other builds have none and read `[google]` instead.
+const EMBEDDED: Option<&str> = option_env!("LOFT_GOOGLE_CLIENT");
+
 impl Client {
+    /// The client from `path` if the config names one, else the built-in one.
+    pub fn pick(path: Option<&Path>) -> Result<Client, String> {
+        match (path, EMBEDDED.filter(|t| !t.trim().is_empty())) {
+            (Some(path), _) => Self::load(path),
+            (None, Some(text)) => Self::parse(text),
+            (None, None) => Err("this build has no Google client: add a [google] section with client_secret = \"…/client_secret.json\" to the config".into()),
+        }
+    }
+
     pub fn load(path: &Path) -> Result<Client, String> {
         let text = std::fs::read_to_string(path)
             .map_err(|e| format!("can't read OAuth client {}: {e}", path.display()))?;
