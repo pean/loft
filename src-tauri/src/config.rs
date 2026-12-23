@@ -9,7 +9,9 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Config {
-    pub client_secret: PathBuf,
+    /// The Google client file from `[google]`. Without it, loft uses the
+    /// client built into the release build.
+    pub client_secret: Option<PathBuf>,
     pub accounts: Vec<Account>,
     pub poll_seconds: u64,
     /// Key pressed after `M` → label name, applied in the conversation's own account.
@@ -26,7 +28,7 @@ pub struct Account {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawConfig {
-    google: RawGoogle,
+    google: Option<RawGoogle>,
     #[serde(default, rename = "account")]
     accounts: Vec<RawAccount>,
     #[serde(default)]
@@ -129,7 +131,7 @@ pub fn parse(text: &str, home: &Path) -> Result<Config, String> {
     }
 
     Ok(Config {
-        client_secret: expand_tilde(&raw.google.client_secret, home),
+        client_secret: raw.google.map(|g| expand_tilde(&g.client_secret, home)),
         accounts,
         poll_seconds: raw.sync.poll_seconds,
         label_keys: raw.label_keys,
@@ -181,7 +183,7 @@ r = "Receipts"
         let c = parse(OK, &home()).unwrap();
         assert_eq!(
             c.client_secret,
-            PathBuf::from("/Users/p/.config/loft/client_secret.json")
+            Some(PathBuf::from("/Users/p/.config/loft/client_secret.json"))
         );
         assert_eq!(c.accounts.len(), 2);
         assert_eq!(c.accounts[0].email, "me@acme.example");
@@ -218,6 +220,12 @@ r = "Receipts"
     fn rejects_fast_polling() {
         let t = format!("{OK}\n[sync]\npoll_seconds = 5\n");
         assert!(parse(&t, &home()).unwrap_err().contains("at least 15"));
+    }
+
+    #[test]
+    fn google_section_is_optional() {
+        let t = "[[account]]\nemail = \"a@b.example\"\ngroup = \"G\"\nname = \"N\"\n";
+        assert_eq!(parse(t, &home()).unwrap().client_secret, None);
     }
 
     #[test]

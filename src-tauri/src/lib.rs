@@ -47,7 +47,7 @@ impl AppState {
     /// is signed out: its refresh token leaves the Keychain.
     fn load(&self) {
         let loaded = config::load(&self.path).and_then(|config| {
-            Client::load(&config.client_secret).map(|client| Loaded { config, client })
+            Client::pick(config.client_secret.as_deref()).map(|client| Loaded { config, client })
         });
         let mut current = self.loaded.write().unwrap();
         if let (Ok(old), Ok(new)) = (&*current, &loaded) {

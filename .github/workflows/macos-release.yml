@@ -90,6 +90,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
           LOFT_UPDATER_PUBKEY: ${{ vars.LOFT_UPDATER_PUBKEY }}
+          # the Google client, built into the app so nobody has to put client_secret.json in place
+          LOFT_GOOGLE_CLIENT: ${{ secrets.LOFT_GOOGLE_CLIENT }}
         run: |
           if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ] || [ -z "$LOFT_UPDATER_PUBKEY" ]; then
             echo "Missing the updater key: run 'mise run release:key' and follow what it prints." >&2
