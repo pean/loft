@@ -1,12 +1,25 @@
 # Releases
 
-How my own builds are made and shipped. Nothing here is needed to run loft
-from source: see [development-setup.md](development-setup.md) for that.
+Publishing your own builds that update themselves. This is optional: to just
+run loft, [build it from source](development-setup.md). It is more setup, and
+you look after the keys and tokens yourself.
 
-The code is public in `pean/loft`. The signed builds are not, because they
-carry my Google client: both apps are built here and published as releases in
-the private repo `pean/loft-builds`, which holds nothing else but a README
-and two small update feeds for the Mac app.
+The code can stay public while the builds stay private, which matters because
+they carry your Google client: GitHub Actions builds both apps in your copy
+of this repo and publishes them as releases in a second, **private** repo of
+yours. Below, `<you>/loft` is your copy and `<you>/loft-builds` the private
+one.
+
+## Set it up
+
+1. Fork or copy this repo, and enable Actions in it.
+2. Create the private `<you>/loft-builds` with a README, so it has a `main`.
+3. `gh variable set LOFT_BUILDS_REPO -R <you>/loft --body <you>/loft-builds`
+4. Make the Google project and clients
+   ([how](development-setup.md#the-google-project)). The Android client needs
+   the SHA-1 of your release key (`mise run android:keystore`).
+5. Add the secrets and tokens [below](#secrets-and-tokens).
+6. Push to `main`, then do the [first install](#first-install).
 
 ## The flow
 
@@ -15,8 +28,8 @@ and two small update feeds for the Mac app.
    `beta` for you (`sync-beta`, which fails if the merge conflicts). To test a
    pull request, merge its branch into `beta` by hand.
 2. The workflows (`macos-release`, `android-release`) build and sign, then
-   publish with `gh release create -R pean/loft-builds`. The release notes
-   link to the commit in `loft` they were built from. The five newest betas
+   publish with `gh release create -R <you>/loft-builds`. The release notes
+   link to the commit they were built from. The five newest betas
    of each app are kept; stable releases stay.
 3. The apps update themselves: loft on the Mac, Obtainium on the phone.
    Stable is the default on both; beta is **loft > Beta Channel**, and
@@ -35,7 +48,7 @@ download through GitHub's API, since a private repo's files need a token.
 
 ## Secrets and tokens
 
-In `pean/loft` (Settings, Secrets and variables, or `gh secret set`):
+In `<you>/loft` (Settings, Secrets and variables, or `gh secret set`):
 
 | name | what it is | made by |
 |---|---|---|
@@ -49,7 +62,7 @@ On the devices, one more token, read-only, fine-grained, only `loft-builds`,
 Contents read-only:
 
 - Obtainium: the app's *GitHub Personal Access Token* setting, with source
-  `https://github.com/pean/loft-builds`. On the same app, *Filter Release
+  `https://github.com/<you>/loft-builds`. On the same app, *Filter Release
   Titles* `Android` hides the Mac releases.
 - Mac: the file `~/.local/state/loft/builds-token`. loft sends it when it
   looks for updates.
@@ -66,8 +79,8 @@ app). They live in `~/.config/loft`.
 Mac, by hand, because the installed app only knows how to update:
 
 ```fish
-gh release list -R pean/loft-builds          # pick the newest macos-v0.1.N
-gh release download macos-v0.1.N -R pean/loft-builds --pattern '*.dmg' --dir ~/Downloads
+gh release list -R <you>/loft-builds          # pick the newest macos-v0.1.N
+gh release download macos-v0.1.N -R <you>/loft-builds --pattern '*.dmg' --dir ~/Downloads
 xattr -dr com.apple.quarantine /Applications/loft.app   # after dragging it to Applications
 ```
 
