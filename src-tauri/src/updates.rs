@@ -32,14 +32,14 @@ pub const PUBKEY: Option<&str> = option_env!("LOFT_UPDATER_PUBKEY");
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Channel {
     Stable,
-    Beta,
+    Dev,
 }
 
 impl Channel {
     pub fn name(self) -> &'static str {
         match self {
             Channel::Stable => "stable",
-            Channel::Beta => "beta",
+            Channel::Dev => "dev",
         }
     }
 
@@ -54,15 +54,15 @@ impl Channel {
 
     pub fn other(self) -> Channel {
         match self {
-            Channel::Stable => Channel::Beta,
-            Channel::Beta => Channel::Stable,
+            Channel::Stable => Channel::Dev,
+            Channel::Dev => Channel::Stable,
         }
     }
 
     /// A missing or unreadable file means stable.
     pub fn load(path: &Path) -> Channel {
         match std::fs::read_to_string(path) {
-            Ok(t) if t.trim() == "beta" => Channel::Beta,
+            Ok(t) if matches!(t.trim(), "dev" | "beta") => Channel::Dev,
             _ => Channel::Stable,
         }
     }
@@ -110,7 +110,7 @@ async fn say(app: &AppHandle, title: &str, text: String, kind: MessageDialogKind
 /// installs and restarts. `asked` is when you chose the menu item: then
 /// "up to date" and failures are shown too, where a check at launch stays
 /// silent. A different version on the feed counts as an update, newer or
-/// not, so switching from beta back to stable installs the stable build.
+/// not, so switching from dev back to stable installs the stable build.
 pub async fn check(app: AppHandle, channel: Channel, asked: bool) {
     if let Err(e) = try_check(&app, channel, asked).await
         && asked
@@ -177,12 +177,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn channel_is_stable_unless_the_file_says_beta() {
+    fn channel_is_stable_unless_the_file_says_dev() {
         let dir = std::env::temp_dir().join(format!("loft-channel-{}", std::process::id()));
         let path = dir.join("channel");
         assert_eq!(Channel::load(&path), Channel::Stable);
-        Channel::Beta.save(&path).unwrap();
-        assert_eq!(Channel::load(&path), Channel::Beta);
+        Channel::Dev.save(&path).unwrap();
+        assert_eq!(Channel::load(&path), Channel::Dev);
         Channel::Stable.save(&path).unwrap();
         assert_eq!(Channel::load(&path), Channel::Stable);
         std::fs::remove_dir_all(dir).unwrap();
@@ -203,7 +203,7 @@ mod tests {
 
     #[test]
     fn each_channel_has_its_own_feed() {
-        assert_ne!(Channel::Stable.feed(), Channel::Beta.feed());
-        assert_eq!(Channel::Stable.other(), Channel::Beta);
+        assert_ne!(Channel::Stable.feed(), Channel::Dev.feed());
+        assert_eq!(Channel::Stable.other(), Channel::Dev);
     }
 }

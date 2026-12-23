@@ -174,4 +174,4 @@ Keychain code is Rust in `src-tauri/`. The Android app is Kotlin and Compose
 in `android/`. `mise run screenshots` retakes the README screenshots from
 made-up mail and needs Playwright with Chromium.
 
-Release builds, tokens and the beta channel are in [releases.md](releases.md).
+Release builds, tokens and the dev channel are in [releases.md](releases.md).

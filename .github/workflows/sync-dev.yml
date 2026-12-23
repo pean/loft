@@ -1,7 +1,7 @@
-name: sync-beta
+name: sync-dev
 
-# Whatever lands on main goes into beta too, so beta is never behind. A change that only lives on beta
-# stays there. If the merge conflicts, this fails: merge main into beta by hand and push.
+# Whatever lands on main goes into dev too, so dev is never behind. A change that only lives on dev
+# stays there. If the merge conflicts, this fails: merge main into dev by hand and push.
 # A push made with the workflow token doesn't start other workflows, so the release workflows are started
 # here, for the app whose files the merge changed.
 on:
@@ -12,7 +12,7 @@ permissions:
   contents: write
   actions: write
 
-concurrency: sync-beta
+concurrency: sync-dev
 
 jobs:
   sync:
@@ -22,25 +22,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: merge main into beta
+      - name: merge main into dev
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if ! git ls-remote --exit-code --heads origin beta > /dev/null; then
-            git push origin origin/main:refs/heads/beta
+          if ! git ls-remote --exit-code --heads origin dev > /dev/null; then
+            git push origin origin/main:refs/heads/dev
             exit 0
           fi
-          git checkout -B beta origin/beta
+          git checkout -B dev origin/dev
           before=$(git rev-parse HEAD)
-          git merge --no-edit -m "chore: merge main into beta" origin/main
+          git merge --no-edit -m "chore: merge main into dev" origin/main
           [ "$(git rev-parse HEAD)" != "$before" ] || exit 0
-          git push origin beta
+          git push origin dev
           changed=$(git diff --name-only "$before" HEAD)
           if echo "$changed" | grep -qE '^(android/|\.github/workflows/android-release\.yml$)'; then
-            gh workflow run android-release.yml --ref beta
+            gh workflow run android-release.yml --ref dev
           fi
           if echo "$changed" | grep -qE '^(src/|src-tauri/|index\.html$|package(-lock)?\.json$|vite\.config\.ts$|tsconfig\.json$|\.github/workflows/macos-release\.yml$)'; then
-            gh workflow run macos-release.yml --ref beta
+            gh workflow run macos-release.yml --ref dev
           fi
