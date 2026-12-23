@@ -17,6 +17,14 @@ landed. The headings under a day follow
   gone: the first install is a download from the private releases.
 - Release builds have the Google client built in, so `[google]` is no longer
   needed in the config; with one, loft uses that client instead.
+- The beta channel is now called dev: the menu item is loft > Dev Channel.
+
+### Android
+
+#### Changed
+
+- The signed builds now live in a private repo: point Obtainium at it, with a
+  read-only token. Test builds are versioned `-devN` instead of `-betaN`.
 
 ## 2026-12-22
 

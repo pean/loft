@@ -23,26 +23,26 @@ one.
 
 ## The flow
 
-1. A push to `main` builds the **stable** channel, a push to `beta` the
-   **beta** channel (a pre-release). Whatever lands on `main` is merged into
-   `beta` for you (`sync-beta`, which fails if the merge conflicts). To test a
-   pull request, merge its branch into `beta` by hand.
+1. A push to `main` builds the **stable** channel, a push to `dev` the
+   **dev** channel (a pre-release). Whatever lands on `main` is merged into
+   `dev` for you (`sync-dev`, which fails if the merge conflicts). To test a
+   pull request, merge its branch into `dev` by hand.
 2. The workflows (`macos-release`, `android-release`) build and sign, then
    publish with `gh release create -R <you>/loft-builds`. The release notes
-   link to the commit they were built from. The five newest betas
+   link to the commit they were built from. The five newest dev builds
    of each app are kept; stable releases stay.
 3. The apps update themselves: loft on the Mac, Obtainium on the phone.
-   Stable is the default on both; beta is **loft > Beta Channel**, and
+   Stable is the default on both; dev is **loft > Dev Channel**, and
    *Include prereleases* in Obtainium.
 
 | | tag | file |
 |---|---|---|
 | Mac stable | `macos-v0.1.N` | `.dmg`, `.app.tar.gz` |
-| Mac beta | `macos-beta.N` | the same |
+| Mac dev | `macos-dev.N` | the same |
 | Android stable | `android-v0.1.N` | `.apk` |
-| Android beta | `android-v0.1.N-betaN` | `.apk` |
+| Android dev | `android-v0.1.N-devN` | `.apk` |
 
-The Mac app looks for updates in `macos-stable.json` or `macos-beta.json` in
+The Mac app looks for updates in `macos-stable.json` or `macos-dev.json` in
 `loft-builds`, which each Mac build rewrites. The file points at the release's
 download through GitHub's API, since a private repo's files need a token.
 
@@ -89,7 +89,7 @@ Developer ID, so macOS asks before it opens it, and once after each update
 before it lets loft read its tokens from the Keychain: choose **Always
 Allow**.
 
-Android: add the repo in Obtainium. Builds install over each other, beta
+Android: add the repo in Obtainium. Builds install over each other, dev
 and stable, because they share a key and `versionCode` is the run number.
 
 ## Staying signed in

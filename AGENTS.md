@@ -41,7 +41,7 @@ are in the project's Claude Doc and Design canvas.
   `android:setup` downloads the Android SDK into `~/.local/share/loft/android-sdk`,
   or `ANDROID_HOME` if set).
 - Android pull requests keep `main` as their base. To test one on the phone,
-  merge its branch into `beta` by hand: a push to `beta` publishes a
+  merge its branch into `dev` by hand: a push to `dev` publishes a
   pre-release. When it has been tested, merge the pull request into `main`,
   which publishes the stable release.
 - Phone only, one gesture per action, no settings beyond adding accounts.

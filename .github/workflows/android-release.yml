@@ -3,16 +3,16 @@ name: android-release
 # Two channels, both as GitHub Releases in the private repo named by the variable LOFT_BUILDS_REPO (the code stays public here), where
 # Obtainium on the phone picks them up with a read-only token. BUILDS_TOKEN is a token that can write releases there:
 #
-#  - beta: a push to the beta branch builds a pre-release (android-v0.1.N-betaN). To test a pull request, merge its
-#    branch into beta by hand;
+#  - dev: a push to the dev branch builds a pre-release (android-v0.1.N-devN). To test a pull request, merge its
+#    branch into dev by hand;
 #  - stable: a push to main builds a regular release (android-v0.1.N), so merging a tested pull request is the release.
-# In Obtainium the stable channel is the default; turn on "Include prereleases" for the beta one.
+# In Obtainium the stable channel is the default; turn on "Include prereleases" for the dev one.
 # One-time setup is in docs/development-setup.md.
 on:
   push:
-    branches: [main, beta]
+    branches: [main, dev]
     paths: ["android/**", ".github/workflows/android-release.yml"]
-  # started by sync-beta, whose pushes don't start workflows
+  # started by sync-dev, whose pushes don't start workflows
   workflow_dispatch:
 
 permissions:
@@ -35,7 +35,7 @@ jobs:
       - name: channel
         run: |
           [ -n "${{ vars.LOFT_BUILDS_REPO }}" ] || { echo "Set the variable LOFT_BUILDS_REPO to your private builds repo (owner/name): see docs/releases.md." >&2; exit 1; }
-          # versionCode is the run number, so every build installs over the last, beta or stable.
+          # versionCode is the run number, so every build installs over the last, dev or stable.
           echo "LOFT_VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
           if [ "$GITHUB_REF_NAME" = main ]; then
             echo "TAG=android-v0.1.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
@@ -44,10 +44,10 @@ jobs:
             echo "PRERELEASE=" >> "$GITHUB_ENV"
           else
             # The same 0.1.N as a stable build, with a pre-release suffix, so the tag, the release and the app's
-            # versionName agree and Obtainium can compare them (0.1.8-beta8 sorts below 0.1.8). Obtainium only knows -beta followed by digits, with no dot, as a version shape.
-            echo "TAG=android-v0.1.$GITHUB_RUN_NUMBER-beta$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
-            echo "LOFT_VERSION_NAME=0.1.$GITHUB_RUN_NUMBER-beta$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
-            echo "TITLE=loft for Android 0.1.$GITHUB_RUN_NUMBER beta $GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+            # versionName agree and Obtainium can compare them (0.1.8-dev8 sorts below 0.1.8). Obtainium only knows -dev followed by digits, with no dot, as a version shape.
+            echo "TAG=android-v0.1.$GITHUB_RUN_NUMBER-dev$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+            echo "LOFT_VERSION_NAME=0.1.$GITHUB_RUN_NUMBER-dev$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+            echo "TITLE=loft for Android 0.1.$GITHUB_RUN_NUMBER dev $GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
             echo "PRERELEASE=--prerelease" >> "$GITHUB_ENV"
           fi
       - name: build
@@ -67,7 +67,7 @@ jobs:
         run: |
           gh release create "$TAG" "loft-$TAG.apk" $PRERELEASE --title "$TITLE" \
             --notes "Install or update with Obtainium. Built from https://github.com/$GITHUB_REPOSITORY/commit/$GITHUB_SHA"
-          # Keep the five newest betas; stable releases stay.
+          # Keep the five newest dev builds; stable releases stay.
           gh release list --limit 100 --json tagName,isPrerelease --jq '.[]|select(.isPrerelease)|.tagName|select(startswith("android-"))' | tail -n +6 | while read -r old; do
             gh release delete "$old" --cleanup-tag --yes
           done

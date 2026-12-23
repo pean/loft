@@ -2,18 +2,18 @@ name: macos-release
 
 # Two channels, both as GitHub Releases in the private repo named by the variable LOFT_BUILDS_REPO (the code stays public here). BUILDS_TOKEN
 # is a token that can write there. They are the same app and share its settings;
-# loft's menu switches between them (loft > Beta Channel):
-#  - beta: a push to the beta branch builds a pre-release (macos-beta.N). To test a change, merge its branch
-#    into beta by hand;
+# loft's menu switches between them (loft > Dev Channel):
+#  - dev: a push to the dev branch builds a pre-release (macos-dev.N). To test a change, merge its branch
+#    into dev by hand;
 #  - stable: a push to main builds a release (macos-v0.1.N).
-# Each channel also has a file in that repo (macos-beta.json, macos-stable.json) that the app reads, with its
+# Each channel also has a file in that repo (macos-dev.json, macos-stable.json) that the app reads, with its
 # read-only token, to look for updates.
 #
 # One-time setup: `mise run release:key`, then add what it prints as the secret TAURI_SIGNING_PRIVATE_KEY and the
 # variable LOFT_UPDATER_PUBKEY in the repository's settings. docs/development-setup.md has the rest.
 on:
   push:
-    branches: [main, beta]
+    branches: [main, dev]
     paths:
       - "src/**"
       - "src-tauri/**"
@@ -23,7 +23,7 @@ on:
       - "vite.config.ts"
       - "tsconfig.json"
       - ".github/workflows/macos-release.yml"
-  # started by sync-beta, whose pushes don't start workflows
+  # started by sync-dev, whose pushes don't start workflows
   workflow_dispatch:
 
 permissions:
@@ -56,9 +56,9 @@ jobs:
             echo "TAG=macos-v0.1.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
             echo "PRERELEASE=" >> "$GITHUB_ENV"
           else
-            echo "CHANNEL=beta" >> "$GITHUB_ENV"
-            echo "VERSION=0.1.$GITHUB_RUN_NUMBER-beta" >> "$GITHUB_ENV"
-            echo "TAG=macos-beta.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+            echo "CHANNEL=dev" >> "$GITHUB_ENV"
+            echo "VERSION=0.1.$GITHUB_RUN_NUMBER-dev" >> "$GITHUB_ENV"
+            echo "TAG=macos-dev.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
             echo "PRERELEASE=--prerelease" >> "$GITHUB_ENV"
           fi
       # Signed with our own certificate (mise run release:cert), not an Apple one: macOS still
@@ -129,7 +129,7 @@ jobs:
           file="macos-$CHANNEL.json"
           old=$(gh api "repos/$GH_REPO/contents/$file" --jq .sha 2> /dev/null || true)
           gh api -X PUT "repos/$GH_REPO/contents/$file" -f message="$VERSION" -f content="$(base64 < latest.json | tr -d '\n')" ${old:+-f sha=$old}
-          # Keep the five newest betas; stable releases stay.
-          gh release list --limit 100 --json tagName --jq '.[].tagName | select(startswith("macos-beta."))' | tail -n +6 | while read -r old; do
+          # Keep the five newest dev builds; stable releases stay.
+          gh release list --limit 100 --json tagName --jq '.[].tagName | select(startswith("macos-dev."))' | tail -n +6 | while read -r old; do
             gh release delete "$old" --cleanup-tag --yes
           done

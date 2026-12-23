@@ -873,7 +873,7 @@ fn menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> 
         ],
     )?;
     if updates::PUBKEY.is_some() {
-        let beta = updates::Channel::load(&updates::channel_path()) == updates::Channel::Beta;
+        let dev = updates::Channel::load(&updates::channel_path()) == updates::Channel::Dev;
         loft.insert_items(
             &[
                 &MenuItem::with_id(
@@ -885,10 +885,10 @@ fn menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> 
                 )?,
                 &CheckMenuItem::with_id(
                     app,
-                    "beta-channel",
-                    "Beta Channel",
+                    "dev-channel",
+                    "Dev Channel",
                     true,
-                    beta,
+                    dev,
                     None::<&str>,
                 )?,
                 &PredefinedMenuItem::separator(app)?,
@@ -943,7 +943,7 @@ pub fn run() {
                 let channel = match event.id().as_ref() {
                     "check-updates" => channel,
                     // the menu item has already flipped its tick
-                    "beta-channel" => {
+                    "dev-channel" => {
                         let new = channel.other();
                         if new.save(&updates::channel_path()).is_err() {
                             return;
