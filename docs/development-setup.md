@@ -27,8 +27,9 @@ never delete for good. Google counts it as restricted, so your own,
 unverified client shows "Google hasn't verified this app" at sign-in. That's
 expected for a personal client: choose **Advanced → Go to loft**.
 
-Install [mise](https://mise.jdx.dev), then let it fetch the tools both apps
-are built with:
+Install [mise](https://mise.jdx.dev) (macOS needs the Xcode command line
+tools too: `xcode-select --install`), then let it fetch the tools both apps
+are built with (Node, Rust and a JDK):
 
 ```fish
 mise install
@@ -82,10 +83,20 @@ Each account shows **Sign in** in the sidebar. It opens Google's consent page
 in your browser with that address filled in. loft checks that you signed in
 as the address in the config, then keeps the token in the Keychain.
 
-`mise run build` makes `loft.app` under
-`src-tauri/target/release/bundle/macos/`. The app isn't signed, so macOS
-asks once per new build before it lets loft read its Keychain item. Choose
-**Always Allow**.
+### 4. Install it to use it
+
+`mise run dev` is for working on loft. To use it, build the app and copy it
+to Applications:
+
+```fish
+mise run build
+cp -R src-tauri/target/release/bundle/macos/loft.app /Applications/
+```
+
+The app isn't signed, so macOS asks once per new build before it lets loft
+read its Keychain item. Choose **Always Allow**. To update, pull, build and
+copy again. A build like this has no self-update; that is only in my release
+builds (see [releases.md](releases.md)).
 
 ## Android app
 
@@ -135,3 +146,31 @@ A debug build can't update a release build, or the other way round, and `adb`
 fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. Uninstall the old one first
 with `adb uninstall io.github.pean.loft`, which also removes the accounts you
 added in it.
+
+## Developing
+
+What you do on top of the above to change loft.
+
+```fish
+mise run dev            # macOS app with hot reload
+mise run test           # typecheck, vitest (UI, mocked backend), cargo test
+mise run lint           # cargo fmt --check, clippy
+
+mise run android:build  # debug APK
+mise run android:test   # unit tests
+mise run android:lint   # Android lint
+
+mise tasks              # everything else, such as `mise run screenshots`
+```
+
+CI (`.github/workflows/ci.yml`) runs the tests and lint for both apps on
+Linux, so run the same before you commit. A change ships in both apps, and
+keeps `CHANGELOG.md`, `docs/features.md` and the `?` cheat sheet current: the
+rules are in [AGENTS.md](../AGENTS.md). New keys go in `src/keymap.ts`.
+
+The Mac app is Tauri: the UI is React and TypeScript in `src/`, the Gmail and
+Keychain code is Rust in `src-tauri/`. The Android app is Kotlin and Compose
+in `android/`. `mise run screenshots` retakes the README screenshots from
+made-up mail and needs Playwright with Chromium.
+
+Release builds, tokens and the beta channel are in [releases.md](releases.md).

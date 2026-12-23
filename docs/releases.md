@@ -82,16 +82,13 @@ and stable, because they share a key and `versionCode` is the run number.
 ## Staying signed in
 
 While the Google project is in *Testing*, Google ends each sign-in after 7
-days. **Audience → Publish app** (In production) ends that. loft is then
-unverified: Google warns at sign-in, and stops at 100 users.
+days. **Audience → Publish app** (In production) ends that: loft is then
+unverified, so Google warns at sign-in, and it stops at 100 users.
 
-Do it last, in this order:
-
-1. Both apps update from `loft-builds`.
-2. Delete the old public releases in `pean/loft`: their APKs are signed with
-   the key my client accepts, so once the app is published, anyone who has
-   one could sign in and use up the 100 users. Copies already downloaded
-   can't be recalled, which is a small risk to accept.
-3. Publish the app. Sign in once more on each device.
-
-After that the client only ships in the private builds.
+Only do that once no public build can use the project. An Android build is
+accepted by any project that has a client for the package
+`io.github.pean.loft` and the SHA-1 of the key it is signed with. So a
+project that is published must have its own Android signing key (not one a
+public APK was signed with), and the Mac client must only be built into the
+private builds. Anything signed with an older key stops working when the old
+project is deleted.
