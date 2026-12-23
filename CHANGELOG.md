@@ -5,6 +5,17 @@ releases or version numbers yet, so changes are grouped by the day they
 landed. The headings under a day follow
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2026-12-23
+
+### macOS
+
+#### Changed
+
+- The signed builds now live in a private repo, so loft looks for updates
+  there with a read-only token, saved in `~/.local/state/loft/builds-token`.
+  Without it, Check for Updates says where to put it. The Homebrew cask is
+  gone: the first install is a download from the private releases.
+
 ## 2026-12-22
 
 ### macOS
