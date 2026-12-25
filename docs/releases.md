@@ -61,8 +61,9 @@ In `<you>/loft` (Settings, Secrets and variables, or `gh secret set`):
 On the devices, one more token, read-only, fine-grained, only `loft-builds`,
 Contents read-only:
 
-- Obtainium: the app's *GitHub Personal Access Token* setting, with source
-  `https://github.com/<you>/loft-builds`. On the same app, *Filter Release
+- Obtainium: *GitHub Personal Access Token* in Obtainium's own Settings
+  tab, under GitHub (not on the app's form). Then add the app with source
+  `https://github.com/<you>/loft-builds`; on its form, *Filter Release
   Titles* `Android` hides the Mac releases.
 - Mac: the file `~/.local/state/loft/builds-token`. loft sends it when it
   looks for updates.
