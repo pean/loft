@@ -82,11 +82,6 @@ export function isTrackerImage(img: Element): boolean {
   }
 }
 
-/** HTML for the iframe's srcdoc. */
-export function srcdoc(html: string, imagesOn: boolean): string {
-  return prepareMail(html, imagesOn).doc;
-}
-
 /** The iframe's document, and how many trackers were left out of it: pixels removed, links cleaned. */
 export function prepareMail(html: string, imagesOn: boolean): { doc: string; trackers: number } {
   let trackers = 0;

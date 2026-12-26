@@ -110,10 +110,11 @@ pub(crate) async fn open_attachment(
     account: String,
     attachment: message::Attachment,
 ) -> Result<(), String> {
-    let bytes = fetch_attachment(&state, &account, &attachment).await?;
+    // the id becomes a folder name below: check it before anything is fetched
     if !gmail::is_id(&attachment.message_id) {
         return Err("not a Gmail message id".into());
     }
+    let bytes = fetch_attachment(&state, &account, &attachment).await?;
     let dir = dirs::cache_dir()
         .ok_or("no cache folder")?
         .join("io.github.pean.loft/attachments")

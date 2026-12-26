@@ -7,6 +7,22 @@ landed. The headings under a day follow
 
 ## 2026-12-26
 
+### macOS
+
+#### Fixed
+
+- When two or three new mails arrive at once, each gets its own notification;
+  before, only the first did.
+- Writing a new mail no longer moves the cursor to the To field, or to the top
+  of the text, when it is first saved to Drafts a few seconds in.
+- An image in a mail is shown also when another image's name in the same mail
+  starts with the same letters.
+- The hint on an account's Inbox in the sidebar names the right `g` number
+  when the accounts are in more than one group, and none past the fourth.
+- A conversation that failed to load in the background, say on a dropped
+  connection, is tried again after ten minutes instead of staying slow to open
+  until the next launch.
+
 ### Android
 
 #### Added

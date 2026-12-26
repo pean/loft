@@ -10,9 +10,9 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
+use std::sync::Mutex;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use tokio::sync::Mutex;
 
 pub const SCOPE: &str = "https://www.googleapis.com/auth/gmail.modify";
 const AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -281,9 +281,9 @@ pub trait TokenStore: Send + Sync {
 /// read once means at most one prompt.
 #[derive(Default)]
 pub struct Keychain {
-    tokens: std::sync::Mutex<Option<HashMap<String, String>>>,
+    tokens: Mutex<Option<HashMap<String, String>>>,
     /// Accounts already looked up in the per-account items of older loft builds.
-    legacy_checked: std::sync::Mutex<std::collections::HashSet<String>>,
+    legacy_checked: Mutex<std::collections::HashSet<String>>,
 }
 
 const KEYCHAIN_ITEM: &str = "tokens";
@@ -391,9 +391,9 @@ impl Tokens {
         self.store.get(email).is_some()
     }
 
-    pub async fn remember(&self, email: &str, s: &SignIn) -> Result<(), String> {
+    pub fn remember(&self, email: &str, s: &SignIn) -> Result<(), String> {
         self.store.set(email, &s.refresh_token)?;
-        self.cache.lock().await.insert(
+        self.cache.lock().unwrap().insert(
             email.to_string(),
             AccessToken {
                 token: s.access_token.clone(),
@@ -411,9 +411,7 @@ impl Tokens {
 
     /// Drops the cached access token, so the next call refreshes it.
     pub fn invalidate(&self, email: &str) {
-        if let Ok(mut c) = self.cache.try_lock() {
-            c.remove(email);
-        }
+        self.cache.lock().unwrap().remove(email);
     }
 
     pub async fn access_token(
@@ -422,7 +420,7 @@ impl Tokens {
         client: &Client,
         email: &str,
     ) -> Result<String, TokenError> {
-        if let Some(t) = self.cache.lock().await.get(email)
+        if let Some(t) = self.cache.lock().unwrap().get(email)
             && t.expires > Instant::now() + Duration::from_secs(60)
         {
             return Ok(t.token.clone());
@@ -457,7 +455,7 @@ impl Tokens {
         };
         self.cache
             .lock()
-            .await
+            .unwrap()
             .insert(email.to_string(), token.clone());
         Ok(token.token)
     }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import sharedJson from "../fixtures/trackers.json";
-import { cleanUrl, contrast, fileSize, fixContrast, isTrackerImage, lightOnly, linkify, openable, prepareMail, srcdoc } from "./mail";
+import { cleanUrl, contrast, fileSize, fixContrast, isTrackerImage, lightOnly, linkify, openable, prepareMail } from "./mail";
 
+const srcdoc = (html: string, imagesOn: boolean) => prepareMail(html, imagesOn).doc;
 const shared = sharedJson as { links: { in: string; out: string }[]; pixels: { img: string; tracker: boolean }[] };
 
 describe("srcdoc", () => {

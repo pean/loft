@@ -173,6 +173,24 @@ impl std::fmt::Display for ApiError {
     }
 }
 
+/// Sends a request; what Gmail refuses with becomes an [ApiError].
+async fn send(req: reqwest::RequestBuilder) -> Result<reqwest::Response, ApiError> {
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))?;
+    check(resp).await
+}
+
+/// Sends a request and reads the JSON that comes back.
+async fn json<T: serde::de::DeserializeOwned>(req: reqwest::RequestBuilder) -> Result<T, ApiError> {
+    send(req)
+        .await?
+        .json()
+        .await
+        .map_err(|e| ApiError::Other(e.to_string()))
+}
+
 async fn check(resp: reqwest::Response) -> Result<reqwest::Response, ApiError> {
     let status = resp.status();
     if status == reqwest::StatusCode::UNAUTHORIZED {
@@ -217,17 +235,7 @@ pub struct Profile {
 }
 
 pub async fn profile(http: &reqwest::Client, token: &str) -> Result<Profile, ApiError> {
-    let r = http
-        .get(format!("{API}/profile"))
-        .bearer_auth(token)
-        .send()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
-    check(r)
-        .await?
-        .json()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))
+    json(http.get(format!("{API}/profile")).bearer_auth(token)).await
 }
 
 #[derive(Deserialize)]
@@ -253,23 +261,17 @@ pub async fn thread_refs(
     if !is_label_id(label) {
         return Err(ApiError::Other(format!("not a Gmail label id: {label:?}")));
     }
-    let r = http
-        .get(format!("{API}/threads"))
-        .query(&[
-            ("labelIds", label),
-            ("maxResults", &PAGE.to_string()),
-            // Gmail leaves the trash out of lists unless asked
-            ("includeSpamTrash", &(label == "TRASH").to_string()),
-        ])
-        .bearer_auth(token)
-        .send()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
-    let list: ThreadList = check(r)
-        .await?
-        .json()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
+    let list: ThreadList = json(
+        http.get(format!("{API}/threads"))
+            .query(&[
+                ("labelIds", label),
+                ("maxResults", &PAGE.to_string()),
+                // Gmail leaves the trash out of lists unless asked
+                ("includeSpamTrash", &(label == "TRASH").to_string()),
+            ])
+            .bearer_auth(token),
+    )
+    .await?;
     Ok(list.threads)
 }
 
@@ -287,18 +289,12 @@ pub async fn search_refs(
     query: &str,
     limit: usize,
 ) -> Result<Vec<ThreadRef>, ApiError> {
-    let r = http
-        .get(format!("{API}/threads"))
-        .query(&[("q", query), ("maxResults", &limit.to_string())])
-        .bearer_auth(token)
-        .send()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
-    let list: ThreadList = check(r)
-        .await?
-        .json()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
+    let list: ThreadList = json(
+        http.get(format!("{API}/threads"))
+            .query(&[("q", query), ("maxResults", &limit.to_string())])
+            .bearer_auth(token),
+    )
+    .await?;
     Ok(list.threads)
 }
 
@@ -313,23 +309,17 @@ pub async fn thread_meta(
     if !is_id(id) {
         return Err(ApiError::Other(format!("not a Gmail thread id: {id:?}")));
     }
-    let r = http
-        .get(format!("{API}/threads/{id}"))
-        .query(&[
-            ("format", "metadata"),
-            ("metadataHeaders", "From"),
-            ("metadataHeaders", "Subject"),
-            ("fields", &format!("id,historyId,messages({META_FIELDS})")),
-        ])
-        .bearer_auth(token)
-        .send()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
-    check(r)
-        .await?
-        .json()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))
+    json(
+        http.get(format!("{API}/threads/{id}"))
+            .query(&[
+                ("format", "metadata"),
+                ("metadataHeaders", "From"),
+                ("metadataHeaders", "Subject"),
+                ("fields", &format!("id,historyId,messages({META_FIELDS})")),
+            ])
+            .bearer_auth(token),
+    )
+    .await
 }
 
 /// Several threads' metadata, a few at a time. A thread that's gone is
@@ -364,23 +354,17 @@ pub async fn message_meta(
     if !is_id(id) {
         return Err(ApiError::Other(format!("not a Gmail message id: {id:?}")));
     }
-    let r = http
-        .get(format!("{API}/messages/{id}"))
-        .query(&[
-            ("format", "metadata"),
-            ("metadataHeaders", "From"),
-            ("metadataHeaders", "Subject"),
-            ("fields", META_FIELDS),
-        ])
-        .bearer_auth(token)
-        .send()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
-    check(r)
-        .await?
-        .json()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))
+    json(
+        http.get(format!("{API}/messages/{id}"))
+            .query(&[
+                ("format", "metadata"),
+                ("metadataHeaders", "From"),
+                ("metadataHeaders", "Subject"),
+                ("fields", META_FIELDS),
+            ])
+            .bearer_auth(token),
+    )
+    .await
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -448,18 +432,12 @@ pub async fn history(
         if let Some(p) = &page {
             q.push(("pageToken", p));
         }
-        let r = http
-            .get(format!("{API}/history"))
-            .query(&q)
-            .bearer_auth(token)
-            .send()
-            .await
-            .map_err(|e| ApiError::Other(e.to_string()))?;
-        let p: HistoryPage = check(r)
-            .await?
-            .json()
-            .await
-            .map_err(|e| ApiError::Other(e.to_string()))?;
+        let p: HistoryPage = json(
+            http.get(format!("{API}/history"))
+                .query(&q)
+                .bearer_auth(token),
+        )
+        .await?;
         records.extend(p.history);
         match p.next_page_token {
             Some(t) => page = Some(t),
@@ -480,18 +458,12 @@ pub async fn thread_full(
             "not a Gmail thread id: {thread:?}"
         )));
     }
-    let r = http
-        .get(format!("{API}/threads/{thread}"))
-        .query(&[("format", "full")])
-        .bearer_auth(token)
-        .send()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
-    check(r)
-        .await?
-        .json()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))
+    json(
+        http.get(format!("{API}/threads/{thread}"))
+            .query(&[("format", "full")])
+            .bearer_auth(token),
+    )
+    .await
 }
 
 #[derive(Deserialize)]
@@ -516,17 +488,11 @@ pub async fn attachment(
     if !is_id(message) || !ok(attachment) {
         return Err(ApiError::Other("not a Gmail attachment id".into()));
     }
-    let r = http
-        .get(format!("{API}/messages/{message}/attachments/{attachment}"))
-        .bearer_auth(token)
-        .send()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
-    let b: AttachmentBody = check(r)
-        .await?
-        .json()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
+    let b: AttachmentBody = json(
+        http.get(format!("{API}/messages/{message}/attachments/{attachment}"))
+            .bearer_auth(token),
+    )
+    .await?;
     Ok(crate::message::decode_data(&b.data))
 }
 
@@ -581,31 +547,20 @@ pub async fn save_draft(
         Some(_) => return Err(ApiError::Other("not a Gmail draft id".into())),
         None => http.post(format!("{API}/drafts")),
     };
-    let r = req
-        .bearer_auth(token)
-        .json(&draft_body(raw, thread))
-        .send()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
-    check(r)
-        .await?
-        .json()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))
+    json(req.bearer_auth(token).json(&draft_body(raw, thread))).await
 }
 
 pub async fn send_draft(http: &reqwest::Client, token: &str, id: &str) -> Result<(), ApiError> {
     if !is_draft_id(id) {
         return Err(ApiError::Other("not a Gmail draft id".into()));
     }
-    let r = http
-        .post(format!("{API}/drafts/send"))
-        .bearer_auth(token)
-        .json(&serde_json::json!({ "id": id }))
-        .send()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
-    check(r).await.map(|_| ())
+    send(
+        http.post(format!("{API}/drafts/send"))
+            .bearer_auth(token)
+            .json(&serde_json::json!({ "id": id })),
+    )
+    .await
+    .map(|_| ())
 }
 
 /// The draft in a conversation, if there is one. 5 quota units.
@@ -614,18 +569,12 @@ pub async fn draft_in_thread(
     token: &str,
     thread: &str,
 ) -> Result<Option<FullDraft>, ApiError> {
-    let r = http
-        .get(format!("{API}/drafts"))
-        .query(&[("maxResults", "500")])
-        .bearer_auth(token)
-        .send()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
-    let list: DraftList = check(r)
-        .await?
-        .json()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
+    let list: DraftList = json(
+        http.get(format!("{API}/drafts"))
+            .query(&[("maxResults", "500")])
+            .bearer_auth(token),
+    )
+    .await?;
     let Some(d) = list
         .drafts
         .into_iter()
@@ -636,19 +585,13 @@ pub async fn draft_in_thread(
     if !is_draft_id(&d.id) {
         return Ok(None);
     }
-    let r = http
-        .get(format!("{API}/drafts/{}", d.id))
-        .query(&[("format", "full")])
-        .bearer_auth(token)
-        .send()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
-    check(r)
-        .await?
-        .json()
-        .await
-        .map(Some)
-        .map_err(|e| ApiError::Other(e.to_string()))
+    json(
+        http.get(format!("{API}/drafts/{}", d.id))
+            .query(&[("format", "full")])
+            .bearer_auth(token),
+    )
+    .await
+    .map(Some)
 }
 
 /// Draft ids look like r-123456789.
@@ -691,7 +634,6 @@ struct LabelList {
     labels: Vec<RawLabel>,
 }
 
-/// Your own labels, sorted by name. One quota unit.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SendAs {
@@ -714,17 +656,11 @@ pub async fn send_as_name(
     token: &str,
     email: &str,
 ) -> Result<String, ApiError> {
-    let r = http
-        .get(format!("{API}/settings/sendAs"))
-        .bearer_auth(token)
-        .send()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
-    let list: SendAsList = check(r)
-        .await?
-        .json()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
+    let list: SendAsList = json(
+        http.get(format!("{API}/settings/sendAs"))
+            .bearer_auth(token),
+    )
+    .await?;
     Ok(list
         .send_as
         .into_iter()
@@ -733,18 +669,9 @@ pub async fn send_as_name(
         .unwrap_or_default())
 }
 
+/// Your own labels, sorted by name. One quota unit.
 pub async fn labels(http: &reqwest::Client, token: &str) -> Result<Vec<Label>, ApiError> {
-    let r = http
-        .get(format!("{API}/labels"))
-        .bearer_auth(token)
-        .send()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
-    let list: LabelList = check(r)
-        .await?
-        .json()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
+    let list: LabelList = json(http.get(format!("{API}/labels")).bearer_auth(token)).await?;
     let mut out: Vec<Label> = list
         .labels
         .into_iter()
@@ -763,22 +690,14 @@ pub async fn create_label(
     token: &str,
     name: &str,
 ) -> Result<Label, ApiError> {
-    let r = http
-        .post(format!("{API}/labels"))
-        .bearer_auth(token)
-        .json(&serde_json::json!({
+    let l: RawLabel = json(http.post(format!("{API}/labels")).bearer_auth(token).json(
+        &serde_json::json!({
             "name": name,
             "labelListVisibility": "labelShow",
             "messageListVisibility": "show"
-        }))
-        .send()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
-    let l: RawLabel = check(r)
-        .await?
-        .json()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
+        }),
+    ))
+    .await?;
     Ok(Label {
         id: l.id,
         name: l.name,
@@ -798,13 +717,12 @@ pub async fn trash(
         )));
     }
     let action = if back { "untrash" } else { "trash" };
-    let r = http
-        .post(format!("{API}/threads/{thread}/{action}"))
-        .bearer_auth(token)
-        .send()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
-    check(r).await.map(|_| ())
+    send(
+        http.post(format!("{API}/threads/{thread}/{action}"))
+            .bearer_auth(token),
+    )
+    .await
+    .map(|_| ())
 }
 
 /// Adds and removes labels on every message of a thread.
@@ -820,14 +738,13 @@ pub async fn modify(
             "not a Gmail thread id: {thread:?}"
         )));
     }
-    let r = http
-        .post(format!("{API}/threads/{thread}/modify"))
-        .bearer_auth(token)
-        .json(&serde_json::json!({ "addLabelIds": add, "removeLabelIds": remove }))
-        .send()
-        .await
-        .map_err(|e| ApiError::Other(e.to_string()))?;
-    check(r).await.map(|_| ())
+    send(
+        http.post(format!("{API}/threads/{thread}/modify"))
+            .bearer_auth(token)
+            .json(&serde_json::json!({ "addLabelIds": add, "removeLabelIds": remove })),
+    )
+    .await
+    .map(|_| ())
 }
 
 #[cfg(test)]

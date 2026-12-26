@@ -51,6 +51,7 @@ export function App() {
   const app = useQuery({ queryKey: ["app"], queryFn: api.appState });
   const folded = useQuery({ queryKey: ["folded"], queryFn: api.folded, staleTime: Infinity, retry: false });
   const view: AppView | undefined = app.data;
+  const pollMs = (view?.pollSeconds ?? 60) * 1000;
   const anySignedIn = !!view?.accounts.some((a) => a.signedIn);
   // False until the first sync since launch answers: until then an empty
   // list means "not known yet", never inbox zero.
@@ -72,7 +73,7 @@ export function App() {
     enabled: anySignedIn,
     // the next poll is the retry: an instant one only spends Gmail quota
     retry: false,
-    refetchInterval: (view?.pollSeconds ?? 60) * 1000,
+    refetchInterval: pollMs,
   });
 
   // At launch, show the inbox saved on disk while the first sync runs.
@@ -125,7 +126,7 @@ export function App() {
     queryFn: () => api.labelThreads(mailbox!.account!, mailbox!.label!.id),
     enabled: !!mailbox?.account && !!mailbox.label,
     retry: false,
-    refetchInterval: (view?.pollSeconds ?? 60) * 1000,
+    refetchInterval: pollMs,
   });
   // All starred: the one mailbox besides the inbox that spans the accounts.
   const allStarred = isStarredBox(mailbox);
@@ -139,7 +140,7 @@ export function App() {
     queryFn: api.starred,
     enabled: allStarred,
     retry: false,
-    refetchInterval: (view?.pollSeconds ?? 60) * 1000,
+    refetchInterval: pollMs,
   });
   const mailboxView = allStarred ? starredView : labelView;
   const searchKey: QueryKey = ["search", search?.account ?? "", search?.query ?? ""];
@@ -261,6 +262,12 @@ export function App() {
     return m.length ? m : current ? [current] : [];
   }
 
+  /** The account a new mail or a label picker starts from: the mailbox's, the selected conversation's, or the first one signed in. */
+  function defaultAccount(): string | undefined {
+    const { mailbox, current, view } = latest.current;
+    return (mailbox?.account ?? groupAccount(mailbox, view)) ?? current?.account ?? view?.accounts.find((a) => a.signedIn)?.email;
+  }
+
   /** The label the list on screen shows; none for a search. */
   const viewLabel = () => (latest.current.search ? "" : latest.current.mailbox?.label?.id ?? "INBOX");
   /** Archiving in Archive or the trash, or deleting in the trash, does nothing: say so. */
@@ -369,8 +376,7 @@ export function App() {
     if (account) setPicker({ mode: "move", account, targets: ts });
   }
   function openGoPicker() {
-    const { mailbox, current, view } = latest.current;
-    const account = (mailbox?.account ?? groupAccount(mailbox, view)) ?? current?.account ?? view?.accounts.find((a) => a.signedIn)?.email;
+    const account = defaultAccount();
     if (account) setPicker({ mode: "go", account });
   }
   async function onPick(p: PickResult<Label>) {
@@ -400,8 +406,7 @@ export function App() {
   const myEmails = (view?.accounts ?? []).map((a) => a.email);
 
   function composeNew() {
-    const { mailbox, current, view } = latest.current;
-    const account = (mailbox?.account ?? groupAccount(mailbox, view)) ?? current?.account ?? view?.accounts.find((a) => a.signedIn)?.email;
+    const account = defaultAccount();
     if (account) void startCompose(newDraft(account), "to");
   }
   function composeReply(i?: number, forward = false) {
@@ -743,7 +748,7 @@ export function App() {
           </ThreadList>
           <main className={`pane${pane === "reader" ? " is-active" : ""}`}>
             {compose ? (
-              <Composer key={compose.draft.draftId ?? `${compose.anchor}:${compose.focus}`} draft={compose.draft}
+              <Composer key={compose.id} draft={compose.draft}
                 accounts={view.accounts.filter((a) => a.signedIn)} status={composeStatus} focus={compose.focus}
                 onChange={updateDraft}
                 onRemoveAttachment={(i) => updateDraft({ attachments: compose.draft.attachments.filter((_, j) => j !== i) })}
