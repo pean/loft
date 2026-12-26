@@ -28,6 +28,12 @@ landed. The headings under a day follow
   their icons have the desktop colours: green archive, red delete, mauve label,
   yellow star (filled when starred) and blue unread.
 
+#### Fixed
+
+- Coming back to the search results from a conversation, after archiving or
+  deleting it, no longer puts the cursor in the search field and opens the
+  keyboard. (#61)
+
 ## 2026-12-23
 
 ### macOS
