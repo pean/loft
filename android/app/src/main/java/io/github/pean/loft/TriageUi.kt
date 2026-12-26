@@ -83,6 +83,8 @@ internal object TriageIcons {
     val Label = strokeIcon("M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01")
     val Star = strokeIcon("M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z")
     val Mail = strokeIcon("M3 5h18v14H3zM3 6l9 7 9-7")
+    /** A bird in flight over two roofs. */
+    val Flyover = strokeIcon("M5 6c2 0 3.5.8 4.5 2.4M9.5 8.4c.6-1.6 1.3-2.4 2.5-2.4s1.9.8 2.5 2.4M14.5 8.4C15.5 6.8 17 6 19 6M3 20v-4l3-2.2 3 2.2v4M9 20v-6l4-3 4 3v6M2.5 20h19")
 }
 
 /** The four swipe slots: Mocha's green, mauve, red and yellow with dark text. INBOX takes ARCHIVE's place in a folder. */

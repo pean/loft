@@ -56,7 +56,8 @@ constructor(
     })
     val conversations: Conversations = Conversations(viewModelScope, dao, gmail, tokens, bodies, prefs, markRead = { triage.act(listOf(it), Kind.READ) })
     val labels = Labels(viewModelScope, dao, gmail, tokens, prefs)
-    val triage: Triage = Triage(viewModelScope, dao, outbox, mailboxes, conversations, labels, say)
+    val flyover = Flyover(conversations)
+    val triage: Triage = Triage(viewModelScope, dao, outbox, mailboxes, conversations, labels, say, undone = flyover::undone)
     val files = AttachmentFiles(app, viewModelScope, gmail, tokens, say)
 
     val pending = MutableStateFlow<PendingAccount?>(null)

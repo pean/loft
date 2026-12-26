@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
@@ -107,6 +108,8 @@ fun ConversationScreen(
     onForward: (Message) -> Unit,
     /** Set when the conversation has a draft. */
     onDraft: (() -> Unit)? = null,
+    /** Set in a Flyover: leaves this conversation in the inbox and goes on. */
+    onSkip: (() -> Unit)? = null,
 ) {
     BackHandler(onBack = onBack)
     val messages = conversation.messages
@@ -117,7 +120,7 @@ fun ConversationScreen(
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
-                ConversationBar(place, messages.orEmpty(), imagesOn, row.starred, onBack, onImages, { onLink(gmailUrl(row.account, row.id)) }, onSave, onArchive, onDelete, onMove, onStar, onUnread, onInbox)
+                ConversationBar(place, messages.orEmpty(), imagesOn, row.starred, onBack, onImages, { onLink(gmailUrl(row.account, row.id)) }, onSave, onArchive, onDelete, onMove, onStar, onUnread, onInbox, onSkip)
             },
         ) { padding ->
             Column(
@@ -177,6 +180,7 @@ private fun ConversationBar(
     onStar: () -> Unit,
     onUnread: () -> Unit,
     onInbox: (() -> Unit)?,
+    onSkip: (() -> Unit)?,
 ) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
         Column(Modifier.navigationBarsPadding()) {
@@ -187,6 +191,12 @@ private fun ConversationBar(
         ) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to the list") }
             Text(place, Modifier.weight(1f), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (onSkip != null) {
+                TextButton(onClick = onSkip) {
+                    Text("Skip")
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.padding(start = 4.dp).size(18.dp))
+                }
+            }
             // Only HTML mail has images.
             val senders = messages.filter { it.html != null }.distinctBy { it.fromEmail }
             val attachments = messages.flatMap { it.attachments }

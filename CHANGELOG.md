@@ -5,6 +5,17 @@ releases or version numbers yet, so changes are grouped by the day they
 landed. The headings under a day follow
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2026-12-26
+
+### Android
+
+#### Added
+
+- Flyover, at the top of the drawer: go through the inbox one conversation at
+  a time, read or not, top to bottom. Archive, delete and move go on to the
+  next one, Skip leaves it in the inbox, and back leaves the Flyover. At the
+  end you see what you archived, deleted, moved and skipped.
+
 ## 2026-12-23
 
 ### macOS

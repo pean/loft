@@ -60,6 +60,7 @@ On macOS an action is a key; on Android it is a gesture. The keys are in the
 | Repeat the last action | yes (`.`) | exception | Swipes are already one gesture |
 | Undo | yes | yes | |
 | Mark several, mark all from a sender | yes | yes | |
+| Flyover: go through the inbox one conversation at a time | exception | yes (drawer) | macOS already moves to the next conversation after every action. Android archives, deletes and moves go on to the next one only inside a Flyover, with Skip, and a count at the end |
 | Move mail out of Archive and Trash | yes | yes | |
 
 ## Writing
