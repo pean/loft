@@ -456,15 +456,14 @@ private fun BottomBar(onMenu: () -> Unit, onSearch: () -> Unit, onFlyover: () ->
                 }
             }
         }
-        Surface(
+        // Like compose, but in the tertiary colour, so the two are not taken for each other.
+        FloatingActionButton(
             onClick = onFlyover,
-            modifier = Modifier.size(56.dp),
-            shape = CircleShape,
-            color = colors.surfaceContainerHigh,
-            contentColor = colors.primary,
-            shadowElevation = 6.dp,
+            shape = RoundedCornerShape(16.dp),
+            containerColor = colors.tertiaryContainer,
+            contentColor = colors.onTertiaryContainer,
         ) {
-            Box(contentAlignment = Alignment.Center) { Icon(TriageIcons.Flyover, contentDescription = "Flyover") }
+            Icon(TriageIcons.Flyover, contentDescription = "Flyover")
         }
         FloatingActionButton(
             onClick = onCompose,
