@@ -241,7 +241,7 @@ private fun AccountItem(a: AccountRow, onClick: () -> Unit) {
                 Text(a.email, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         },
-        leadingIcon = { Avatar(a.name, 32, accountPastel(a.hue), AvatarText) },
+        leadingIcon = { Avatar(a.name, 32, accountPastel(a.hue), OnPastel) },
         onClick = onClick,
     )
 }
@@ -255,7 +255,7 @@ private fun FromField(draft: Draft, accounts: List<AccountRow>, onChoose: (Strin
     val row = if (fixed) Modifier else Modifier.clickable(onClickLabel = "Choose account") { menu = true }
     FieldRow("From", if (draft.account == null) row.background(colors.primary.copy(alpha = 0.08f)) else row) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (account != null) Avatar(account.name, 24, accountPastel(account.hue), AvatarText)
+            if (account != null) Avatar(account.name, 24, accountPastel(account.hue), OnPastel)
             Text(
                 account?.let { "${it.name} · ${it.email}" } ?: draft.account ?: "Choose account",
                 Modifier.weight(1f),

@@ -142,7 +142,7 @@ fun DrawerContent(
                 onLongClick = { menu = true },
             ) {
                 Box(Modifier.size(28.dp).clip(CircleShape).background(accountPastel(a.hue)), contentAlignment = Alignment.Center) {
-                    Text(a.name.firstOrNull()?.uppercase() ?: "?", color = AvatarText, fontSize = 13.sp)
+                    Text(a.name.firstOrNull()?.uppercase() ?: "?", color = OnPastel, fontSize = 13.sp)
                 }
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

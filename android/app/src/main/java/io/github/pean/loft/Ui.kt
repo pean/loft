@@ -175,7 +175,7 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
         val row = state.threads.getOrNull(at) ?: was
         val account = state.accounts.firstOrNull { it.email == row.account }
         if (account != null) {
-            MoveSheet(vm, state, moving, onClose = { moving = null }, onMoved = { if (run != null) vm.flyover.done(Outcome.MOVED) else vm.conversations.close() })
+            MoveSheet(vm, state, moving, onClose = { moving = null }, onMoved = { if (run != null) vm.flyover.done(Outcome.MOVED, was.key) else vm.conversations.close() })
             ConversationRoute(
                 vm, state, row, account,
                 // "3 of 87" only says something in a Flyover, where the list is a fixed run.
@@ -425,7 +425,7 @@ private fun MoveSheet(vm: MainViewModel, state: InboxState, rows: List<ThreadRow
         recents = vm.labels.recents(account.email),
         load = { vm.labels.of(account.email) },
         onPick = { vm.triage.move(rows, it); onClose(); onMoved() },
-        onCreate = { vm.triage.createLabelAndMove(rows, it); onClose(); onMoved() },
+        onCreate = { vm.triage.createLabelAndMove(rows, it, onMoved); onClose() },
         onDismiss = onClose,
     )
 }

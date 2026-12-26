@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,11 +46,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-
-private val UnreadBlue = Color(0xFF89B4FA)
-
-/** A marked conversation, like the swipe colour for moving. */
-private val Mauve = Color(0xFFCBA6F7)
 
 /** The inbox chip: the account's pastel as text on Mocha's surface. */
 private val ChipSurface = Color(0xFF313244)
@@ -67,6 +63,7 @@ internal fun ThreadList(
     onLongClick: (ThreadRow) -> Unit,
 ) {
     val place = state.place
+    val accounts = remember(state.accounts) { state.accounts.associateBy { it.email } }
     when {
         state.threads.isNotEmpty() ->
             LazyColumn(
@@ -76,6 +73,8 @@ internal fun ThreadList(
                 contentPadding = PaddingValues(bottom = bottomPadding),
             ) {
                 items(state.threads, key = { it.key }) { row ->
+                    // An account that was just removed may still have rows for a moment.
+                    val account = accounts[row.account] ?: return@items
                     SwipeRow(
                         enabled = !selecting,
                         starred = row.starred,
@@ -94,7 +93,7 @@ internal fun ThreadList(
                     ) {
                         ThreadItem(
                             row,
-                            state.accounts.first { it.email == row.account },
+                            account,
                             marked = row.key in marked,
                             onClick = { onClick(row) },
                             onLongClick = { onLongClick(row) },

@@ -17,8 +17,10 @@ const val ARCHIVE_QUERY = "-in:inbox -in:sent -in:drafts -in:chats"
 data class Mailbox(val account: String?, val label: String, val name: String, val group: String? = null) {
     /** Archive, the trash and your own labels: mail that is already sorted, where a short swipe right goes back to the inbox. */
     val isFolder: Boolean
-        get() = label !in setOf(INBOX, STARRED, "DRAFT", "SENT")
+        get() = label !in NOT_FOLDERS
 }
+
+private val NOT_FOLDERS = setOf(INBOX, STARRED, "DRAFT", "SENT")
 
 val AllInboxes = Mailbox(null, INBOX, "All inboxes")
 val AllStarred = Mailbox(null, STARRED, "All starred")
