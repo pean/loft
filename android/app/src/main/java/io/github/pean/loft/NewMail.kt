@@ -33,7 +33,9 @@ private fun seenKey(email: String) = "seen:$email"
 
 private fun checkedKey(email: String) = "checked:$email"
 
-private fun ThreadStub.key() = "$id:$historyId"
+private fun seenId(id: String, historyId: String) = "$id:$historyId"
+
+private fun ThreadStub.key() = seenId(id, historyId)
 
 /** The inbox conversations that have changed since they were last seen, here or in the app. */
 fun changedStubs(stubs: List<ThreadStub>, seen: Set<String>): List<ThreadStub> = stubs.filter { it.key() !in seen }
@@ -65,7 +67,7 @@ class NewMailWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                     val token = tokens.get(a.email)
                     val stubs = gmail.inbox(token)
                     // What the app has read counts as seen: you were there.
-                    val seen = prefs.strings(seenKey(a.email)) + dao.known(a.email).map { "${it.id}:${it.historyId}" }
+                    val seen = prefs.strings(seenKey(a.email)) + dao.known(a.email).map { seenId(it.id, it.historyId) }
                     val checked = prefs.string(checkedKey(a.email))?.toLongOrNull()
                     val changed = changedStubs(stubs, seen)
                     // The first check only learns what is there.

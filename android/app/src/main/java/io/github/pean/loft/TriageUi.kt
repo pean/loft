@@ -1,6 +1,7 @@
 package io.github.pean.loft
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -62,6 +63,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** A stroke icon from the design's path data, drawn like the design's 24px line icons. */
@@ -92,14 +94,11 @@ internal object TriageIcons {
 /** The four swipe slots: Mocha's green, mauve, red and yellow with dark text. INBOX takes ARCHIVE's place in a folder. */
 enum class Swipe(val label: String, val colour: Color, val icon: ImageVector) {
     ARCHIVE("Archive", Color(0xFFA6E3A1), TriageIcons.Archive),
-    MOVE("Move to…", Color(0xFFCBA6F7), TriageIcons.Label),
+    MOVE("Move to…", Mauve, TriageIcons.Label),
     DELETE("Delete", Color(0xFFF38BA8), TriageIcons.Delete),
-    STAR("Star", Color(0xFFF9E2AF), TriageIcons.Star),
+    STAR("Star", StarYellow, TriageIcons.Star),
     INBOX("Inbox", Color(0xFFA6E3A1), TriageIcons.Inbox),
 }
-
-/** The colours of the desktop toolbar's icons, which the buttons of the bottom bars share. Unread is blue. */
-private val UnreadColour = Color(0xFF89B4FA)
 
 /** How far across the row a swipe has to go, as a share of its width. */
 private const val SHORT_SWIPE = 0.25f
@@ -120,8 +119,6 @@ fun swipeFor(across: Float, shortRight: Swipe, shortLeft: Swipe?): Swipe? {
 
 /** Star toggles: a starred conversation's swipe says Unstar. */
 private fun labelOf(swipe: Swipe, starred: Boolean) = if (swipe == Swipe.STAR && starred) "Unstar" else swipe.label
-
-internal val OnAction = Color(0xFF11111B)
 
 /**
  * A row with four swipe slots: a short and a long swipe each way. Past a quarter of the width is short, past half
@@ -160,8 +157,8 @@ fun SwipeRow(
             val shown = chosen ?: pick(x) ?: if (x > 0) shortRight else shortLeft ?: Swipe.STAR
             // Until the swipe counts it is a faint hint; past the threshold the colour fills in and the icon pops.
             val armed = chosen != null || pick(x) != null
-            val ink = if (armed) OnAction else MaterialTheme.colorScheme.onSurfaceVariant
-            val pop by androidx.compose.animation.core.animateFloatAsState(if (armed) 1.3f else 0.9f, label = "pop")
+            val ink = if (armed) OnPastel else MaterialTheme.colorScheme.onSurfaceVariant
+            val pop by animateFloatAsState(if (armed) 1.3f else 0.9f, label = "pop")
             Row(
                 Modifier.matchParentSize().background(if (armed) shown.colour else shown.colour.copy(alpha = 0.22f)).padding(horizontal = 24.dp),
                 horizontalArrangement = if (x > 0) Arrangement.Start else Arrangement.End,
@@ -251,30 +248,17 @@ fun SelectionBar(
             Row(Modifier.height(56.dp).padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 IconButton(onClick = onClear) { Icon(Icons.Default.Close, contentDescription = "Clear selection") }
                 Text("$count selected", Modifier.weight(1f), fontSize = 18.sp, maxLines = 1)
-                if (from != null) Pill("From $from", onFrom)
-                Pill("All", onAll)
+                if (from != null) Chip("From $from", onClick = onFrom)
+                Chip("All", onClick = onAll)
             }
             Row(Modifier.padding(horizontal = 4.dp)) {
                 if (onInbox != null) BarButton(TriageIcons.Inbox, "Inbox", onInbox, Swipe.INBOX.colour) else BarButton(TriageIcons.Archive, "Archive", onArchive, Swipe.ARCHIVE.colour)
                 if (onDelete != null) BarButton(TriageIcons.Delete, "Delete", onDelete, Swipe.DELETE.colour)
                 BarButton(TriageIcons.Label, "Label", onMove, Swipe.MOVE.colour)
                 BarButton(TriageIcons.Star, "Star", onStar, Swipe.STAR.colour)
-                BarButton(TriageIcons.Mail, "Unread", onUnread, UnreadColour)
+                BarButton(TriageIcons.Mail, "Unread", onUnread, UnreadBlue)
             }
         }
-    }
-}
-
-@Composable
-private fun Pill(text: String, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.height(32.dp),
-        shape = RoundedCornerShape(8.dp),
-        color = Color.Transparent,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Text(text, fontSize = 13.sp, maxLines = 1) }
     }
 }
 
@@ -298,7 +282,7 @@ fun ConversationActions(starred: Boolean, onArchive: () -> Unit, onDelete: (() -
         BarButton(TriageIcons.Label, "Move to label", onMove, Swipe.MOVE.colour)
         // Filled when starred, like on desktop.
         BarButton(if (starred) TriageIcons.StarFilled else TriageIcons.Star, if (starred) "Unstar" else "Star", onStar, Swipe.STAR.colour)
-        BarButton(TriageIcons.Mail, "Mark unread", onUnread, UnreadColour)
+        BarButton(TriageIcons.Mail, "Mark unread", onUnread, UnreadBlue)
     }
 }
 
@@ -321,7 +305,7 @@ fun LabelSheet(
     LaunchedEffect(account) {
         try {
             labels = load()
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             failed = true

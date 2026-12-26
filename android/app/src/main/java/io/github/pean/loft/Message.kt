@@ -32,6 +32,8 @@ data class Message(
     val reply: ReplyHeaders = ReplyHeaders(),
 )
 
+internal fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else (0 until length()).map { getString(it) }
+
 internal fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
 
 internal fun JSONObject.header(name: String): String? =

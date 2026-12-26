@@ -93,12 +93,14 @@ class Triage(
         act(rows, kind, arg, "Moved to ${label.name}:")
     }
 
-    fun createLabelAndMove(rows: List<ThreadRow>, name: String) {
+    /** Makes the label and moves [rows] to it; [moved] is called once they are on their way, and not if the label can't be made. */
+    fun createLabelAndMove(rows: List<ThreadRow>, name: String, moved: () -> Unit = {}) {
         val account = rows.firstOrNull()?.account ?: return
         val from = mailboxes.place.value
         scope.launch {
             try {
                 move(rows, labels.create(account, name), from)
+                moved()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
