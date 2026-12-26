@@ -27,9 +27,12 @@ data class FlyoverRun(
     val place: String
         get() = "${minOf(at + 1, rows.size)} of ${rows.size}"
 
-    /** The current conversation is done with [outcome]: on to the next. */
-    fun after(outcome: Outcome): FlyoverRun {
-        val row = current ?: return this
+    /**
+     * The current conversation is done with [outcome]: on to the next. With [key], only if that is still the current
+     * one, so that a late answer about an earlier conversation doesn't skip this one.
+     */
+    fun after(outcome: Outcome, key: String? = null): FlyoverRun {
+        val row = current?.takeIf { key == null || it.key == key } ?: return this
         return copy(at = at + 1, results = results + (row.key to outcome))
     }
 
@@ -68,10 +71,12 @@ class Flyover(private val conversations: Conversations) {
         show()
     }
 
-    /** The conversation on screen is done: shows the next, or the end. */
-    fun done(outcome: Outcome) {
+    /** The conversation on screen is done: shows the next, or the end. See [FlyoverRun.after] for [key]. */
+    fun done(outcome: Outcome, key: String? = null) {
         val r = run.value ?: return
-        run.value = r.after(outcome)
+        val next = r.after(outcome, key)
+        if (next == r) return
+        run.value = next
         show()
     }
 

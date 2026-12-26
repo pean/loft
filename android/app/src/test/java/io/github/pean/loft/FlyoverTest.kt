@@ -26,6 +26,14 @@ class FlyoverTest {
     }
 
     @Test
+    fun aLateAnswerAboutAnEarlierConversationDoesNotSkipThisOne() {
+        val next = run.after(Outcome.ARCHIVED)
+        // "a" was moved a moment ago, but the Flyover is on "b" now.
+        assertEquals(next, next.after(Outcome.MOVED, key = "me@x.se/a"))
+        assertEquals("c", next.after(Outcome.MOVED, key = "me@x.se/b").current?.id)
+    }
+
+    @Test
     fun finishesAfterTheLast() {
         val done = run.after(Outcome.ARCHIVED).after(Outcome.DELETED).after(Outcome.SKIPPED)
         assertTrue(done.finished)

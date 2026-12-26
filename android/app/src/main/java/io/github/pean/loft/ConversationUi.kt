@@ -141,7 +141,7 @@ fun ConversationScreen(
                         Text(
                             account.name,
                             Modifier.clip(RoundedCornerShape(8.dp)).background(accountPastel(account.hue)).padding(horizontal = 8.dp, vertical = 4.dp),
-                            color = AvatarText,
+                            color = OnPastel,
                             fontSize = 12.sp,
                             lineHeight = 16.sp,
                             fontWeight = FontWeight.Medium,
@@ -338,7 +338,7 @@ private fun OpenMessage(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Avatar(m.from, 40, accountPastel(account.hue), AvatarText)
+            Avatar(m.from, 40, accountPastel(account.hue), OnPastel)
             Column(Modifier.weight(1f)) {
                 Text(m.from, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row {

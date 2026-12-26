@@ -125,8 +125,9 @@ fun SearchSheet(
     }
 }
 
+/** A small outlined button, filled when [picked]. */
 @Composable
-private fun Chip(label: String, picked: Boolean? = null, mono: Boolean = false, onClick: () -> Unit) {
+internal fun Chip(label: String, picked: Boolean? = null, mono: Boolean = false, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val on = picked == true
     Surface(
