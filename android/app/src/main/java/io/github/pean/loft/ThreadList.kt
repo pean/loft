@@ -174,7 +174,7 @@ internal fun ErrorBanner(error: String, signIn: String?, onSignIn: (String) -> U
 }
 
 @Composable
-private fun NothingInFlight() {
+internal fun NothingInFlight(summary: String? = null) {
     Box(Modifier.fillMaxSize()) {
         Image(
             painterResource(R.drawable.skyline),
@@ -191,6 +191,7 @@ private fun NothingInFlight() {
             Image(painterResource(R.drawable.logo), contentDescription = "loft's bird sitting on a stack of mail", modifier = Modifier.size(128.dp))
             Spacer(Modifier.height(16.dp))
             Text("Nothing in flight", style = MaterialTheme.typography.titleLarge, color = Color.White)
+            if (summary != null) Text(summary, Modifier.padding(top = 8.dp), color = Color.White.copy(alpha = 0.8f))
         }
     }
 }

@@ -18,6 +18,8 @@
   setting for how often it checks for mail; it refreshes on open, every minute
   while open, and on pull. It has no move-to-label key (the move sheet lists
   recent labels first) and no repeat-last-action (`.`; swipes are one gesture).
+  macOS has no Flyover (the Android catch-up session): it already moves to the
+  next conversation after every action.
 - `docs/features.md` lists every feature with a column per client. A change to
   a feature updates its row in the same commit.
 - Keys: one key per action, vim's where there is one. New keys go in

@@ -5,6 +5,29 @@ releases or version numbers yet, so changes are grouped by the day they
 landed. The headings under a day follow
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2026-12-26
+
+### Android
+
+#### Added
+
+- Flyover, a button between search and compose: go through the inbox one
+  conversation at a time, read or not, top to bottom. Archive, delete and move
+  go on to the next one, Skip leaves it in the inbox, Previous goes back to
+  the last one still in the inbox, and back leaves the Flyover. At the end you
+  see what you archived, deleted,
+  moved and skipped.
+
+#### Changed
+
+- The reader has one bar less: the ⋮ menu moved up next to reply and forward,
+  and the back arrow and "3 of 87" only show in a Flyover.
+- The drawer's filter is a magnifier next to the title: tap it for the field,
+  "Find mailbox or label".
+- The buttons in the reader and selection bars have no labels under them, and
+  their icons have the desktop colours: green archive, red delete, mauve label,
+  yellow star (filled when starred) and blue unread.
+
 ## 2026-12-23
 
 ### macOS

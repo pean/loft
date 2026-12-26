@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,6 +32,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
@@ -107,6 +109,10 @@ fun ConversationScreen(
     onForward: (Message) -> Unit,
     /** Set when the conversation has a draft. */
     onDraft: (() -> Unit)? = null,
+    /** Set in a Flyover: leaves this conversation in the inbox and goes on. */
+    onSkip: (() -> Unit)? = null,
+    /** In a Flyover: the conversation before this one; null on the first. */
+    onPrevious: (() -> Unit)? = null,
 ) {
     BackHandler(onBack = onBack)
     val messages = conversation.messages
@@ -117,23 +123,35 @@ fun ConversationScreen(
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
-                ConversationBar(place, messages.orEmpty(), imagesOn, row.starred, onBack, onImages, { onLink(gmailUrl(row.account, row.id)) }, onSave, onArchive, onDelete, onMove, onStar, onUnread, onInbox)
+                ConversationBar(place, row.starred, onBack, onArchive, onDelete, onMove, onStar, onUnread, onInbox, onSkip, onPrevious)
             },
         ) { padding ->
             Column(
                 Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                // The conversation's menu sits in the first open message's header, by reply and forward.
+                val firstOpen = messages?.indexOfFirst { m -> folds[m.id] ?: (m.id == messages.last().id || m.id in conversation.unread) }
+                val menu: @Composable () -> Unit = {
+                    ConversationMenu(messages.orEmpty(), imagesOn, { onLink(gmailUrl(row.account, row.id)) }, onSave, onImages)
+                }
                 Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SelectionContainer { Text(row.subject, fontSize = 24.sp, lineHeight = 32.sp) }
-                    Text(
-                        account.name,
-                        Modifier.clip(RoundedCornerShape(8.dp)).background(accountPastel(account.hue)).padding(horizontal = 8.dp, vertical = 4.dp),
-                        color = AvatarText,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            account.name,
+                            Modifier.clip(RoundedCornerShape(8.dp)).background(accountPastel(account.hue)).padding(horizontal = 8.dp, vertical = 4.dp),
+                            color = AvatarText,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        // Every message folded by hand: the menu is here instead.
+                        if (messages != null && firstOpen == -1) {
+                            Spacer(Modifier.weight(1f))
+                            menu()
+                        }
+                    }
                 }
                 when {
                     messages != null ->
@@ -141,7 +159,7 @@ fun ConversationScreen(
                             key(m.id) {
                                 val open = folds[m.id] ?: (i == messages.lastIndex || m.id in conversation.unread)
                                 if (open) {
-                                    OpenMessage(m, account, m.fromEmail in imagesOn, { folds[m.id] = false }, onLink, onAttachment, { onReply(m) }, { onForward(m) })
+                                    OpenMessage(m, account, m.fromEmail in imagesOn, { folds[m.id] = false }, onLink, onAttachment, { onReply(m) }, { onForward(m) }, if (i == firstOpen) menu else null)
                                 } else {
                                     FoldedMessage(m, m.id in conversation.unread) { folds[m.id] = true }
                                 }
@@ -161,57 +179,76 @@ fun ConversationScreen(
     }
 }
 
+/** The actions, and in a Flyover a row above them to go back, see where it is, and step to the previous or next. */
 @Composable
 private fun ConversationBar(
     place: String,
-    messages: List<Message>,
-    imagesOn: Set<String>,
     starred: Boolean,
     onBack: () -> Unit,
-    onImages: (String, Boolean) -> Unit,
-    onGmail: () -> Unit,
-    onSave: (List<Attachment>) -> Unit,
     onArchive: () -> Unit,
     onDelete: (() -> Unit)?,
     onMove: () -> Unit,
     onStar: () -> Unit,
     onUnread: () -> Unit,
     onInbox: (() -> Unit)?,
+    onSkip: (() -> Unit)?,
+    onPrevious: (() -> Unit)?,
 ) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
         Column(Modifier.navigationBarsPadding()) {
-        Row(
-            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to the list") }
-            Text(place, Modifier.weight(1f), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            // Only HTML mail has images.
-            val senders = messages.filter { it.html != null }.distinctBy { it.fromEmail }
-            val attachments = messages.flatMap { it.attachments }
-            var menu by remember { mutableStateOf(false) }
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More") }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Open in Gmail") }, onClick = { menu = false; onGmail() })
-                    if (attachments.isNotEmpty()) {
-                        DropdownMenuItem(
-                            text = { Text(if (attachments.size == 1) "Save attachment" else "Save all ${attachments.size} attachments") },
-                            onClick = { menu = false; onSave(attachments) },
-                        )
+            if (onSkip != null) {
+                Row(
+                    Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Leave the Flyover") }
+                    Text(place, Modifier.weight(1f), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { onPrevious?.invoke() }, enabled = onPrevious != null) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.padding(end = 4.dp).size(18.dp))
+                        Text("Previous")
                     }
-                    senders.forEach { m ->
-                        val on = m.fromEmail in imagesOn
-                        DropdownMenuItem(
-                            text = { Text(if (on) "Turn off images from ${m.from}" else "Show images from ${m.from}") },
-                            onClick = { menu = false; onImages(m.fromEmail, !on) },
-                        )
+                    TextButton(onClick = onSkip) {
+                        Text("Skip")
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.padding(start = 4.dp).size(18.dp))
                     }
                 }
             }
+            ConversationActions(starred, onArchive, onDelete, onMove, onStar, onUnread, onInbox)
         }
-        ConversationActions(starred, onArchive, onDelete, onMove, onStar, onUnread, onInbox)
+    }
+}
+
+/** Open in Gmail, save attachments and the remote images of each sender. */
+@Composable
+private fun ConversationMenu(
+    messages: List<Message>,
+    imagesOn: Set<String>,
+    onGmail: () -> Unit,
+    onSave: (List<Attachment>) -> Unit,
+    onImages: (String, Boolean) -> Unit,
+) {
+    // Only HTML mail has images.
+    val senders = messages.filter { it.html != null }.distinctBy { it.fromEmail }
+    val attachments = messages.flatMap { it.attachments }
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text("Open in Gmail") }, onClick = { menu = false; onGmail() })
+            if (attachments.isNotEmpty()) {
+                DropdownMenuItem(
+                    text = { Text(if (attachments.size == 1) "Save attachment" else "Save all ${attachments.size} attachments") },
+                    onClick = { menu = false; onSave(attachments) },
+                )
+            }
+            senders.forEach { m ->
+                val on = m.fromEmail in imagesOn
+                DropdownMenuItem(
+                    text = { Text(if (on) "Turn off images from ${m.from}" else "Show images from ${m.from}") },
+                    onClick = { menu = false; onImages(m.fromEmail, !on) },
+                )
+            }
         }
     }
 }
@@ -291,6 +328,8 @@ private fun OpenMessage(
     onAttachment: (Attachment) -> Unit,
     onReply: () -> Unit,
     onForward: () -> Unit,
+    /** The conversation's menu, on the first open message. */
+    menu: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().clip(CardShape).background(colors.surfaceContainer)) {
@@ -310,6 +349,7 @@ private fun OpenMessage(
             Row {
                 IconButton(onClick = onReply) { Icon(ReplyAll, contentDescription = "Reply all", tint = colors.onSurfaceVariant, modifier = Modifier.size(22.dp)) }
                 IconButton(onClick = onForward) { Icon(Forward, contentDescription = "Forward", tint = colors.onSurfaceVariant, modifier = Modifier.size(22.dp)) }
+                menu?.invoke()
             }
         }
         m.authWarning?.let { SenderWarning(it) }

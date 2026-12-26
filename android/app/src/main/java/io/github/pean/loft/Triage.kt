@@ -28,6 +28,8 @@ class Triage(
     private val conversations: Conversations,
     private val labels: Labels,
     private val say: (String) -> Unit,
+    /** Undo took these conversations back (account/id keys). */
+    private val undone: (Set<String>) -> Unit = {},
 ) {
     val undo = MutableStateFlow<UndoState?>(null)
 
@@ -72,6 +74,7 @@ class Triage(
                 outbox.drain()
             }
             if (mailboxes.place.value !in u.before) mailboxes.readLive()
+            undone(u.steps.map { it.row.key }.toSet())
         }
     }
 

@@ -138,6 +138,34 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
         val on = !row.starred
         vm.triage.act(listOf(row), if (on) Kind.STAR else Kind.UNSTAR, verb = if (on) "Starred" else "Unstarred")
     }
+    val flyover by vm.flyover.run.collectAsStateWithLifecycle()
+    val run = flyover
+    // The mailbox a Flyover waits to start in, until the list shows it.
+    var starting by remember { mutableStateOf<Mailbox?>(null) }
+    fun startFlyover() {
+        // From an inbox it goes through that inbox; from anywhere else, through all of them.
+        val target = if (place.search == null && place.mailbox.label == INBOX) place.mailbox else AllInboxes
+        marked = emptySet()
+        vm.mailboxes.select(target)
+        starting = target
+    }
+    LaunchedEffect(starting, state.place, state.threads) {
+        val target = starting ?: return@LaunchedEffect
+        if (state.place == Place(target)) {
+            starting = null
+            vm.flyover.start(state.threads)
+        }
+    }
+    if (run != null && run.finished) {
+        BackHandler(onBack = vm.flyover::leave)
+        Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+            Box(Modifier.padding(padding).fillMaxSize()) {
+                NothingInFlight(run.summary())
+                Button(onClick = vm.flyover::leave, Modifier.align(Alignment.BottomCenter).padding(24.dp).fillMaxWidth().height(56.dp)) { Text("Back to the inbox") }
+            }
+        }
+        return
+    }
     val opened by vm.conversations.opened.collectAsStateWithLifecycle()
     opened?.let { was ->
         // The row as it is now, or as it was if the conversation has left the inbox meanwhile.
@@ -145,10 +173,13 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
         val row = state.threads.getOrNull(at) ?: was
         val account = state.accounts.firstOrNull { it.email == row.account }
         if (account != null) {
-            MoveSheet(vm, state, moving, onClose = { moving = null }, onMoved = vm.conversations::close)
+            MoveSheet(vm, state, moving, onClose = { moving = null }, onMoved = { if (run != null) vm.flyover.done(Outcome.MOVED) else vm.conversations.close() })
             ConversationRoute(
                 vm, state, row, account,
-                position = if (at >= 0) "${at + 1} of ${state.threads.size}" else "",
+                // "3 of 87" only says something in a Flyover, where the list is a fixed run.
+                position = run?.place.orEmpty(),
+                inFlyover = run != null,
+                canPrevious = run?.previousAt != null,
                 snackbar = snackbar,
                 onMove = { moving = listOf(row) },
                 onStar = { toggleStar(row) },
@@ -307,6 +338,7 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
                             everywhere = false
                             searching = true
                         },
+                        onFlyover = ::startFlyover,
                         // With several accounts, you say which one sends it.
                         onCompose = { vm.composer.start(Draft(state.accounts.singleOrNull()?.email)) },
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding()),
@@ -331,6 +363,8 @@ private fun ConversationRoute(
     row: ThreadRow,
     account: AccountRow,
     position: String,
+    inFlyover: Boolean,
+    canPrevious: Boolean,
     snackbar: SnackbarHostState,
     onMove: () -> Unit,
     onStar: () -> Unit,
@@ -339,10 +373,13 @@ private fun ConversationRoute(
     val conversation by vm.conversations.conversation.collectAsStateWithLifecycle()
     val imagesOn by vm.conversations.imagesOn.collectAsStateWithLifecycle()
     LaunchedEffect(row.account, row.id, row.historyId) { vm.conversations.load(row) }
-    fun closeAfter(kind: Kind, verb: String) {
+    fun closeAfter(kind: Kind, verb: String, outcome: Outcome) {
         vm.triage.act(listOf(row), kind, verb = verb)
-        vm.conversations.close()
+        // In a Flyover the next conversation opens; otherwise it is back to the list.
+        if (inFlyover) vm.flyover.done(outcome) else vm.conversations.close()
     }
+    // Each conversation opens at its top.
+    key(row.key) {
     ConversationScreen(
         row = row,
         account = account,
@@ -350,22 +387,25 @@ private fun ConversationRoute(
         conversation = conversation,
         imagesOn = imagesOn,
         snackbar = snackbar,
-        onBack = vm.conversations::close,
+        onBack = if (inFlyover) vm.flyover::leave else vm.conversations::close,
         onRetry = { vm.conversations.load(row) },
         onImages = vm.conversations::setImages,
         onLink = vm.files::openLink,
         onAttachment = { vm.files.open(row.account, it) },
         onSave = { vm.files.save(row.account, it) },
-        onArchive = { closeAfter(Kind.ARCHIVE, "Archived") },
-        onDelete = if (state.place.canDelete) ({ closeAfter(Kind.TRASH, "Deleted") }) else null,
+        onArchive = { closeAfter(Kind.ARCHIVE, "Archived", Outcome.ARCHIVED) },
+        onDelete = if (state.place.canDelete) ({ closeAfter(Kind.TRASH, "Deleted", Outcome.DELETED) }) else null,
         onMove = onMove,
         onStar = onStar,
-        onUnread = { closeAfter(Kind.UNREAD, "Marked unread") },
+        onUnread = { closeAfter(Kind.UNREAD, "Marked unread", Outcome.OTHER) },
         onInbox = onInbox?.let { toInbox -> { toInbox(); vm.conversations.close() } },
         onReply = { m -> vm.composer.start(replyDraft(row.account, row.id, row.subject, m, state.accounts.map { it.email })) },
         onForward = { m -> vm.composer.start(forwardDraft(row.account, row.subject, m)) },
         onDraft = if (row.draft) ({ vm.composer.resume(row.account, row.id) }) else null,
+        onSkip = if (inFlyover) vm.flyover::skip else null,
+        onPrevious = if (inFlyover && canPrevious) vm.flyover::previous else null,
     )
+    }
 }
 
 /** The label sheet for [rows], on top of whichever screen is showing. */
@@ -387,7 +427,7 @@ private fun MoveSheet(vm: MainViewModel, state: InboxState, rows: List<ThreadRow
 
 /** Mailboxes, search and compose, within reach of the thumb. */
 @Composable
-private fun BottomBar(onMenu: () -> Unit, onSearch: () -> Unit, onCompose: () -> Unit, modifier: Modifier = Modifier) {
+private fun BottomBar(onMenu: () -> Unit, onSearch: () -> Unit, onFlyover: () -> Unit, onCompose: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
@@ -415,6 +455,15 @@ private fun BottomBar(onMenu: () -> Unit, onSearch: () -> Unit, onCompose: () ->
                     Icon(Icons.Default.Search, contentDescription = null)
                 }
             }
+        }
+        // Like compose, but in the tertiary colour, so the two are not taken for each other.
+        FloatingActionButton(
+            onClick = onFlyover,
+            shape = RoundedCornerShape(16.dp),
+            containerColor = colors.tertiaryContainer,
+            contentColor = colors.onTertiaryContainer,
+        ) {
+            Icon(TriageIcons.Flyover, contentDescription = "Flyover")
         }
         FloatingActionButton(
             onClick = onCompose,
