@@ -127,8 +127,9 @@ jobs:
             '{version: $v, notes: "", pub_date: $date, platforms: {"darwin-aarch64": {signature: $sig, url: $url}, "darwin-x86_64": {signature: $sig, url: $url}}}' > latest.json
           # the feed the app reads, at an address that never changes
           file="macos-$CHANNEL.json"
-          old=$(gh api "repos/$GH_REPO/contents/$file" --jq .sha 2> /dev/null || true)
-          gh api -X PUT "repos/$GH_REPO/contents/$file" -f message="$VERSION" -f content="$(base64 < latest.json | tr -d '\n')" ${old:+-f sha=$old}
+          # gh prints the 404 body on stdout when the file isn't there yet, so only a success sets the sha
+          sha=$(gh api "repos/$GH_REPO/contents/$file" --jq .sha 2> /dev/null) || sha=
+          gh api -X PUT "repos/$GH_REPO/contents/$file" -f message="$VERSION" -f content="$(base64 < latest.json | tr -d '\n')" ${sha:+-f "sha=$sha"}
           # Keep the five newest dev builds; stable releases stay.
           gh release list --limit 100 --json tagName --jq '.[].tagName | select(startswith("macos-dev."))' | tail -n +6 | while read -r old; do
             gh release delete "$old" --cleanup-tag --yes
