@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -18,6 +19,9 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 private const val CHANNEL = "mail"
 private const val WORK = "new-mail"
@@ -34,6 +38,13 @@ private fun seenKey(email: String) = "seen:$email"
 private fun checkedKey(email: String) = "checked:$email"
 
 private fun seenId(id: String, historyId: String) = "$id:$historyId"
+
+private const val ACTION = "io.github.pean.loft.NOTIFICATION_ACTION"
+private const val ACCOUNT = "account"
+private const val THREAD = "thread"
+private const val DO = "do"
+
+private fun notificationId(account: String, thread: String) = "$account/$thread".hashCode()
 
 private fun ThreadStub.key() = seenId(id, historyId)
 
@@ -61,6 +72,8 @@ class NewMailWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             val prefs = Prefs(app.getSharedPreferences("loft", Context.MODE_PRIVATE))
             val gmail = GmailClient()
             val tokens = Tokens(app as android.app.Application)
+            // Archives and deletes from a notification that had no network wait here.
+            Outbox(dao, gmail, tokens) {}.drain()
             val started = System.currentTimeMillis()
             for (a in dao.accountList()) {
                 try {
@@ -104,17 +117,61 @@ private fun notifyNew(context: Context, account: AccountRow, fresh: List<ThreadR
             .setCategory(NotificationCompat.CATEGORY_EMAIL)
             .setGroup(account.email)
     // On the lock screen only that there is mail, not whose or what.
-    fun private(title: String, text: String?) =
+    fun private(title: String, text: String?, row: ThreadRow? = null) =
         builder()
             .setContentTitle(title)
             .setContentText(text)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(builder().setContentTitle("New mail").build())
+            .apply {
+                if (row != null) {
+                    addAction(0, "Archive", button(context, row, Kind.ARCHIVE))
+                    addAction(0, "Delete", button(context, row, Kind.TRASH))
+                }
+            }
             .build()
     if (fresh.size > MAX_SEPARATE) {
         manager.notify(account.email.hashCode(), private("${fresh.size} new mails", account.name))
     } else {
-        fresh.forEach { manager.notify("${it.account}/${it.id}".hashCode(), private(it.sender, it.subject)) }
+        fresh.forEach { manager.notify(notificationId(it.account, it.id), private(it.sender, it.subject, it)) }
+    }
+}
+
+private fun button(context: Context, row: ThreadRow, kind: Kind): PendingIntent {
+    val intent =
+        Intent(context, NotificationActionReceiver::class.java)
+            .setAction(ACTION)
+            .putExtra(ACCOUNT, row.account)
+            .putExtra(THREAD, row.id)
+            .putExtra(DO, kind.name)
+    return PendingIntent.getBroadcast(context, "${row.account}/${row.id}/${kind.name}".hashCode(), intent, PendingIntent.FLAG_IMMUTABLE)
+}
+
+/**
+ * Archive and Delete in a notification. The action is queued like any other and sent at once; with no network it stays
+ * queued and goes with the next check or when the app opens.
+ */
+class NotificationActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val account = intent.getStringExtra(ACCOUNT) ?: return
+        val thread = intent.getStringExtra(THREAD) ?: return
+        val kind = intent.getStringExtra(DO)?.let { runCatching { Kind.valueOf(it) }.getOrNull() } ?: return
+        if (kind != Kind.ARCHIVE && kind != Kind.TRASH) return
+        val app = context.applicationContext
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            val db = openDb(app)
+            try {
+                val dao = db.dao()
+                val outbox = Outbox(dao, GmailClient(), Tokens(app as android.app.Application)) {}
+                dao.enqueue(listOf(PendingRow(0, outbox.nextBatch(), account, thread, kind.name, "", 0)))
+                outbox.drain()
+                app.getSystemService(NotificationManager::class.java).cancel(notificationId(account, thread))
+            } finally {
+                db.close()
+                pending.finish()
+            }
+        }
     }
 }
 

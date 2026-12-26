@@ -121,10 +121,19 @@ pub(crate) async fn trash(
     thread: String,
     back: bool,
 ) -> Result<(), String> {
-    let token = token(&state, &account).await?;
-    gmail::trash(&state.http, &token, &thread, back)
+    trashed(&state, &account, &thread, back).await
+}
+
+pub(crate) async fn trashed(
+    state: &AppState,
+    account: &str,
+    thread: &str,
+    back: bool,
+) -> Result<(), String> {
+    let token = token(state, account).await?;
+    gmail::trash(&state.http, &token, thread, back)
         .await
-        .map_err(|e| state.api_error(&account, e))
+        .map_err(|e| state.api_error(account, e))
 }
 
 #[tauri::command]

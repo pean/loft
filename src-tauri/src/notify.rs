@@ -6,7 +6,9 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use tauri::{AppHandle, Manager};
-use tauri_plugin_notification::{NotificationExt, PermissionState};
+use tauri_plugin_notification::{
+    Action, ActionPerformed, ActionType, NotificationExt, PermissionState,
+};
 
 use crate::gmail::ThreadSummary;
 use crate::mail;
@@ -17,6 +19,13 @@ const MAX_SEPARATE: usize = 3;
 
 /// A mail's date may differ a little from the clock of the poll that saw it.
 const SLACK_MS: i64 = 2 * 60 * 1000;
+
+/// The buttons of a notification about one conversation. The first is what a
+/// stray click on the "Options" menu reports on macOS, so it only opens loft.
+const ACTIONS: &str = "mail";
+const OPEN: &str = "open";
+const ARCHIVE: &str = "archive";
+const DELETE: &str = "delete";
 
 /// What the last poll saw: the date of each conversation in the inbox, by account and id.
 pub(crate) type Seen = HashMap<(String, String), i64>;
@@ -63,12 +72,20 @@ fn now_ms() -> i64 {
         .map_or(0, |d| d.as_millis() as i64)
 }
 
-/// Up to [MAX_SEPARATE] conversations get a notification each; more become one.
+/// Up to [MAX_SEPARATE] conversations get a notification each, with buttons
+/// to archive or delete it; more become one.
 fn show(app: &AppHandle, fresh: &[&ThreadSummary]) {
-    for (title, body) in notes(fresh) {
+    let single = fresh.len() <= MAX_SEPARATE;
+    for (t, (title, body)) in fresh.iter().zip(notes(fresh)) {
         let mut note = app.notification().builder().title(title);
         if !body.is_empty() {
             note = note.body(body);
+        }
+        if single {
+            note = note
+                .action_type_id(ACTIONS)
+                .extra("account", &t.account)
+                .extra("thread", &t.id);
         }
         let _ = note.show();
     }
@@ -86,8 +103,56 @@ fn notes(fresh: &[&ThreadSummary]) -> Vec<(String, String)> {
     }
 }
 
+/// The conversation a notification was about, from what it carries.
+fn target(performed: &ActionPerformed) -> Option<(String, String)> {
+    let extra = performed.notification()?.extra();
+    let get = |key: &str| extra.get(key)?.as_str().map(str::to_owned);
+    Some((get("account")?, get("thread")?))
+}
+
+/// A click on a notification or on one of its buttons.
+fn performed(app: &AppHandle, performed: &ActionPerformed) {
+    let (kind, target) = match performed.action_id() {
+        ARCHIVE => (Some(true), target(performed)),
+        DELETE => (Some(false), target(performed)),
+        _ => (None, None),
+    };
+    let (Some(archive), Some((account, thread))) = (kind, target) else {
+        // Open, or a click on the notification itself.
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+        return;
+    };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        // The list shows it gone on its next check; a failure leaves it there.
+        let _ = if archive {
+            mail::modify(&state, &account, &thread, &[], &["INBOX"]).await
+        } else {
+            mail::trashed(&state, &account, &thread, false).await
+        };
+    });
+}
+
 /// Polls for the life of the app. The first poll only learns what is there.
 pub(crate) async fn watch(app: AppHandle) {
+    let register = app.notification().register_action_types(vec![
+        ActionType::builder(ACTIONS)
+            .actions(vec![
+                Action::builder(OPEN, "Open").build(),
+                Action::builder(ARCHIVE, "Archive").build(),
+                Action::builder(DELETE, "Delete").destructive(true).build(),
+            ])
+            .build(),
+    ]);
+    let handler = app.clone();
+    let _ = register.and_then(|()| {
+        app.notification()
+            .on_action(move |p| performed(&handler, p))
+    });
     let mut seen: Option<Seen> = None;
     let mut last_poll = now_ms();
     let mut asked = false;
@@ -152,6 +217,19 @@ mod tests {
     }
 
     const NOW: i64 = 10_000_000;
+
+    #[test]
+    fn an_action_knows_its_conversation() {
+        let p: ActionPerformed = serde_json::from_value(serde_json::json!({
+            "actionId": "archive",
+            "notification": {"id": 1, "extra": {"account": "a@x.se", "thread": "t1"}}
+        }))
+        .unwrap();
+        assert_eq!(target(&p), Some(("a@x.se".into(), "t1".into())));
+        let bare: ActionPerformed =
+            serde_json::from_value(serde_json::json!({"actionId": "tap"})).unwrap();
+        assert_eq!(target(&bare), None);
+    }
 
     #[test]
     fn a_new_unread_conversation_is_fresh() {

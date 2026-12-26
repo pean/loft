@@ -9,6 +9,12 @@ landed. The headings under a day follow
 
 ### macOS
 
+#### Added
+
+- A notification about a mail has an Options menu with Archive and Delete, and
+  Open, which brings loft's window up (so does clicking the notification).
+  The menu only shows when notifications are set to Alerts in System Settings.
+
 #### Fixed
 
 - When two or three new mails arrive at once, each gets its own notification;
@@ -27,6 +33,8 @@ landed. The headings under a day follow
 
 #### Added
 
+- A notification about a mail has Archive and Delete buttons. Without a
+  connection they wait and go with the next check, or when you open loft.
 - Flyover, a button between search and compose: go through the inbox one
   conversation at a time, read or not, top to bottom. Archive, delete and move
   go on to the next one, Skip leaves it in the inbox, Previous goes back to
