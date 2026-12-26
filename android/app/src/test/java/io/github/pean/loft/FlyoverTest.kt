@@ -54,13 +54,22 @@ class FlyoverTest {
     }
 
     @Test
-    fun previousGoesBackOneAndForgetsItsOutcome() {
-        val after = run.after(Outcome.ARCHIVED).after(Outcome.SKIPPED)
+    fun previousGoesBackToTheLastOneStillInTheInbox() {
+        val after = run.after(Outcome.SKIPPED).after(Outcome.ARCHIVED)
+        // b was archived, so it is not where "previous" goes: a, which was skipped, is.
         val back = after.previous()
-        assertEquals("b", back.current?.id)
+        assertEquals("a", back.current?.id)
         assertEquals(0, back.count(Outcome.SKIPPED))
         assertEquals(1, back.count(Outcome.ARCHIVED))
+    }
+
+    @Test
+    fun previousHasNowhereToGoWhenEverythingBeforeIsGone() {
+        assertNull(run.previousAt)
         assertEquals(run, run.previous())
+        val after = run.after(Outcome.ARCHIVED).after(Outcome.DELETED)
+        assertNull(after.previousAt)
+        assertEquals(after, after.previous())
     }
 
     @Test

@@ -179,7 +179,7 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
                 // "3 of 87" only says something in a Flyover, where the list is a fixed run.
                 position = run?.place.orEmpty(),
                 inFlyover = run != null,
-                canPrevious = run != null && run.at > 0,
+                canPrevious = run?.previousAt != null,
                 snackbar = snackbar,
                 onMove = { moving = listOf(row) },
                 onStar = { toggleStar(row) },

@@ -13,8 +13,9 @@ landed. The headings under a day follow
 
 - Flyover, a button between search and compose: go through the inbox one
   conversation at a time, read or not, top to bottom. Archive, delete and move
-  go on to the next one, Skip leaves it in the inbox, Previous goes back one,
-  and back leaves the Flyover. At the end you see what you archived, deleted,
+  go on to the next one, Skip leaves it in the inbox, Previous goes back to
+  the last one still in the inbox, and back leaves the Flyover. At the end you
+  see what you archived, deleted,
   moved and skipped.
 
 #### Changed

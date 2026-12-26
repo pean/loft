@@ -5,6 +5,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /** What happened to a conversation in a Flyover. */
 enum class Outcome { ARCHIVED, DELETED, MOVED, SKIPPED, OTHER }
 
+/** The outcomes that take a conversation out of the inbox. */
+private val GONE = setOf(Outcome.ARCHIVED, Outcome.DELETED, Outcome.MOVED)
+
 /**
  * A Flyover: the conversations that were in the inbox when it started, top to bottom, and how far it has come.
  * Mail that arrives meanwhile is not part of it.
@@ -36,10 +39,14 @@ data class FlyoverRun(
         return copy(at = back, results = results - keys)
     }
 
-    /** Back to the conversation before this one, which counts as not done again. */
+    /** The nearest conversation before this one that is still in the inbox: skipped or left as it was, not archived, deleted or moved. */
+    val previousAt: Int?
+        get() = (at - 1 downTo 0).firstOrNull { results[rows[it].key] !in GONE }
+
+    /** Back to it, which counts as not done again. The ones archived, deleted or moved on the way stay so. */
     fun previous(): FlyoverRun {
-        if (at == 0) return this
-        return copy(at = at - 1, results = results - rows[at - 1].key)
+        val back = previousAt ?: return this
+        return copy(at = back, results = results - rows[back].key)
     }
 
     fun count(outcome: Outcome) = results.values.count { it == outcome }
