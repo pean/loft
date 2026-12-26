@@ -36,6 +36,12 @@ data class FlyoverRun(
         return copy(at = back, results = results - keys)
     }
 
+    /** Back to the conversation before this one, which counts as not done again. */
+    fun previous(): FlyoverRun {
+        if (at == 0) return this
+        return copy(at = at - 1, results = results - rows[at - 1].key)
+    }
+
     fun count(outcome: Outcome) = results.values.count { it == outcome }
 
     /** What the end screen says, like "Archived 5, deleted 2, skipped 1". */
@@ -63,6 +69,14 @@ class Flyover(private val conversations: Conversations) {
     }
 
     fun skip() = done(Outcome.SKIPPED)
+
+    fun previous() {
+        val r = run.value ?: return
+        val back = r.previous()
+        if (back == r) return
+        run.value = back
+        show()
+    }
 
     /** Undo took these conversations back. */
     fun undone(keys: Set<String>) {

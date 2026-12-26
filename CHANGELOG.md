@@ -11,10 +11,16 @@ landed. The headings under a day follow
 
 #### Added
 
-- Flyover, a button between search and compose: go through the inbox one conversation at
-  a time, read or not, top to bottom. Archive, delete and move go on to the
-  next one, Skip leaves it in the inbox, and back leaves the Flyover. At the
-  end you see what you archived, deleted, moved and skipped.
+- Flyover, a button between search and compose: go through the inbox one
+  conversation at a time, read or not, top to bottom. Archive, delete and move
+  go on to the next one, Skip leaves it in the inbox, Previous goes back one,
+  and back leaves the Flyover. At the end you see what you archived, deleted,
+  moved and skipped.
+
+#### Changed
+
+- The reader has one bar less: the ⋮ menu moved up next to reply and forward,
+  and the back arrow and "3 of 87" only show in a Flyover.
 
 ## 2026-12-23
 

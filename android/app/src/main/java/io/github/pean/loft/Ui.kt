@@ -179,6 +179,7 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
                 // "3 of 87" only says something in a Flyover, where the list is a fixed run.
                 position = run?.place.orEmpty(),
                 inFlyover = run != null,
+                canPrevious = run != null && run.at > 0,
                 snackbar = snackbar,
                 onMove = { moving = listOf(row) },
                 onStar = { toggleStar(row) },
@@ -363,6 +364,7 @@ private fun ConversationRoute(
     account: AccountRow,
     position: String,
     inFlyover: Boolean,
+    canPrevious: Boolean,
     snackbar: SnackbarHostState,
     onMove: () -> Unit,
     onStar: () -> Unit,
@@ -401,6 +403,7 @@ private fun ConversationRoute(
         onForward = { m -> vm.composer.start(forwardDraft(row.account, row.subject, m)) },
         onDraft = if (row.draft) ({ vm.composer.resume(row.account, row.id) }) else null,
         onSkip = if (inFlyover) vm.flyover::skip else null,
+        onPrevious = if (inFlyover && canPrevious) vm.flyover::previous else null,
     )
     }
 }

@@ -54,6 +54,16 @@ class FlyoverTest {
     }
 
     @Test
+    fun previousGoesBackOneAndForgetsItsOutcome() {
+        val after = run.after(Outcome.ARCHIVED).after(Outcome.SKIPPED)
+        val back = after.previous()
+        assertEquals("b", back.current?.id)
+        assertEquals(0, back.count(Outcome.SKIPPED))
+        assertEquals(1, back.count(Outcome.ARCHIVED))
+        assertEquals(run, run.previous())
+    }
+
+    @Test
     fun undoOfSomethingElseChangesNothing() {
         val after = run.after(Outcome.ARCHIVED)
         assertEquals(after, after.undone(setOf("me@x.se/c")))
