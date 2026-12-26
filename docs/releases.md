@@ -26,7 +26,9 @@ one.
 1. A push to `main` builds the **stable** channel, a push to `dev` the
    **dev** channel (a pre-release). Whatever lands on `main` is merged into
    `dev` for you (`sync-dev`, which fails if the merge conflicts). To test a
-   pull request, merge its branch into `dev` by hand.
+   pull request, merge its branch into `dev` by hand. When an app's
+   source on `dev` is the same as on `main`, no dev build is made for it: the
+   dev channel gets the stable build.
 2. The workflows (`macos-release`, `android-release`) build and sign, then
    publish with `gh release create -R <you>/loft-builds`. The release notes
    link to the commit they were built from. The five newest dev builds
