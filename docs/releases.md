@@ -48,7 +48,10 @@ download through GitHub's API, since a private repo's files need a token.
 
 ## Secrets and tokens
 
-In `<you>/loft` (Settings, Secrets and variables, or `gh secret set`):
+In `<you>/loft`, as **Actions** secrets (Settings, Secrets and variables,
+Actions, or `gh secret set`). Dependabot and Codespaces secrets don't reach
+the workflows: a release step that fails with "set the GH_TOKEN environment
+variable" means `BUILDS_TOKEN` is missing.
 
 | name | what it is | made by |
 |---|---|---|
@@ -66,7 +69,12 @@ Contents read-only:
   `https://github.com/<you>/loft-builds`; on its form, *Filter Release
   Titles* `Android` hides the Mac releases.
 - Mac: the file `~/.local/state/loft/builds-token`. loft sends it when it
-  looks for updates.
+  looks for updates. With the token on the clipboard, this keeps it out of
+  the shell history:
+
+  ```sh
+  mkdir -p ~/.local/state/loft && pbpaste | tr -d '[:space:]' > ~/.local/state/loft/builds-token && chmod 600 ~/.local/state/loft/builds-token
+  ```
 
 Fine-grained tokens expire. When updates stop, renew them.
 
@@ -106,3 +114,12 @@ project that is published must have its own Android signing key (not one a
 public APK was signed with), and the Mac client must only be built into the
 private builds. Anything signed with an older key stops working when the old
 project is deleted.
+
+Publishing needs, in **Branding**, a privacy policy and terms of service:
+`https://github.com/<you>/loft/blob/main/docs/privacy.md` and
+`docs/terms.md`. Leave out the logo: a logo has to be verified before it
+shows. Google then says the app needs verification. Don't submit it: for
+`gmail.modify` that means a paid security assessment. Unverified, the app
+stays *In production*, with the warning at sign-in and the 100-user cap.
+Sign in again on each device once it is published: sign-ins made in
+*Testing* still expire after 7 days.

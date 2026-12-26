@@ -10,7 +10,8 @@ the code is at <https://github.com/pean/loft>.
 When you sign in with Google, loft asks for one permission,
 `https://www.googleapis.com/auth/gmail.modify`. It uses it to show your
 mail, labels and attachments, to send mail you write, and to archive,
-label, star, mark as read, or delete mail when you ask it to.
+label, star, mark as read, or move mail to the trash when you ask it to.
+It can't delete mail for good.
 
 ## Where your data goes
 
