@@ -82,4 +82,5 @@ On macOS an action is a key; on Android it is a gesture. The keys are in the
 | Check for mail every minute while open | yes | yes | No setting on Android: exception for how often |
 | Errors stay on screen with Retry | yes | yes | |
 | Reload the config | yes | n/a | There is no config file on Android |
-| Notification for new inbox mail | yes | yes | The check is every minute on macOS, which keeps running with its window closed (Cmd-q quits), and about every 15 minutes on Android, even when closed. No Archive action on either yet |
+| Notification for new inbox mail | yes | yes | The check is every minute on macOS, which keeps running with its window closed (Cmd-q quits), and about every 15 minutes on Android, even when closed |
+| Archive and Delete in the notification | yes | yes | On macOS in the notification's Options menu, which needs Alerts style; on Android, buttons |

@@ -47,6 +47,9 @@
             </intent-filter>
         </activity>
 
+        <!-- Archive and Delete in a new mail notification. -->
+        <receiver android:name=".NotificationActionReceiver" android:exported="false" />
+
         <!-- Hands a downloaded attachment to the app that opens it. -->
         <provider
             android:name="androidx.core.content.FileProvider"
