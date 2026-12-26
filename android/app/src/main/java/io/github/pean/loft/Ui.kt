@@ -100,6 +100,8 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var everywhere by rememberSaveable { mutableStateOf(false) }
+    // Set when the search is opened, so the keyboard comes up then and not when a conversation brings you back to it.
+    var focusSearch by remember { mutableStateOf(false) }
 
     LaunchedEffect(message) {
         message?.let {
@@ -329,6 +331,8 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
                             vm.mailboxes.closeSearch()
                         },
                         onClose = ::closeSearch,
+                        autofocus = focusSearch,
+                        onFocused = { focusSearch = false },
                         modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { sheetHeight = with(density) { it.height.toDp() } },
                     )
                 } else {
@@ -336,6 +340,7 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
                         onMenu = { scope.launch { drawer.open() } },
                         onSearch = {
                             everywhere = false
+                            focusSearch = true
                             searching = true
                         },
                         onFlyover = ::startFlyover,

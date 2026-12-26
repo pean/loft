@@ -63,12 +63,18 @@ fun SearchSheet(
     onSearch: () -> Unit,
     onClear: () -> Unit,
     onClose: () -> Unit,
+    /** Whether the field takes focus, and so the keyboard, as it appears. Only when it was just opened, never when coming back to it. */
+    autofocus: Boolean = false,
+    onFocused: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-    LaunchedEffect(Unit) { if (text.text.isEmpty()) focus.requestFocus() }
+    LaunchedEffect(Unit) {
+        if (autofocus && text.text.isEmpty()) focus.requestFocus()
+        onFocused()
+    }
     Surface(modifier.fillMaxWidth(), color = colors.surfaceContainer, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) {
         Column(
             Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)).padding(start = 4.dp, end = 4.dp, top = 16.dp),
