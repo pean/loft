@@ -335,10 +335,8 @@ impl Disk {
 
     pub fn save_state(&self, account: &str, st: &AccountState) -> Result<(), String> {
         let text = serde_json::to_string(st).map_err(|e| e.to_string())?;
-        write_private(
-            &self.account_dir(account).join("state.json"),
-            text.as_bytes(),
-        )
+        let dir = self.account_dir(account);
+        write_private(&dir, &dir.join("state.json"), text.as_bytes())
     }
 
     pub fn body(&self, account: &str, message: &str) -> Option<MessageView> {
@@ -365,12 +363,10 @@ impl Disk {
         if !gmail::is_id(&m.id) {
             return Err("not a Gmail message id".into());
         }
-        let path = self
-            .account_dir(account)
-            .join(BODIES)
-            .join(format!("{}.json", m.id));
+        let dir = self.account_dir(account);
+        let path = dir.join(BODIES).join(format!("{}.json", m.id));
         let text = serde_json::to_string(m).map_err(|e| e.to_string())?;
-        write_private(&path, text.as_bytes())
+        write_private(&dir, &path, text.as_bytes())
     }
 
     /// Deletes everything kept for an account.
@@ -379,20 +375,16 @@ impl Disk {
     }
 }
 
-/// Writes through a temporary file, in folders only you can open.
-fn write_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
+/// Writes through a temporary file, in folders only you can open: the
+/// file's own and every one above it up to the account folder, no further.
+fn write_private(account_dir: &Path, path: &Path, bytes: &[u8]) -> Result<(), String> {
     let dir = path.parent().ok_or("no folder")?;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mut d = dir.to_path_buf();
-        // the account folder and the folders under it
-        for _ in 0..3 {
-            let _ = std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700));
-            if !d.pop() {
-                break;
-            }
+        for d in dir.ancestors().take_while(|d| d.starts_with(account_dir)) {
+            let _ = std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o700));
         }
     }
     let tmp = path.with_extension("tmp");
@@ -503,6 +495,12 @@ mod tests {
     fn keeps_state_and_bodies_on_disk() {
         let root = std::env::temp_dir().join(format!("loft-store-{}", std::process::id()));
         let disk = Disk::new(root.clone());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::create_dir_all(&root).unwrap();
+            std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
         let mut st = state();
         st.history_id = Some("123".into());
         disk.save_state("me@x.se", &st).unwrap();
@@ -540,6 +538,9 @@ mod tests {
                 .permissions()
                 .mode();
             assert_eq!(mode & 0o777, 0o700);
+            // only the account's own folders are locked down, never the ones above
+            let above = std::fs::metadata(&root).unwrap().permissions().mode();
+            assert_eq!(above & 0o777, 0o755);
         }
         disk.forget("me@x.se");
         assert!(disk.body("me@x.se", "abc123").is_none());

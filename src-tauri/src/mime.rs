@@ -177,7 +177,12 @@ pub fn build(m: &Outgoing, boundary: &str) -> Vec<u8> {
     h += &format!("Subject: {}\r\n", word(&clean(m.subject)));
     if !m.in_reply_to.is_empty() {
         h += &format!("In-Reply-To: {}\r\n", clean(m.in_reply_to));
-        let refs = format!("{} {}", m.references, m.in_reply_to);
+        // a draft opened again already has the id it replies to at the end
+        let refs = if m.references.split_whitespace().last() == Some(m.in_reply_to.trim()) {
+            m.references.to_string()
+        } else {
+            format!("{} {}", m.references, m.in_reply_to)
+        };
         h += &format!("References: {}\r\n", clean(refs.trim()));
     }
     h += "MIME-Version: 1.0\r\n";
@@ -285,6 +290,30 @@ mod tests {
         assert!(s.contains("quoted-printable\r\n\r\n**hi**\r\n"));
         assert!(s.contains("<html><head>"));
         assert!(!s.contains("Content-Transfer-Encoding: base64\r\n\r\n"));
+    }
+
+    #[test]
+    fn references_end_with_the_reply_once() {
+        let build_with = |references: &str| {
+            let m = Outgoing {
+                from: "me@acme.example",
+                from_name: "",
+                date: "Thu, 17 Dec 2026 10:08:40 +0000",
+                to: "bo@x.se",
+                cc: "",
+                subject: "Re: x",
+                in_reply_to: "<a1@mail>",
+                references,
+                text: "",
+                html: "",
+                attachments: vec![],
+            };
+            String::from_utf8(build(&m, "b1")).unwrap()
+        };
+        assert!(build_with("<a0@mail>").contains("References: <a0@mail> <a1@mail>\r\n"));
+        // saved before: Gmail's copy of the draft already has it
+        assert!(build_with("<a0@mail> <a1@mail>").contains("References: <a0@mail> <a1@mail>\r\n"));
+        assert!(build_with("").contains("References: <a1@mail>\r\n"));
     }
 
     #[test]

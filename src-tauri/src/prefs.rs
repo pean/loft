@@ -40,11 +40,18 @@ pub fn load_folded(path: &Path) -> Vec<String> {
 }
 
 pub fn save_folded(path: &Path, keys: &[String]) -> Result<(), String> {
+    write_atomic(
+        path,
+        &serde_json::to_string(keys).map_err(|e| e.to_string())?,
+    )
+}
+
+/// Writes through a temporary file, so a crash never leaves half a file.
+pub fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let tmp = path.with_extension("json.tmp");
-    let text = serde_json::to_string(keys).map_err(|e| e.to_string())?;
+    let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, path).map_err(|e| format!("can't save {}: {e}", path.display()))
 }
@@ -68,13 +75,10 @@ impl Images {
     }
 
     pub fn save(&self, path: &Path) -> Result<(), String> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        }
-        let tmp = path.with_extension("json.tmp");
-        let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, path).map_err(|e| format!("can't save {}: {e}", path.display()))
+        write_atomic(
+            path,
+            &serde_json::to_string_pretty(self).map_err(|e| e.to_string())?,
+        )
     }
 }
 

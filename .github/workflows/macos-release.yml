@@ -48,8 +48,10 @@ jobs:
         with:
           workspaces: src-tauri
       - name: channel
+        env:
+          LOFT_BUILDS_REPO: ${{ vars.LOFT_BUILDS_REPO }}
         run: |
-          [ -n "${{ vars.LOFT_BUILDS_REPO }}" ] || { echo "Set the variable LOFT_BUILDS_REPO to your private builds repo (owner/name): see docs/releases.md." >&2; exit 1; }
+          [ -n "$LOFT_BUILDS_REPO" ] || { echo "Set the variable LOFT_BUILDS_REPO to your private builds repo (owner/name): see docs/releases.md." >&2; exit 1; }
           if [ "$GITHUB_REF_NAME" = main ]; then
             echo "CHANNEL=stable" >> "$GITHUB_ENV"
             echo "VERSION=0.1.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"

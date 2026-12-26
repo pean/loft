@@ -91,6 +91,6 @@ pub(crate) async fn sign_in(
             profile.email_address
         ));
     }
-    state.tokens.remember(&email, &signed).await?;
+    state.tokens.remember(&email, &signed)?;
     Ok(view(&state))
 }

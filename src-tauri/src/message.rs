@@ -155,6 +155,17 @@ impl Part {
     }
 }
 
+/// An image type that is safe to put in a `data:` URL: it comes from the
+/// sender, so nothing that could end the attribute it lands in.
+fn is_image_type(mime: &str) -> bool {
+    mime.strip_prefix("image/").is_some_and(|sub| {
+        !sub.is_empty()
+            && sub
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"+-.".contains(&b))
+    })
+}
+
 pub fn decode_data(data: &str) -> Vec<u8> {
     let trimmed = data.trim_end_matches('=');
     URL_SAFE_NO_PAD
@@ -191,7 +202,7 @@ fn walk(message_id: &str, p: &Part, out: &mut Walk) {
         return;
     }
     let cid = p.content_id();
-    if p.mime_type.starts_with("image/")
+    if is_image_type(&p.mime_type)
         && let Some(cid) = &cid
     {
         out.inline.push(InlineImage {
@@ -376,6 +387,9 @@ pub fn embed_inline(
     fetched: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> String {
     let mut out = html.to_string();
+    // longest first: `cid:a` must not eat the start of `cid:ab`
+    let mut images: Vec<&InlineImage> = images.iter().collect();
+    images.sort_by_key(|i| std::cmp::Reverse(i.cid.len()));
     for img in images {
         let needle = format!("cid:{}", img.cid);
         if !out.contains(&needle) {
@@ -533,6 +547,31 @@ mod tests {
             out,
             r#"<img src="data:image/png;base64,AQID"><img src="data:image/jpeg;base64,CQ==">"#
         );
+    }
+
+    #[test]
+    fn a_short_cid_does_not_eat_a_longer_one() {
+        let img = |cid: &str, byte: u8| InlineImage {
+            cid: cid.into(),
+            mime_type: "image/png".into(),
+            data: Some(vec![byte]),
+            attachment_id: None,
+        };
+        let imgs = vec![img("a", 1), img("ab", 2)];
+        let out = embed_inline(r#"<img src="cid:a"><img src="cid:ab">"#, &imgs, &|_| None);
+        assert_eq!(
+            out,
+            r#"<img src="data:image/png;base64,AQ=="><img src="data:image/png;base64,Ag==">"#
+        );
+    }
+
+    #[test]
+    fn only_plain_image_types_become_inline_images() {
+        assert!(is_image_type("image/svg+xml"));
+        assert!(is_image_type("image/png"));
+        assert!(!is_image_type("image/"));
+        assert!(!is_image_type("image/png\"onerror=\"x"));
+        assert!(!is_image_type("text/html"));
     }
 
     #[test]

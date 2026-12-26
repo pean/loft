@@ -1,6 +1,7 @@
 //! Reading a conversation: bodies, the background prefetch, remote images.
 
 use std::collections::HashMap;
+use std::time::Instant;
 
 use tauri::{Manager, State};
 
@@ -66,11 +67,14 @@ pub(crate) async fn load_thread(
 pub(crate) const PREFETCH_EVERY: std::time::Duration = std::time::Duration::from_secs(3);
 /// How long to rest after Gmail asks loft to slow down.
 pub(crate) const PREFETCH_BACKOFF: std::time::Duration = std::time::Duration::from_secs(120);
+/// A conversation that failed to load is left alone this long, then tried
+/// again: a dropped connection must not leave it uncached until the next launch.
+pub(crate) const PREFETCH_RETRY: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// Fills the body cache for inbox conversations in the background, newest
 /// first, so opening them is instant.
 pub(crate) async fn prefetch(app: tauri::AppHandle) {
-    let mut failed: std::collections::HashSet<String> = Default::default();
+    let mut failed: HashMap<String, Instant> = HashMap::new();
     loop {
         tokio::time::sleep(PREFETCH_EVERY).await;
         let state = app.state::<AppState>();
@@ -84,7 +88,7 @@ pub(crate) async fn prefetch(app: tauri::AppHandle) {
             Ok(_) => {}
             Err(ApiError::RateLimited) => tokio::time::sleep(PREFETCH_BACKOFF).await,
             Err(_) => {
-                failed.insert(format!("{account}/{thread}"));
+                failed.insert(format!("{account}/{thread}"), Instant::now());
             }
         }
     }
@@ -94,7 +98,7 @@ pub(crate) async fn prefetch(app: tauri::AppHandle) {
 /// aren't all on disk yet.
 pub(crate) async fn next_uncached(
     state: &AppState,
-    failed: &std::collections::HashSet<String>,
+    failed: &HashMap<String, Instant>,
 ) -> Option<(String, String)> {
     let (config, _) = state.snapshot().ok()?;
     let mut best: Option<(i64, String, String)> = None;
@@ -104,7 +108,9 @@ pub(crate) async fn next_uncached(
         for t in st.threads.values() {
             let msgs: Vec<_> = t.messages.iter().filter(|m| !m.has("DRAFT")).collect();
             if !t.messages.iter().any(|m| m.has("INBOX"))
-                || failed.contains(&format!("{}/{}", a.email, t.id))
+                || failed
+                    .get(&format!("{}/{}", a.email, t.id))
+                    .is_some_and(|at| at.elapsed() < PREFETCH_RETRY)
                 || msgs.iter().all(|m| state.disk.has_body(&a.email, &m.id))
             {
                 continue;
