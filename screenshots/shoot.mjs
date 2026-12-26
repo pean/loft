@@ -52,5 +52,10 @@ await page.keyboard.press("Shift+?");
 await settle();
 await page.screenshot({ path: out("shortcuts") });
 
+await page.goto("http://localhost:1421/screenshots/index.html?empty");
+await page.locator("p", { hasText: "Nothing in flight" }).waitFor();
+await settle();
+await page.screenshot({ path: out("empty-inbox") });
+
 await browser.close();
 await server.close();

@@ -17,7 +17,10 @@ const t = (id: string, account: string, from: string, subject: string, snippet: 
   unread: false, starred: false, draft: false, ...extra,
 });
 
-const inbox = [
+// ?empty shows the empty inbox.
+const empty = new URLSearchParams(location.search).has("empty");
+
+const inbox = empty ? [] : [
   t("t1", WORK, "Anna Lind", "Q1 planning: agenda and owners", "First draft of the agenda is in. Can you take the hiring part?", 0.3, { unread: true, count: 3 }),
   t("t2", HOME, "Nordic Rail", "Your booking to Gothenburg", "Booking ABX-2210 · Fri 9 Jan · 07:42 from Stockholm C", 1.2, { unread: true }),
   t("t3", WORK, "Bo Ek", "Offsite venue shortlist", "Three places left. The one by the water has room for 40.", 3, { starred: true, count: 2 }),
