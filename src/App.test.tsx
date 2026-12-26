@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
@@ -300,6 +300,24 @@ describe("App", () => {
     expect(screen.queryByText(/has no label/)).toBeNull();
   });
 
+  it("an account's inbox hint names the g key that really goes there", async () => {
+    const saved = view;
+    // groups that interleave: Work, Personal, Work. g2 is the Personal one in the config.
+    view = { ...view, accounts: [
+      { email: "me@acme.example", group: "Work", name: "Acme", signedIn: true },
+      { email: "me@gmail.com", group: "Personal", name: "Private", signedIn: true },
+      { email: "me@work2.example", group: "Work", name: "Second", signedIn: true },
+    ] };
+    try {
+      setup();
+      await screen.findByRole("option", { name: /Q1 planning/ });
+      const tips = Array.from(document.querySelectorAll("[data-tip^='Only']")).map((e) => e.getAttribute("data-tip"));
+      expect(tips).toEqual(["Only Acme's inbox (g1)", "Only Second's inbox (g3)", "Only Private's inbox (g2)"]);
+    } finally {
+      view = saved;
+    }
+  });
+
   it("gI and gS open a group's inbox and starred, and again the next group's", async () => {
     const saved = view;
     view = { ...view, accounts: [
@@ -420,6 +438,26 @@ describe("App", () => {
       const saved = calls.find(([c]) => c === "save_draft")?.[1] as { draft: { to: string; subject: string; account: string } };
       expect(saved.draft).toMatchObject({ to: "bo@x.se", subject: "Lunch", account: "me@acme.example" });
       expect(screen.getByText("Saved to Drafts")).toBeTruthy();
+    });
+
+    it("keeps the same editor when autosave gives the draft an id", async () => {
+      setup();
+      await screen.findByRole("option", { name: /Q1 planning/ });
+      await press("c");
+      const subject = await screen.findByLabelText("Subject");
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        fireEvent.change(subject, { target: { value: "Lunch" } });
+        await act(async () => {
+          vi.advanceTimersByTime(5000);
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+      await waitFor(() => expect(calls.some(([c]) => c === "save_draft")).toBe(true));
+      await screen.findByText("Saved to Drafts");
+      // a new editor would be a new field: the cursor would jump out of the body
+      expect(screen.getByLabelText("Subject")).toBe(subject);
     });
 
     it("closes an empty composer without saving", async () => {

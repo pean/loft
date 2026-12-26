@@ -9,6 +9,8 @@ import type { Status } from "./useStatus";
 const AUTOSAVE_MS = 5000;
 
 export interface Compose {
+  /** One per composer that opens: saving a draft must not make a new editor. */
+  id: number;
   draft: Draft;
   focus: "to" | "body";
   /** The selection when it opened: moving away from it closes and saves. */
@@ -35,6 +37,7 @@ export function useComposer({ status: { notify, fail, clearFailure }, selection,
   const saving = useRef<Promise<unknown>>(Promise.resolve());
   const autosave = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const sending = useRef(false);
+  const opened = useRef(0);
 
   function updateDraft(patch: Partial<Draft>) {
     const c = composeRef.current;
@@ -126,7 +129,7 @@ export function useComposer({ status: { notify, fail, clearFailure }, selection,
     if (composeRef.current) await closeCompose();
     if (composeRef.current) return; // its save failed: keep it
     leaveReader();
-    setCompose({ draft, focus, anchor: selection() });
+    setCompose({ id: ++opened.current, draft, focus, anchor: selection() });
   }
 
   /** Moving to another conversation or mailbox closes the composer, saved. */

@@ -1,6 +1,8 @@
 import { useImperativeHandle, useState, type Ref } from "react";
-import { api } from "../api";
+import { api, type Account, type Label } from "../api";
+import { grouped } from "../format";
 import { ARCHIVE } from "../inbox";
+import { Icon } from "./Icon";
 
 /** Gmail's own mailboxes, per account, under its inbox. */
 const SPECIAL = [
@@ -10,10 +12,6 @@ const SPECIAL = [
   { id: ARCHIVE, name: "Archive", icon: "archive", color: "var(--teal)" },
   { id: "TRASH", name: "Trash", icon: "trash", color: "var(--red)" },
 ] as const;
-
-import type { Account, Label } from "../api";
-import { grouped } from "../format";
-import { Icon } from "./Icon";
 
 /**
  * null = All inboxes; otherwise one account's inbox, or one of its labels.
@@ -77,20 +75,16 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
 }) {
   // Folded sections, by "g:<group>", "a:<email>" and "l:<email>". Kept across launches.
   const [folded, setFolded] = useState<Set<string>>(() => new Set(initialFolded));
-  const toggle = (k: string) =>
-    setFolded((f) => {
-      const n = new Set(f);
-      if (n.has(k)) n.delete(k);
-      else n.add(k);
-      api.setFolded([...n]).catch(() => {}); // only costs the folds next launch
-      return n;
-    });
   const setFolds = (change: (n: Set<string>) => void) =>
     setFolded((f) => {
       const n = new Set(f);
       change(n);
-      api.setFolded([...n]).catch(() => {});
+      api.setFolded([...n]).catch(() => {}); // only costs the folds next launch
       return n;
+    });
+  const toggle = (k: string) =>
+    setFolds((n) => {
+      if (!n.delete(k)) n.add(k);
     });
 
   // Every row in screen order, folded sections left out, like the render below.
@@ -184,7 +178,7 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
         <span style={{ flex: 1 }}>All starred</span>
       </button>
 
-      {grouped(accounts).map(({ group, accounts }) => {
+      {grouped(accounts).map(({ group, accounts: members }) => {
         const open = !folded.has(`g:${group}`);
         const color = colors.get(group);
         return (
@@ -194,7 +188,7 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
               <Icon name="chevron" size={12} className={`chev${open ? " open" : ""}`} />
               {group}
             </button>
-            {open && hasGroupBoxes(accounts) && (
+            {open && hasGroupBoxes(members) && (
               <div className="account-body">
                 <button className={`side-item${mailboxId(mailbox) === mailboxId(groupInbox(group)) ? " active" : ""}${cur(mailboxId(groupInbox(group)))}`}
                   onClick={() => onSelect(groupInbox(group))} data-tip={`Every ${group} account's inbox in one list (gI)`}>
@@ -209,7 +203,7 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
               </div>
             )}
             {open &&
-              accounts.map((a) => {
+              members.map((a) => {
                 const aOpen = !folded.has(`a:${a.email}`);
                 return (
                   <div key={a.email}>
@@ -226,7 +220,7 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
                           <>
                             <button className={`side-item${mailbox?.account === a.email && !mailbox.label ? " active" : ""}${cur(mailboxId({ account: a.email }))}`}
                               onClick={() => onSelect({ account: a.email })}
-                              data-tip={`Only ${a.name}'s inbox (g${accounts.indexOf(a) + 1})`}>
+                              data-tip={`Only ${a.name}'s inbox${accounts.indexOf(a) < 4 ? ` (g${accounts.indexOf(a) + 1})` : ""}`}>
                               <Icon name="inbox" size={13} color="var(--blue)" />
                               <span style={{ flex: 1 }}>Inbox</span>
                             </button>

@@ -63,15 +63,27 @@ fn now_ms() -> i64 {
         .map_or(0, |d| d.as_millis() as i64)
 }
 
+/// Up to [MAX_SEPARATE] conversations get a notification each; more become one.
 fn show(app: &AppHandle, fresh: &[&ThreadSummary]) {
-    let mut note = app.notification().builder();
-    note = if fresh.len() > MAX_SEPARATE {
-        note.title(format!("{} new mails", fresh.len()))
+    for (title, body) in notes(fresh) {
+        let mut note = app.notification().builder().title(title);
+        if !body.is_empty() {
+            note = note.body(body);
+        }
+        let _ = note.show();
+    }
+}
+
+/// What to tell you, as (title, body) pairs.
+fn notes(fresh: &[&ThreadSummary]) -> Vec<(String, String)> {
+    if fresh.len() > MAX_SEPARATE {
+        vec![(format!("{} new mails", fresh.len()), String::new())]
     } else {
-        let t = fresh[0];
-        note.title(&t.from).body(&t.subject)
-    };
-    let _ = note.show();
+        fresh
+            .iter()
+            .map(|t| (t.from.clone(), t.subject.clone()))
+            .collect()
+    }
 }
 
 /// Polls for the life of the app. The first poll only learns what is there.
@@ -170,6 +182,15 @@ mod tests {
     fn old_mail_brought_back_is_not_fresh() {
         let rows = [row("t1", NOW - 3_600_000, true)];
         assert!(fresh(&Seen::new(), &rows, NOW - 60_000).is_empty());
+    }
+
+    #[test]
+    fn a_few_conversations_get_a_notification_each_and_many_get_one() {
+        let rows: Vec<_> = (0..5).map(|i| row(&format!("t{i}"), NOW, true)).collect();
+        let some: Vec<_> = rows.iter().take(MAX_SEPARATE).collect();
+        assert_eq!(notes(&some).len(), MAX_SEPARATE);
+        let many: Vec<_> = rows.iter().collect();
+        assert_eq!(notes(&many), [("5 new mails".to_string(), String::new())]);
     }
 
     #[test]
