@@ -65,10 +65,11 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /** A stroke icon from the design's path data, drawn like the design's 24px line icons. */
-internal fun strokeIcon(path: String): ImageVector =
+internal fun strokeIcon(path: String, filled: Boolean = false): ImageVector =
     ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
         .addPath(
             addPathNodes(path),
+            fill = if (filled) SolidColor(Color.Black) else null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
             strokeLineCap = StrokeCap.Round,
@@ -82,6 +83,7 @@ internal object TriageIcons {
     val Delete = strokeIcon("M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13")
     val Label = strokeIcon("M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01")
     val Star = strokeIcon("M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z")
+    val StarFilled = strokeIcon("M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z", filled = true)
     val Mail = strokeIcon("M3 5h18v14H3zM3 6l9 7 9-7")
     /** A bird in flight over two roofs. */
     val Flyover = strokeIcon("M5 6c2 0 3.5.8 4.5 2.4M9.5 8.4c.6-1.6 1.3-2.4 2.5-2.4s1.9.8 2.5 2.4M14.5 8.4C15.5 6.8 17 6 19 6M3 20v-4l3-2.2 3 2.2v4M9 20v-6l4-3 4 3v6M2.5 20h19")
@@ -95,6 +97,9 @@ enum class Swipe(val label: String, val colour: Color, val icon: ImageVector) {
     STAR("Star", Color(0xFFF9E2AF), TriageIcons.Star),
     INBOX("Inbox", Color(0xFFA6E3A1), TriageIcons.Inbox),
 }
+
+/** The colours of the desktop toolbar's icons, which the buttons of the bottom bars share. Unread is blue. */
+private val UnreadColour = Color(0xFF89B4FA)
 
 /** How far across the row a swipe has to go, as a share of its width. */
 private const val SHORT_SWIPE = 0.25f
@@ -250,11 +255,11 @@ fun SelectionBar(
                 Pill("All", onAll)
             }
             Row(Modifier.padding(horizontal = 4.dp)) {
-                if (onInbox != null) BarButton(TriageIcons.Inbox, "Inbox", onInbox) else BarButton(TriageIcons.Archive, "Archive", onArchive)
-                if (onDelete != null) BarButton(TriageIcons.Delete, "Delete", onDelete)
-                BarButton(TriageIcons.Label, "Label", onMove)
-                BarButton(TriageIcons.Star, "Star", onStar)
-                BarButton(TriageIcons.Mail, "Unread", onUnread)
+                if (onInbox != null) BarButton(TriageIcons.Inbox, "Inbox", onInbox, Swipe.INBOX.colour) else BarButton(TriageIcons.Archive, "Archive", onArchive, Swipe.ARCHIVE.colour)
+                if (onDelete != null) BarButton(TriageIcons.Delete, "Delete", onDelete, Swipe.DELETE.colour)
+                BarButton(TriageIcons.Label, "Label", onMove, Swipe.MOVE.colour)
+                BarButton(TriageIcons.Star, "Star", onStar, Swipe.STAR.colour)
+                BarButton(TriageIcons.Mail, "Unread", onUnread, UnreadColour)
             }
         }
     }
@@ -273,27 +278,27 @@ private fun Pill(text: String, onClick: () -> Unit) {
     }
 }
 
+/** An icon in the desktop toolbar's colour, with its name for screen readers: no label under it. */
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.BarButton(icon: ImageVector, label: String, onClick: () -> Unit, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
-    Column(
-        Modifier.weight(1f).height(64.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+private fun androidx.compose.foundation.layout.RowScope.BarButton(icon: ImageVector, label: String, onClick: () -> Unit, tint: Color) {
+    Box(
+        Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = label, tint = tint)
-        Text(label, fontSize = 12.sp, color = tint)
     }
 }
 
 /** The action buttons of a conversation's bottom bar. */
 @Composable
 fun ConversationActions(starred: Boolean, onArchive: () -> Unit, onDelete: (() -> Unit)?, onMove: () -> Unit, onStar: () -> Unit, onUnread: () -> Unit, onInbox: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (onInbox != null) BarButton(TriageIcons.Inbox, "Inbox", onInbox) else BarButton(TriageIcons.Archive, "Archive", onArchive)
-        if (onDelete != null) BarButton(TriageIcons.Delete, "Delete", onDelete)
-        BarButton(TriageIcons.Label, "Move to label", onMove)
-        BarButton(TriageIcons.Star, if (starred) "Unstar" else "Star", onStar, tint = if (starred) Color(0xFFF9E2AF) else MaterialTheme.colorScheme.onSurfaceVariant)
-        BarButton(TriageIcons.Mail, "Mark unread", onUnread)
+    Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onInbox != null) BarButton(TriageIcons.Inbox, "Inbox", onInbox, Swipe.INBOX.colour) else BarButton(TriageIcons.Archive, "Archive", onArchive, Swipe.ARCHIVE.colour)
+        if (onDelete != null) BarButton(TriageIcons.Delete, "Delete", onDelete, Swipe.DELETE.colour)
+        BarButton(TriageIcons.Label, "Move to label", onMove, Swipe.MOVE.colour)
+        // Filled when starred, like on desktop.
+        BarButton(if (starred) TriageIcons.StarFilled else TriageIcons.Star, if (starred) "Unstar" else "Star", onStar, Swipe.STAR.colour)
+        BarButton(TriageIcons.Mail, "Mark unread", onUnread, UnreadColour)
     }
 }
 

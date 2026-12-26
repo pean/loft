@@ -24,6 +24,9 @@ landed. The headings under a day follow
   and the back arrow and "3 of 87" only show in a Flyover.
 - The drawer's filter is a magnifier next to the title: tap it for the field,
   "Find mailbox or label".
+- The buttons in the reader and selection bars have no labels under them, and
+  their icons have the desktop colours: green archive, red delete, mauve label,
+  yellow star (filled when starred) and blue unread.
 
 ## 2026-12-23
 
