@@ -21,6 +21,8 @@ landed. The headings under a day follow
 
 - The reader has one bar less: the ⋮ menu moved up next to reply and forward,
   and the back arrow and "3 of 87" only show in a Flyover.
+- The drawer's filter is a magnifier next to the title: tap it for the field,
+  "Find mailbox or label".
 
 ## 2026-12-23
 

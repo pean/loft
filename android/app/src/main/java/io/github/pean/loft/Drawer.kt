@@ -19,6 +19,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.AlertDialog
@@ -106,6 +112,7 @@ fun DrawerContent(
         NameDialog("Rename group", "Every account in $g moves to the new name.", g, onSave = { onRenameGroup(g, it); renamingGroup = null }, onDismiss = { renamingGroup = null })
     }
     var filter by remember { mutableStateOf("") }
+    var finding by remember { mutableStateOf(false) }
 
     @Composable
     fun Entry(mailbox: Mailbox, height: Dp, indent: Dp, count: Int = 0, tint: Color? = null) {
@@ -172,15 +179,27 @@ fun DrawerContent(
     ModalDrawerSheet {
         Column(Modifier.padding(12.dp).fillMaxSize()) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                Text("loft", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp, 16.dp, 16.dp, 12.dp))
-                OutlinedTextField(
-                    filter,
-                    { filter = it },
-                    Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                    placeholder = { Text("Find a mailbox or label") },
-                    singleLine = true,
-                    shape = CircleShape,
-                )
+                // The filter is a magnifier until it is tapped: then the field takes the title's place.
+                if (finding) {
+                    val focus = remember { FocusRequester() }
+                    LaunchedEffect(Unit) { focus.requestFocus() }
+                    OutlinedTextField(
+                        filter,
+                        { filter = it },
+                        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp).focusRequester(focus),
+                        placeholder = { Text("Find mailbox or label") },
+                        singleLine = true,
+                        shape = CircleShape,
+                        trailingIcon = {
+                            IconButton(onClick = { finding = false; filter = "" }) { Icon(Icons.Default.Close, contentDescription = "Close the filter") }
+                        },
+                    )
+                } else {
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("loft", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                        IconButton(onClick = { finding = true }) { Icon(Icons.Default.Search, contentDescription = "Find mailbox or label") }
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 val wanted = filter.trim()
                 if (wanted.isNotEmpty()) {
