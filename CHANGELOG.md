@@ -54,6 +54,8 @@ landed. The headings under a day follow
 
 #### Fixed
 
+- loft's icon fills its shape in notifications and on the home screen, instead
+  of sitting small inside a white circle.
 - Coming back to the search results from a conversation, after archiving or
   deleting it, no longer puts the cursor in the search field and opens the
   keyboard. (#61)
