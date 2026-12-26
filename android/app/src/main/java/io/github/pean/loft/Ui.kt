@@ -142,6 +142,13 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
     val run = flyover
     // The mailbox a Flyover waits to start in, until the list shows it.
     var starting by remember { mutableStateOf<Mailbox?>(null) }
+    fun startFlyover() {
+        // From an inbox it goes through that inbox; from anywhere else, through all of them.
+        val target = if (place.search == null && place.mailbox.label == INBOX) place.mailbox else AllInboxes
+        marked = emptySet()
+        vm.mailboxes.select(target)
+        starting = target
+    }
     LaunchedEffect(starting, state.place, state.threads) {
         val target = starting ?: return@LaunchedEffect
         if (state.place == Place(target)) {
@@ -169,7 +176,8 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
             MoveSheet(vm, state, moving, onClose = { moving = null }, onMoved = { if (run != null) vm.flyover.done(Outcome.MOVED) else vm.conversations.close() })
             ConversationRoute(
                 vm, state, row, account,
-                position = run?.place ?: if (at >= 0) "${at + 1} of ${state.threads.size}" else "",
+                // "3 of 87" only says something in a Flyover, where the list is a fixed run.
+                position = run?.place.orEmpty(),
                 inFlyover = run != null,
                 snackbar = snackbar,
                 onMove = { moving = listOf(row) },
@@ -204,14 +212,6 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
                 onFold = vm::fold,
                 onRename = vm::rename,
                 onRemove = vm::remove,
-                onFlyover = {
-                    // From an inbox it goes through that inbox; from anywhere else, through all of them.
-                    val target = if (place.search == null && place.mailbox.label == INBOX) place.mailbox else AllInboxes
-                    marked = emptySet()
-                    vm.mailboxes.select(target)
-                    starting = target
-                    scope.launch { drawer.close() }
-                },
                 onSignIn = { scope.launch { drawer.close() }; onSignIn(it) },
                 onGroup = vm::group,
                 onMove = vm::moveAccount,
@@ -337,6 +337,7 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
                             everywhere = false
                             searching = true
                         },
+                        onFlyover = ::startFlyover,
                         // With several accounts, you say which one sends it.
                         onCompose = { vm.composer.start(Draft(state.accounts.singleOrNull()?.email)) },
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding()),
@@ -423,7 +424,7 @@ private fun MoveSheet(vm: MainViewModel, state: InboxState, rows: List<ThreadRow
 
 /** Mailboxes, search and compose, within reach of the thumb. */
 @Composable
-private fun BottomBar(onMenu: () -> Unit, onSearch: () -> Unit, onCompose: () -> Unit, modifier: Modifier = Modifier) {
+private fun BottomBar(onMenu: () -> Unit, onSearch: () -> Unit, onFlyover: () -> Unit, onCompose: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Row(
         modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
@@ -451,6 +452,16 @@ private fun BottomBar(onMenu: () -> Unit, onSearch: () -> Unit, onCompose: () ->
                     Icon(Icons.Default.Search, contentDescription = null)
                 }
             }
+        }
+        Surface(
+            onClick = onFlyover,
+            modifier = Modifier.size(56.dp),
+            shape = CircleShape,
+            color = colors.surfaceContainerHigh,
+            contentColor = colors.primary,
+            shadowElevation = 6.dp,
+        ) {
+            Box(contentAlignment = Alignment.Center) { Icon(TriageIcons.Flyover, contentDescription = "Flyover") }
         }
         FloatingActionButton(
             onClick = onCompose,

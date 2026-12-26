@@ -87,7 +87,6 @@ fun DrawerContent(
     onRename: (String, String) -> Unit,
     onRemove: (String) -> Unit,
     onAdd: () -> Unit,
-    onFlyover: () -> Unit = {},
     onSignIn: (String) -> Unit = {},
     onGroup: (String, String) -> Unit = { _, _ -> },
     onMove: (String, Int) -> Unit = { _, _ -> },
@@ -197,9 +196,6 @@ fun DrawerContent(
                         }
                     }
                     return@Column
-                }
-                DrawerRow("Flyover", colour = MaterialTheme.colorScheme.primary, onClick = onFlyover) {
-                    Icon(TriageIcons.Flyover, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 }
                 Entry(AllInboxes, 56.dp, 0.dp, unread.values.sum())
                 Entry(AllStarred, 56.dp, 0.dp, tint = StarYellow)
