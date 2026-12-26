@@ -5,6 +5,7 @@ name: android-release
 #
 #  - dev: a push to the dev branch builds a pre-release (android-v0.1.N-devN). To test a pull request, merge its
 #    branch into dev by hand;
+#    A dev push that leaves this app's source the same as main's builds nothing.
 #  - stable: a push to main builds a regular release (android-v0.1.N), so merging a tested pull request is the release.
 # In Obtainium the stable channel is the default; turn on "Include prereleases" for the dev one.
 # One-time setup is in docs/development-setup.md.
@@ -18,11 +19,33 @@ on:
 permissions:
   contents: read
 
-# One build at a time, so releases come out in order.
-concurrency: android-release
+# One build at a time per channel, so releases come out in order. Each channel has its own queue, because
+# GitHub keeps only one run waiting in a queue, and a dev push would cancel a waiting main build.
+concurrency: android-release-${{ github.ref_name }}
 
 jobs:
+  # A dev build of the same source as main would only be the stable build again, so it is skipped.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      same: ${{ steps.compare.outputs.same }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: compare
+        if: github.ref_name == 'dev'
+        run: |
+          git fetch -q --depth=1 origin main
+          dev=$(.github/scripts/source-id.sh HEAD android)
+          main=$(.github/scripts/source-id.sh FETCH_HEAD android)
+          if [ "$dev" = "$main" ]; then
+            echo "same=true" >> "$GITHUB_OUTPUT"
+            echo "dev is the same as main for android: nothing to build." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   release:
+    needs: check
+    if: needs.check.outputs.same != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
