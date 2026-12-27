@@ -10,6 +10,7 @@ use tauri_plugin_notification::{
     Action, ActionPerformed, ActionType, NotificationExt, PermissionState,
 };
 
+use crate::config::Account;
 use crate::gmail::ThreadSummary;
 use crate::mail;
 use crate::state::AppState;
@@ -74,9 +75,9 @@ fn now_ms() -> i64 {
 
 /// Up to [MAX_SEPARATE] conversations get a notification each, with buttons
 /// to archive or delete it; more become one.
-fn show(app: &AppHandle, fresh: &[&ThreadSummary]) {
+fn show(app: &AppHandle, fresh: &[&ThreadSummary], accounts: &[Account]) {
     let single = fresh.len() <= MAX_SEPARATE;
-    for (t, (title, body)) in fresh.iter().zip(notes(fresh)) {
+    for (t, (title, body)) in fresh.iter().zip(notes(fresh, accounts)) {
         let mut note = app.notification().builder().title(title);
         if !body.is_empty() {
             note = note.body(body);
@@ -91,14 +92,35 @@ fn show(app: &AppHandle, fresh: &[&ThreadSummary]) {
     }
 }
 
-/// What to tell you, as (title, body) pairs.
-fn notes(fresh: &[&ThreadSummary]) -> Vec<(String, String)> {
+/// What to tell you, as (title, body) pairs. With more than one account, it
+/// says which ones the mail came to.
+fn notes(fresh: &[&ThreadSummary], accounts: &[Account]) -> Vec<(String, String)> {
+    let name = |t: &ThreadSummary| {
+        accounts
+            .iter()
+            .find(|a| a.email == t.account)
+            .map_or(t.account.clone(), |a| a.name.clone())
+    };
+    let several = accounts.len() > 1;
     if fresh.len() > MAX_SEPARATE {
-        vec![(format!("{} new mails", fresh.len()), String::new())]
+        let mut names: Vec<String> = Vec::new();
+        for n in fresh.iter().map(|t| name(t)).filter(|_| several) {
+            if !names.contains(&n) {
+                names.push(n);
+            }
+        }
+        vec![(format!("{} new mails", fresh.len()), names.join(", "))]
     } else {
         fresh
             .iter()
-            .map(|t| (t.from.clone(), t.subject.clone()))
+            .map(|t| {
+                let title = if several {
+                    format!("{} · {}", t.from, name(t))
+                } else {
+                    t.from.clone()
+                };
+                (title, t.subject.clone())
+            })
             .collect()
     }
 }
@@ -179,7 +201,8 @@ pub(crate) async fn watch(app: AppHandle) {
                         let _ = app.notification().request_permission();
                     }
                 }
-                show(&app, &fresh);
+                let accounts = state.snapshot().map_or(vec![], |(c, _)| c.accounts);
+                show(&app, &fresh, &accounts);
             }
             seen = Some(after_poll(old, rows, &failed));
         } else {
@@ -217,6 +240,34 @@ mod tests {
     }
 
     const NOW: i64 = 10_000_000;
+
+    fn account(email: &str, name: &str) -> Account {
+        Account {
+            email: email.into(),
+            group: "g".into(),
+            name: name.into(),
+        }
+    }
+
+    #[test]
+    fn with_several_accounts_a_notification_names_the_one_it_came_to() {
+        let mut other = row("t2", NOW, true);
+        other.account = "b@x.se".into();
+        let mine = row("t1", NOW, true);
+        let accounts = [account("a@x.se", "Home"), account("b@x.se", "Work")];
+        assert_eq!(
+            notes(&[&mine, &other], &accounts),
+            [
+                ("Ann · Home".to_string(), "Hi".to_string()),
+                ("Ann · Work".to_string(), "Hi".to_string())
+            ]
+        );
+        assert_eq!(
+            notes(&[&mine, &mine, &other, &mine], &accounts),
+            [("4 new mails".to_string(), "Home, Work".to_string())]
+        );
+        assert_eq!(notes(&[&mine], &accounts[..1])[0].0, "Ann");
+    }
 
     #[test]
     fn an_action_knows_its_conversation() {
@@ -266,9 +317,12 @@ mod tests {
     fn a_few_conversations_get_a_notification_each_and_many_get_one() {
         let rows: Vec<_> = (0..5).map(|i| row(&format!("t{i}"), NOW, true)).collect();
         let some: Vec<_> = rows.iter().take(MAX_SEPARATE).collect();
-        assert_eq!(notes(&some).len(), MAX_SEPARATE);
+        assert_eq!(notes(&some, &[]).len(), MAX_SEPARATE);
         let many: Vec<_> = rows.iter().collect();
-        assert_eq!(notes(&many), [("5 new mails".to_string(), String::new())]);
+        assert_eq!(
+            notes(&many, &[]),
+            [("5 new mails".to_string(), String::new())]
+        );
     }
 
     #[test]
