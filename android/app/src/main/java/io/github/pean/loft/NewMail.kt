@@ -75,7 +75,8 @@ class NewMailWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             // Archives and deletes from a notification that had no network wait here.
             Outbox(dao, gmail, tokens) {}.drain()
             val started = System.currentTimeMillis()
-            for (a in dao.accountList()) {
+            val accounts = dao.accountList()
+            for (a in accounts) {
                 try {
                     val token = tokens.get(a.email)
                     val stubs = gmail.inbox(token)
@@ -86,7 +87,7 @@ class NewMailWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                     // The first check only learns what is there.
                     if (checked != null && changed.isNotEmpty()) {
                         val rows = gmail.threads(token, a.email, changed.map { it.id })
-                        notifyNew(app, a, freshMail(rows, checked))
+                        notifyNew(app, a, freshMail(rows, checked), nameAccount = accounts.size > 1)
                     }
                     prefs.putStrings(seenKey(a.email), stubs.map { it.key() }.toSet())
                     prefs.putString(checkedKey(a.email), started.toString())
@@ -103,7 +104,8 @@ class NewMailWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     }
 }
 
-private fun notifyNew(context: Context, account: AccountRow, fresh: List<ThreadRow>) {
+/** [nameAccount]: say which account the mail came to, beside loft's name at the top. */
+private fun notifyNew(context: Context, account: AccountRow, fresh: List<ThreadRow>, nameAccount: Boolean) {
     if (fresh.isEmpty()) return
     if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
     val manager = context.getSystemService(NotificationManager::class.java)
@@ -121,6 +123,7 @@ private fun notifyNew(context: Context, account: AccountRow, fresh: List<ThreadR
         builder()
             .setContentTitle(title)
             .setContentText(text)
+            .setSubText(account.name.takeIf { nameAccount })
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(builder().setContentTitle("New mail").build())
             .apply {
@@ -131,7 +134,7 @@ private fun notifyNew(context: Context, account: AccountRow, fresh: List<ThreadR
             }
             .build()
     if (fresh.size > MAX_SEPARATE) {
-        manager.notify(account.email.hashCode(), private("${fresh.size} new mails", account.name))
+        manager.notify(account.email.hashCode(), private("${fresh.size} new mails", null))
     } else {
         fresh.forEach { manager.notify(notificationId(it.account, it.id), private(it.sender, it.subject, it)) }
     }

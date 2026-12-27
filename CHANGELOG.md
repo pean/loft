@@ -5,6 +5,23 @@ releases or version numbers yet, so changes are grouped by the day they
 landed. The headings under a day follow
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2026-12-27
+
+### macOS
+
+#### Added
+
+- With more than one account, a new mail notification says which one the mail
+  came to, after the sender's name.
+
+### Android
+
+#### Added
+
+- With more than one account, a new mail notification says which one the mail
+  came to, at the top beside loft's name. The lock screen still only says "New
+  mail".
+
 ## 2026-12-26
 
 ### macOS
