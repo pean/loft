@@ -122,8 +122,7 @@ export function prepareMail(html: string, imagesOn: boolean): { doc: string; tra
 <style>
   html { color-scheme: light !important; }
   body { margin: 0; padding: 16px; font: 14px/1.5 -apple-system, system-ui, sans-serif;
-         color: #4c4f69; background: #eff1f5; overflow-wrap: anywhere; }
-  img { max-width: 100%; height: auto; }
+         color: #4c4f69; background: #eff1f5; overflow-wrap: break-word; }
   a { color: #1e66f5; }
 </style></head><body>${bodyOf(clean)}</body></html>`;
   return { doc, trackers };
