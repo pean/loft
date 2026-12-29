@@ -13,6 +13,7 @@ landed. The headings under a day follow
 
 - Mail laid out in tables no longer comes out narrow: images in a table cell
   keep the size the mail gave them, and words only wrap where they have to.
+  Mail wider than the window is shrunk to fit.
 
 ### Android
 

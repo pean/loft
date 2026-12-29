@@ -213,6 +213,10 @@ function HtmlBody({ html, imagesOn, onOpenLink, onClickInside }: {
     cleanup.current?.();
     fixContrast(d, imagesOn);
     const fit = () => {
+      // Mail wider than the frame is shrunk to fit as a whole, like on Android.
+      const root = d.documentElement;
+      root.style.zoom = "";
+      if (root.scrollWidth > root.clientWidth && root.clientWidth > 0) root.style.zoom = String(root.clientWidth / root.scrollWidth);
       f.style.height = `${d.documentElement.scrollHeight}px`;
     };
     fit();
