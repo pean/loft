@@ -73,8 +73,7 @@ fun prepareMail(html: String, imagesOn: Boolean): MailDocument {
 <meta name="viewport" content="width=device-width">
 <style>
 html { color-scheme: light !important; }
-body { margin: 0; padding: 16px; font: 15px/1.5 sans-serif; color: #4c4f69; background: #eff1f5; overflow-wrap: anywhere; }
-img { max-width: 100%; height: auto; }
+body { margin: 0; padding: 16px; font: 15px/1.5 sans-serif; color: #4c4f69; background: #eff1f5; overflow-wrap: break-word; }
 a { color: #1e66f5; }
 </style></head><body>${clean.body().html()}</body></html>""", trackers)
 }

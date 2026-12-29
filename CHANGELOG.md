@@ -5,6 +5,24 @@ releases or version numbers yet, so changes are grouped by the day they
 landed. The headings under a day follow
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2026-12-29
+
+### macOS
+
+#### Fixed
+
+- Mail laid out in tables no longer comes out narrow: images in a table cell
+  keep the size the mail gave them, and words only wrap where they have to.
+  Mail wider than the window is shrunk to fit.
+
+### Android
+
+#### Fixed
+
+- Mail laid out in tables no longer comes out narrow: images in a table cell
+  keep the size the mail gave them, and words only wrap where they have to.
+  Mail wider than the phone is still shrunk to fit. Closes #76.
+
 ## 2026-12-26
 
 ### macOS
