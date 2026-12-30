@@ -14,9 +14,8 @@
   built for Android, and the other way round. When something doesn't seem to
   make sense on one of them, don't leave it out on your own: raise it with
   Peter, and write down the exception once you've agreed on it.
-  Agreed exceptions: Android has no fold-all for the drawer (`zM`/`zR`) and no
-  setting for how often it checks for mail; it refreshes on open, every minute
-  while open, and on pull. It has no move-to-label key (the move sheet lists
+  Agreed exceptions: Android has no setting for how often it checks for mail;
+  it refreshes on open, every minute while open, and on pull. It has no move-to-label key (the move sheet lists
   recent labels first) and no repeat-last-action (`.`; swipes are one gesture).
   macOS has no Flyover (the Android catch-up session): it already moves to the
   next conversation after every action.

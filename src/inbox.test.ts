@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Thread } from "./api";
 import type { Op } from "./inbox";
-import { applyFlags, findLabel, forThread, groupByOp, inverse, key, labelBinding, moveOp, remove, removesFrom, restore, selectAfterRemove, visible } from "./inbox";
+import { applyFlags, findLabel, forThread, groupByOp, inverse, key, labelBinding, moveOp, remove, removesFrom, restore, selectAfterRemove, SNOOZED, visible } from "./inbox";
 
 const t = (id: string, account = "a@x"): Thread => ({
   id, account, from: "", fromEmail: "", subject: id, snippet: "", date: 0, count: 1, unread: false, starred: false, draft: false, inbox: true,
@@ -78,5 +78,29 @@ describe("ops", () => {
     expect(findLabel([], "inbox")).toEqual({ id: "INBOX", name: "Inbox" });
     expect(labelBinding("r")).toBe("Shift+m r");
     expect(labelBinding("R")).toBe("Shift+m Shift+r");
+  });
+});
+
+describe("snoozed conversations", () => {
+  const snoozed = { ...t("s"), inbox: false, snoozed: { label: "Label_9", until: "2027-01-02T08:00" } };
+
+  it("SNOOZED stands for the label the conversation has", () => {
+    const op: Op = { kind: "labels", add: ["Label_10"], remove: ["INBOX", SNOOZED] };
+    expect(forThread(op, snoozed)).toEqual({ kind: "labels", add: ["Label_10"], remove: ["Label_9"] });
+    // an inbox conversation has none: snoozing it is just leaving the inbox
+    expect(forThread(op, t("1"))).toEqual({ kind: "labels", add: ["Label_10"], remove: ["INBOX"] });
+  });
+
+  it("taking the snooze off takes the row out of Snoozed, and nothing else does", () => {
+    const wake = forThread(moveOp("INBOX", SNOOZED), snoozed);
+    expect(wake).toEqual({ kind: "labels", add: ["INBOX"], remove: ["Label_9"] });
+    expect(removesFrom(wake, SNOOZED, snoozed)).toBe(true);
+    expect(removesFrom({ kind: "labels", add: [], remove: ["STARRED"] }, SNOOZED, snoozed)).toBe(false);
+    expect(removesFrom({ kind: "trash", back: false }, SNOOZED, snoozed)).toBe(true);
+  });
+
+  it("undoing a snooze puts the conversation back in the inbox", () => {
+    const op: Op = { kind: "labels", add: ["Label_9"], remove: ["INBOX"] };
+    expect(inverse(forThread(op, t("1")))).toEqual({ kind: "labels", add: ["INBOX"], remove: ["Label_9"] });
   });
 });

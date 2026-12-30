@@ -3,6 +3,7 @@ package io.github.pean.loft
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import java.time.LocalDateTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -27,6 +28,7 @@ class Triage(
     private val mailboxes: Mailboxes,
     private val conversations: Conversations,
     private val labels: Labels,
+    private val snoozes: Snoozes,
     private val say: (String) -> Unit,
     /** Undo took these conversations back (account/id keys). */
     private val undone: (Set<String>) -> Unit = {},
@@ -82,9 +84,61 @@ class Triage(
         if (undo.value?.batch == batch) undo.value = null
     }
 
+    private fun inSnoozed(place: Place) = place.search == null && place.mailbox.label == SNOOZED
+
+    /**
+     * Snoozes [rows] until [until]: they leave the inbox under the account's label for that time, and come back then.
+     * In Snoozed it changes the time, by swapping the label each conversation has.
+     */
+    fun snooze(rows: List<ThreadRow>, until: LocalDateTime) {
+        val here = mailboxes.place.value
+        scope.launch {
+            for ((account, mine) in rows.groupBy { it.account }) {
+                val label = try {
+                    snoozes.label(account, until)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    say("Could not snooze: ${e.message}")
+                    continue
+                }
+                val verb = "Snoozed until ${snoozeText(until)}:"
+                if (inSnoozed(here)) {
+                    mine.groupBy { mailboxes.snoozeOf(it.key)?.label }.forEach { (old, group) ->
+                        if (old == null) act(group, Kind.MOVE, label.id, verb) else act(group, Kind.RELABEL, "${label.id} $old", verb)
+                    }
+                } else {
+                    act(mine, Kind.MOVE, label.id, verb)
+                }
+            }
+        }
+    }
+
+    /** Takes [rows] back to the inbox from the list on screen: out of the folder, or out of Snoozed, which wakes them now. */
+    fun toInbox(rows: List<ThreadRow>) {
+        val here = mailboxes.place.value
+        if (inSnoozed(here)) {
+            rows.groupBy { mailboxes.snoozeOf(it.key)?.label }.forEach { (old, group) ->
+                if (old != null) act(group, Kind.UNMOVE, old, "Moved to the inbox:")
+            }
+        } else {
+            val (kind, arg) = here.toInbox()
+            act(rows, kind, arg, "Moved to the inbox:")
+        }
+    }
+
     /** Moves [rows] from the list they were picked in, [from], to [label]. */
     fun move(rows: List<ThreadRow>, label: Label, from: Place = mailboxes.place.value) {
         val account = rows.firstOrNull()?.account ?: return
+        if (inSnoozed(from)) {
+            // Out of whichever snooze label each one has, into this one.
+            labels.remember(account, label)
+            rows.groupBy { mailboxes.snoozeOf(it.key)?.label }.forEach { (old, group) ->
+                if (old == null) act(group, Kind.LABEL, label.id, "Moved to ${label.name}:")
+                else act(group, Kind.RELABEL, "${label.id} $old", "Moved to ${label.name}:")
+            }
+            return
+        }
         val (kind, arg) = from.moveTo(label.id) ?: run {
             say("Already in ${label.name}")
             return

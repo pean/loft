@@ -13,7 +13,8 @@ use tauri_plugin_notification::{
 use crate::config::Account;
 use crate::gmail::ThreadSummary;
 use crate::mail;
-use crate::state::AppState;
+use crate::snooze;
+use crate::state::{AppState, api_problem, token_for};
 
 /// More than this many new conversations in one go become one notification.
 const MAX_SEPARATE: usize = 3;
@@ -75,9 +76,9 @@ fn now_ms() -> i64 {
 
 /// Up to [MAX_SEPARATE] conversations get a notification each, with buttons
 /// to archive or delete it; more become one.
-fn show(app: &AppHandle, fresh: &[&ThreadSummary], accounts: &[Account]) {
+fn show(app: &AppHandle, fresh: &[&ThreadSummary], accounts: &[Account], back: bool) {
     let single = fresh.len() <= MAX_SEPARATE;
-    for (t, (title, body)) in fresh.iter().zip(notes(fresh, accounts)) {
+    for (t, (title, body)) in fresh.iter().zip(notes(fresh, accounts, back)) {
         let mut note = app.notification().builder().title(title);
         if !body.is_empty() {
             note = note.body(body);
@@ -93,8 +94,9 @@ fn show(app: &AppHandle, fresh: &[&ThreadSummary], accounts: &[Account]) {
 }
 
 /// What to tell you, as (title, body) pairs. With more than one account, it
-/// says which ones the mail came to.
-fn notes(fresh: &[&ThreadSummary], accounts: &[Account]) -> Vec<(String, String)> {
+/// says which ones the mail came to. `back`: they are snoozed mail whose time
+/// has come.
+fn notes(fresh: &[&ThreadSummary], accounts: &[Account], back: bool) -> Vec<(String, String)> {
     let name = |t: &ThreadSummary| {
         accounts
             .iter()
@@ -109,15 +111,25 @@ fn notes(fresh: &[&ThreadSummary], accounts: &[Account]) -> Vec<(String, String)
                 names.push(n);
             }
         }
-        vec![(format!("{} new mails", fresh.len()), names.join(", "))]
+        let what = if back {
+            "back from snooze"
+        } else {
+            "new mails"
+        };
+        vec![(format!("{} {what}", fresh.len()), names.join(", "))]
     } else {
         fresh
             .iter()
             .map(|t| {
-                let title = if several {
-                    format!("{} · {}", t.from, name(t))
+                let from = if back {
+                    format!("Snoozed: {}", t.from)
                 } else {
                     t.from.clone()
+                };
+                let title = if several {
+                    format!("{from} · {}", name(t))
+                } else {
+                    from
                 };
                 (title, t.subject.clone())
             })
@@ -183,6 +195,12 @@ pub(crate) async fn watch(app: AppHandle) {
         let every = state.snapshot().map_or(60, |(c, _)| c.poll_seconds);
         tokio::time::sleep(Duration::from_secs(every)).await;
         let started = now_ms();
+        let back = wake_all(&state).await;
+        if !back.is_empty() && !focused(&app) {
+            ask_once(&app, &mut asked);
+            let accounts = state.snapshot().map_or(vec![], |(c, _)| c.accounts);
+            show(&app, &back.iter().collect::<Vec<_>>(), &accounts, true);
+        }
         let Ok(inbox) = mail::unified(&state, "INBOX").await else {
             continue;
         };
@@ -192,23 +210,50 @@ pub(crate) async fn watch(app: AppHandle) {
             // Asked once, when there is something to be told about.
             let fresh = fresh(old, rows, last_poll);
             if !fresh.is_empty() && !focused(&app) {
-                if !asked {
-                    asked = true;
-                    if matches!(
-                        app.notification().permission_state(),
-                        Ok(PermissionState::Prompt)
-                    ) {
-                        let _ = app.notification().request_permission();
-                    }
-                }
+                ask_once(&app, &mut asked);
                 let accounts = state.snapshot().map_or(vec![], |(c, _)| c.accounts);
-                show(&app, &fresh, &accounts);
+                show(&app, &fresh, &accounts, false);
             }
             seen = Some(after_poll(old, rows, &failed));
         } else {
             seen = Some(seen_in(rows));
         }
         last_poll = started;
+    }
+}
+
+/// Brings back what is snoozed and due, in every signed-in account. One
+/// account failing leaves the others to go on, and the next poll tries again.
+async fn wake_all(state: &AppState) -> Vec<ThreadSummary> {
+    let Ok((config, client)) = state.snapshot() else {
+        return vec![];
+    };
+    let mut back = Vec::new();
+    for a in state.signed_in(&config) {
+        let Ok(token) = token_for(state, &client, &a.email).await else {
+            continue;
+        };
+        match snooze::wake(state, &a.email, &token).await {
+            Ok(rows) => back.extend(rows),
+            Err(e) => {
+                api_problem(state, &a.email, e);
+            }
+        }
+    }
+    back
+}
+
+/// Asked once, when there is something to be told about.
+fn ask_once(app: &AppHandle, asked: &mut bool) {
+    if *asked {
+        return;
+    }
+    *asked = true;
+    if matches!(
+        app.notification().permission_state(),
+        Ok(PermissionState::Prompt)
+    ) {
+        let _ = app.notification().request_permission();
     }
 }
 
@@ -236,6 +281,7 @@ mod tests {
             starred: false,
             draft: false,
             inbox: true,
+            snoozed: None,
         }
     }
 
@@ -256,17 +302,17 @@ mod tests {
         let mine = row("t1", NOW, true);
         let accounts = [account("a@x.se", "Home"), account("b@x.se", "Work")];
         assert_eq!(
-            notes(&[&mine, &other], &accounts),
+            notes(&[&mine, &other], &accounts, false),
             [
                 ("Ann · Home".to_string(), "Hi".to_string()),
                 ("Ann · Work".to_string(), "Hi".to_string())
             ]
         );
         assert_eq!(
-            notes(&[&mine, &mine, &other, &mine], &accounts),
+            notes(&[&mine, &mine, &other, &mine], &accounts, false),
             [("4 new mails".to_string(), "Home, Work".to_string())]
         );
-        assert_eq!(notes(&[&mine], &accounts[..1])[0].0, "Ann");
+        assert_eq!(notes(&[&mine], &accounts[..1], false)[0].0, "Ann");
     }
 
     #[test]
@@ -317,12 +363,17 @@ mod tests {
     fn a_few_conversations_get_a_notification_each_and_many_get_one() {
         let rows: Vec<_> = (0..5).map(|i| row(&format!("t{i}"), NOW, true)).collect();
         let some: Vec<_> = rows.iter().take(MAX_SEPARATE).collect();
-        assert_eq!(notes(&some, &[]).len(), MAX_SEPARATE);
+        assert_eq!(notes(&some, &[], false).len(), MAX_SEPARATE);
         let many: Vec<_> = rows.iter().collect();
         assert_eq!(
-            notes(&many, &[]),
+            notes(&many, &[], false),
             [("5 new mails".to_string(), String::new())]
         );
+        assert_eq!(
+            notes(&many, &[], true),
+            [("5 back from snooze".to_string(), String::new())]
+        );
+        assert_eq!(notes(&some, &[], true)[0].0, "Snoozed: Ann");
     }
 
     #[test]

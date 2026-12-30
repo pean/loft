@@ -4,6 +4,7 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::gmail::{self, ApiError, ThreadSummary};
+use crate::snooze;
 use crate::state::{AppState, Problem, api_problem, token, token_for};
 use crate::store;
 
@@ -144,6 +145,12 @@ pub(crate) async fn labels(
     let token = token(&state, &account).await?;
     gmail::labels(&state.http, &token)
         .await
+        // snooze labels are loft's own: they never show as places to go or move to
+        .map(|all| {
+            all.into_iter()
+                .filter(|l| !snooze::is_snooze(&l.name))
+                .collect()
+        })
         .map_err(|e| state.api_error(&account, e))
 }
 

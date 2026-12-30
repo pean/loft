@@ -40,6 +40,8 @@ export interface Thread {
   draft: boolean;
   /** Still in the inbox; a conversation found by search or in a label may not be. */
   inbox: boolean;
+  /** Set in the Snoozed mailbox: the label that holds it, and when it comes back (`YYYY-MM-DDTHH:MM`). */
+  snoozed?: { label: string; until: string } | null;
 }
 
 export interface Problem {
@@ -125,6 +127,9 @@ export const api = {
   signIn: (email: string) => invoke<AppView>("sign_in", { email }),
   inbox: () => invoke<Inbox>("inbox"),
   starred: () => invoke<Inbox>("starred"),
+  snoozed: () => invoke<Inbox>("snoozed"),
+  /** The label that snoozes to `moment` (`YYYY-MM-DDTHH:MM`) in the account, made when it isn't there yet. */
+  snoozeLabel: (account: string, moment: string) => invoke<Label>("snooze_label", { account, moment }),
   search: (query: string, account: string | null) => invoke<Inbox>("search", { query, account }),
   folded: () => invoke<string[]>("folded"),
   setFolded: (keys: string[]) => invoke<null>("set_folded", { keys }),

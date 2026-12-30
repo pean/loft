@@ -12,6 +12,7 @@ mod mime;
 mod notify;
 mod prefs;
 mod reading;
+mod snooze;
 mod state;
 mod store;
 mod updates;
@@ -101,6 +102,8 @@ pub fn run() {
             mail::trash,
             mail::labels,
             mail::create_label,
+            snooze::snooze_label,
+            snooze::snoozed,
             mail::label_threads,
             reading::thread,
             reading::images_allowed,

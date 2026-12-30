@@ -66,20 +66,16 @@ export function useConversation(current: Thread | null) {
         else n.add(id);
         return n;
       }),
-    /** za / zo / zc on the selected message. */
-    fold: (how: "toggle" | "open" | "close") => {
+    /** Enter on the selected message: fold or unfold it. */
+    foldFocused: () => {
       const m = now.current.conversation?.messages[now.current.focused];
       if (!m) return;
       setOpen((o) => {
         const n = new Set(o);
-        const wanted = how === "toggle" ? !n.has(m.id) : how === "open";
-        if (wanted) n.add(m.id);
-        else n.delete(m.id);
+        if (!n.delete(m.id)) n.add(m.id);
         return n;
       });
     },
-    /** zR / zM: every message of the conversation open, or folded. */
-    foldAll: (all: boolean) => setOpen(new Set(all ? (now.current.conversation?.messages ?? []).map((m) => m.id) : [])),
     /** j / k in the reader. */
     move: (d: number) => {
       const n = count();
