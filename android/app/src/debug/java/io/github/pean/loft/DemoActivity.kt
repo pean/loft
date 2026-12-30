@@ -42,6 +42,7 @@ class DemoActivity : ComponentActivity() {
                     onDelete = {},
                     onMove = {},
                     onStar = {},
+                    onSnooze = {},
                     onUnread = {},
                     onReply = {},
                     onForward = {},

@@ -30,11 +30,11 @@ On macOS an action is a key; on Android it is a gesture. The keys are in the
 | --- | --- | --- | --- |
 | All inboxes, All starred | yes | yes | |
 | A group's own Inbox and Starred (groups of two or more accounts) | yes (`gI`, `gS`) | yes | |
+| Snoozed: all accounts, a group's, and each account's own | yes (`gz`, `gZ`) | yes | Soonest first, each row says when it comes back. Read from Gmail, like Archive |
 | Inbox, Drafts, Sent, Starred, Archive, Trash per account | yes | yes | |
 | Your own labels | yes | yes | |
 | Go to a label by typing | yes (`gl`) | yes (drawer filter) | |
-| Fold sections | yes | yes | |
-| Fold all sections | yes (`zM`, `zR`) | exception | Not asked for on the phone |
+| Fold sections | yes (click, or Enter on the section) | yes | |
 | Unread counts | yes | yes | |
 
 ## Reading
@@ -56,11 +56,12 @@ On macOS an action is a key; on Android it is a gesture. The keys are in the
 | --- | --- | --- | --- |
 | Archive, delete, star, mark unread | yes | yes | |
 | Move to a label | yes | yes | |
+| Snooze: later today (+3 h), tomorrow, this weekend, next week (08:00), or a date | yes (`z`) | yes (button, or a swipe past 75% to the left) | The same labels in Gmail (`loft/snoozed/<time>`) on both, so a snooze made on one comes back on either. This weekend is left out from Friday, next week on Sunday. In Snoozed, snooze again changes the time, and Move to inbox brings it back now |
 | Move to a label with one key | yes (`M` + key, from the config) | exception | The move sheet lists recent labels first; a fixed list would need settings |
-| Repeat the last action | yes (`.`) | exception | Swipes are already one gesture |
+| Repeat the last action (archive, delete, move, snooze, star, unread) | yes (`.`) | exception | Swipes are already one gesture |
 | Undo | yes | yes | |
 | Mark several, mark all from a sender | yes | yes | |
-| Flyover: go through the inbox one conversation at a time | exception | yes (button by search) | macOS already moves to the next conversation after every action. Android archives, deletes and moves go on to the next one only inside a Flyover, with Skip, and a count at the end |
+| Flyover: go through the inbox one conversation at a time | exception | yes (button by search) | macOS already moves to the next conversation after every action. Android archives, deletes, moves and snoozes go on to the next one only inside a Flyover, with Skip, and a count at the end |
 | Move mail out of Archive and Trash | yes | yes | |
 
 ## Writing
@@ -83,4 +84,5 @@ On macOS an action is a key; on Android it is a gesture. The keys are in the
 | Errors stay on screen with Retry | yes | yes | |
 | Reload the config | yes | n/a | There is no config file on Android |
 | Notification for new inbox mail | yes | yes | The check is every minute on macOS, which keeps running with its window closed (Cmd-q quits), and about every 15 minutes on Android, even when closed |
+| Snoozed mail comes back to the inbox, unread, when its time has come, and a notification says so | yes | yes | Whichever loft checks first does it: every minute on macOS (also with the window closed), about every 15 minutes on Android when closed, and every minute while open. It can be late by that much |
 | Archive and Delete in the notification | yes | yes | On macOS in the notification's Options menu, which needs Alerts style; on Android, buttons |

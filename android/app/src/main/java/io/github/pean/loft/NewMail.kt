@@ -72,12 +72,15 @@ class NewMailWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             val prefs = Prefs(app.getSharedPreferences("loft", Context.MODE_PRIVATE))
             val gmail = GmailClient()
             val tokens = Tokens(app as android.app.Application)
+            val snoozes = Snoozes(gmail, tokens)
             // Archives and deletes from a notification that had no network wait here.
             Outbox(dao, gmail, tokens) {}.drain()
             val started = System.currentTimeMillis()
             for (a in dao.accountList()) {
                 try {
                     val token = tokens.get(a.email)
+                    // What is snoozed and due comes back, and you hear of it: it is mail again.
+                    notifyNew(app, a, snoozes.wake(a.email, token), back = true)
                     val stubs = gmail.inbox(token)
                     // What the app has read counts as seen: you were there.
                     val seen = prefs.strings(seenKey(a.email)) + dao.known(a.email).map { seenId(it.id, it.historyId) }
@@ -103,7 +106,8 @@ class NewMailWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     }
 }
 
-private fun notifyNew(context: Context, account: AccountRow, fresh: List<ThreadRow>) {
+/** Tells you of [fresh] mail; with [back], of snoozed mail whose time has come. */
+private fun notifyNew(context: Context, account: AccountRow, fresh: List<ThreadRow>, back: Boolean = false) {
     if (fresh.isEmpty()) return
     if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
     val manager = context.getSystemService(NotificationManager::class.java)
@@ -122,7 +126,7 @@ private fun notifyNew(context: Context, account: AccountRow, fresh: List<ThreadR
             .setContentTitle(title)
             .setContentText(text)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(builder().setContentTitle("New mail").build())
+            .setPublicVersion(builder().setContentTitle(if (back) "Snoozed mail" else "New mail").build())
             .apply {
                 if (row != null) {
                     addAction(0, "Archive", button(context, row, Kind.ARCHIVE))
@@ -131,9 +135,9 @@ private fun notifyNew(context: Context, account: AccountRow, fresh: List<ThreadR
             }
             .build()
     if (fresh.size > MAX_SEPARATE) {
-        manager.notify(account.email.hashCode(), private("${fresh.size} new mails", account.name))
+        manager.notify(account.email.hashCode() + if (back) 1 else 0, private("${fresh.size} ${if (back) "back from snooze" else "new mails"}", account.name))
     } else {
-        fresh.forEach { manager.notify(notificationId(it.account, it.id), private(it.sender, it.subject, it)) }
+        fresh.forEach { manager.notify(notificationId(it.account, it.id), private(if (back) "Snoozed: ${it.sender}" else it.sender, it.subject, it)) }
     }
 }
 

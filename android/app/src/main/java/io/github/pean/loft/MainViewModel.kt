@@ -50,14 +50,16 @@ constructor(
         onGmailChanged = ::mailChanged,
     )
 
-    val mailboxes = Mailboxes(viewModelScope, dao, gmail, tokens, outbox, bodies, beforeSync = {
+    private val snoozes = Snoozes(gmail, tokens)
+
+    val mailboxes = Mailboxes(viewModelScope, dao, gmail, tokens, outbox, bodies, snoozes, beforeSync = {
         outbox.drain()
         composer.flush()
     })
     val conversations: Conversations = Conversations(viewModelScope, dao, gmail, tokens, bodies, prefs, markRead = { triage.act(listOf(it), Kind.READ) })
     val labels = Labels(viewModelScope, dao, gmail, tokens, prefs)
     val flyover = Flyover(conversations)
-    val triage: Triage = Triage(viewModelScope, dao, outbox, mailboxes, conversations, labels, say, undone = flyover::undone)
+    val triage: Triage = Triage(viewModelScope, dao, outbox, mailboxes, conversations, labels, snoozes, say, undone = flyover::undone)
     val files = AttachmentFiles(app, viewModelScope, gmail, tokens, say)
 
     val pending = MutableStateFlow<PendingAccount?>(null)
@@ -148,7 +150,13 @@ constructor(
             // The group's own mailbox follows its new name.
             val at = mailboxes.place.value
             if (at.mailbox.group == group && at.search == null) {
-                mailboxes.select(if (at.mailbox.label == STARRED) groupStarred(to.trim()) else groupInbox(to.trim()))
+                mailboxes.select(
+                    when (at.mailbox.label) {
+                        STARRED -> groupStarred(to.trim())
+                        SNOOZED -> groupSnoozed(to.trim())
+                        else -> groupInbox(to.trim())
+                    },
+                )
             }
             val was = "g:$group"
             if (was in folded.value && group != to.trim()) {

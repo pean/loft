@@ -13,6 +13,7 @@ interface Props {
   onTrash: () => void;
   onMove: () => void;
   onStar: () => void;
+  onSnooze: () => void;
   onUnread: () => void;
   onUndo: () => void;
   onReply: () => void;
@@ -42,6 +43,10 @@ export function Toolbar({ current, conversation, which, sender, imagesAllowed, .
       <button className="iconbtn" data-tip={`${current?.starred ? "Unstar" : "Star"}${which} (s)`} aria-label="Star"
         aria-disabled={!current} aria-pressed={current?.starred ?? undefined} onClick={on.onStar}>
         <Icon name="star" color="var(--yellow)" fill={current?.starred ? "var(--yellow)" : "none"} />
+      </button>
+      <button className="iconbtn" data-tip={`Snooze${which} (z)`} aria-label="Snooze" aria-disabled={!current}
+        onClick={on.onSnooze}>
+        <Icon name="clock" color="var(--sky)" />
       </button>
       <button className="iconbtn" data-tip={`Mark${which} ${current?.unread ? "read" : "unread"} (u)`} aria-label="Read or unread"
         aria-disabled={!current} onClick={on.onUnread}>

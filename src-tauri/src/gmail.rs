@@ -31,6 +31,16 @@ pub struct ThreadSummary {
     pub draft: bool,
     /// Some message is still in the inbox.
     pub inbox: bool,
+    /// Set on the rows of the Snoozed mailbox.
+    pub snoozed: Option<Snoozed>,
+}
+
+/// What hides a conversation until later: the label that holds it, and when
+/// it comes back (`YYYY-MM-DDTHH:MM`, local time).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Snoozed {
+    pub label: String,
+    pub until: String,
 }
 
 /// A thread's metadata: what the list needs, never bodies. Kept on disk by
@@ -130,6 +140,7 @@ pub fn summarize(account: &str, t: &Thread) -> Option<ThreadSummary> {
         starred: sent.iter().any(|m| m.has("STARRED")),
         draft: t.messages.iter().any(|m| m.has("DRAFT")),
         inbox: t.messages.iter().any(|m| m.has("INBOX")),
+        snoozed: None,
     })
 }
 
@@ -704,6 +715,16 @@ pub async fn create_label(
     })
 }
 
+/// Deletes a label of your own. Mail that has it just loses it.
+pub async fn delete_label(http: &reqwest::Client, token: &str, id: &str) -> Result<(), ApiError> {
+    if !is_label_id(id) {
+        return Err(ApiError::Other(format!("not a Gmail label id: {id:?}")));
+    }
+    send(http.delete(format!("{API}/labels/{id}")).bearer_auth(token))
+        .await
+        .map(|_| ())
+}
+
 /// Moves a thread to the trash, or back out of it.
 pub async fn trash(
     http: &reqwest::Client,
@@ -814,6 +835,7 @@ mod tests {
             starred: false,
             draft: false,
             inbox: true,
+            snoozed: None,
         };
         let m = merge(vec![mk("a", 1), mk("b", 3), mk("c", 2)]);
         assert_eq!(

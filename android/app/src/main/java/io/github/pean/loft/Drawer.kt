@@ -70,6 +70,7 @@ private object MailboxIcons {
             "DRAFT" -> Drafts
             "SENT" -> Sent
             STARRED -> TriageIcons.Star
+            SNOOZED -> TriageIcons.Clock
             ARCHIVE -> TriageIcons.Archive
             TRASH -> TriageIcons.Delete
             else -> TriageIcons.Label
@@ -218,6 +219,7 @@ fun DrawerContent(
                 }
                 Entry(AllInboxes, 56.dp, 0.dp, unread.values.sum())
                 Entry(AllStarred, 56.dp, 0.dp, tint = StarYellow)
+                Entry(AllSnoozed, 56.dp, 0.dp, tint = SnoozeSky)
                 Spacer(Modifier.height(12.dp))
                 sections(accounts).forEach { s ->
                     if (s.group.isEmpty()) {
@@ -247,6 +249,7 @@ fun DrawerContent(
                             if (s.accounts.size > 1) {
                                 Entry(groupInbox(s.group), 48.dp, 28.dp, s.accounts.sumOf { unread[it.email] ?: 0 })
                                 Entry(groupStarred(s.group), 48.dp, 28.dp, tint = StarYellow)
+                                Entry(groupSnoozed(s.group), 48.dp, 28.dp, tint = SnoozeSky)
                             }
                             s.accounts.forEach { key(it.email) { AccountSection(it, 12.dp) } }
                         }

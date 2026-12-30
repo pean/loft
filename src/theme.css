@@ -196,6 +196,12 @@ iframe.html { display: block; width: calc(100% - 32px); margin: 0 16px 16px; hei
 .picker [role="option"] { width: 100%; display: block; text-align: left; border: 0; background: transparent; padding: 7px 10px; border-radius: 6px; }
 .picker [role="option"].on { background: var(--surface0); color: var(--blue); }
 .picker p { margin: 8px 10px; }
+.picker.snooze { width: 340px; outline: none; }
+.picker.snooze .picker-title { margin: 12px 14px 4px; font-size: 13px; color: var(--subtext0); }
+.picker.snooze [role="option"] { display: flex; justify-content: space-between; gap: 12px; }
+.picker.snooze .snooze-date { display: flex; align-items: center; gap: 12px; padding: 6px 14px 14px; }
+.picker.snooze .snooze-date input { width: auto; border: 1px solid var(--surface1); border-radius: 6px; padding: 6px 8px; }
+.row .date.snoozed { color: var(--sky); }
 .cheat { width: 760px; max-height: 76vh; overflow-y: auto; background: var(--mantle); border: 1px solid var(--surface1); border-radius: 10px; padding: 20px 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 32px; box-shadow: 0 12px 40px rgb(0 0 0 / .5); }
 .cheat h3 { margin: 8px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--mauve); }
 .cheat-row { display: flex; gap: 12px; padding: 3px 0; }

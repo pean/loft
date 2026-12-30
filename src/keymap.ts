@@ -13,12 +13,12 @@ export interface Actions {
   back: () => void;
   left: () => void;
   right: () => void;
-  fold: (how: "toggle" | "open" | "close") => void;
-  foldAll: (open: boolean) => void;
   allInboxes: () => void;
   allStarred: () => void;
+  allSnoozed: () => void;
   groupInbox: () => void;
   groupStarred: () => void;
+  groupSnoozed: () => void;
   accountInbox: (n: number) => void;
   goToLabel: () => void;
   scrollDown: () => void;
@@ -35,6 +35,7 @@ export interface Actions {
   moveByKey: (k: string) => void;
   repeat: () => void;
   star: () => void;
+  snooze: () => void;
   unread: () => void;
   mark: () => void;
   markSender: () => void;
@@ -61,14 +62,6 @@ export function bindKeys(target: Window, a: Actions, labelKeys: string[], blocke
   // tinykeys runs only the first binding that matches, so sequences (M r)
   // come before the single keys they end with (r).
   const bindings: Record<string, (e: KeyboardEvent) => void> = {};
-  // vim folds, for messages and the sidebar; first, or M's sequences would swallow zM
-  Object.assign(bindings, {
-    "z a": run(() => a.fold("toggle")),
-    "z o": run(() => a.fold("open")),
-    "z c": run(() => a.fold("close")),
-    "z Shift+r": run(() => a.foldAll(true)),
-    "z Shift+m": run(() => a.foldAll(false)),
-  });
   for (const k of labelKeys) bindings[labelBinding(k)] = run(() => a.moveByKey(k));
   Object.assign(bindings, {
     j: run(a.next),
@@ -85,6 +78,8 @@ export function bindKeys(target: Window, a: Actions, labelKeys: string[], blocke
     "g s": run(a.allStarred),
     "g Shift+i": run(a.groupInbox),
     "g Shift+s": run(a.groupStarred),
+    "g z": run(a.allSnoozed),
+    "g Shift+z": run(a.groupSnoozed),
     "g 1": run(() => a.accountInbox(0)),
     "g 2": run(() => a.accountInbox(1)),
     "g 3": run(() => a.accountInbox(2)),
@@ -104,6 +99,7 @@ export function bindKeys(target: Window, a: Actions, labelKeys: string[], blocke
     m: run(a.move),
     ".": run(a.repeat),
     s: run(a.star),
+    z: run(a.snooze),
     u: run(a.unread),
     x: run(a.mark),
     // Shift is optional: * is Shift-8 here, Shift-' on Swedish keyboards

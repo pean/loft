@@ -206,6 +206,18 @@ pub async fn search(
     Ok(gmail::merge(rows))
 }
 
+/// The newest conversations with a label, whether or not loft follows it.
+/// Known threads that haven't changed cost nothing beyond the list.
+pub async fn labeled(
+    http: &reqwest::Client,
+    token: &str,
+    st: &mut AccountState,
+    label: &str,
+) -> Result<Vec<Thread>, ApiError> {
+    let refs = gmail::thread_refs(http, token, label).await?;
+    track(http, token, st, refs).await
+}
+
 /// The newest archived conversations. The search matches single messages, so
 /// one that came back to the inbox with a new message is left out here.
 pub async fn archive(
@@ -235,6 +247,16 @@ async fn find(
     limit: usize,
 ) -> Result<Vec<Thread>, ApiError> {
     let refs = gmail::search_refs(http, token, query, limit).await?;
+    track(http, token, st, refs).await
+}
+
+/// The threads of `refs`, fetching those whose historyId loft doesn't have.
+async fn track(
+    http: &reqwest::Client,
+    token: &str,
+    st: &mut AccountState,
+    refs: Vec<gmail::ThreadRef>,
+) -> Result<Vec<Thread>, ApiError> {
     let mut missing = Vec::new();
     for r in &refs {
         let known = st.threads.get(&r.id).or_else(|| st.found.get(&r.id));

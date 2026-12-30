@@ -34,6 +34,14 @@ class FlyoverTest {
     }
 
     @Test
+    fun snoozingGoesOnAndIsInTheSummary() {
+        val done = run.after(Outcome.SNOOZED).after(Outcome.ARCHIVED).after(Outcome.SKIPPED)
+        assertEquals("Archived 1, snoozed 1, skipped 1", done.summary())
+        // a snoozed conversation is out of the inbox, so Previous doesn't go back to it
+        assertNull(run.after(Outcome.SNOOZED).previousAt)
+    }
+
+    @Test
     fun finishesAfterTheLast() {
         val done = run.after(Outcome.ARCHIVED).after(Outcome.DELETED).after(Outcome.SKIPPED)
         assertTrue(done.finished)

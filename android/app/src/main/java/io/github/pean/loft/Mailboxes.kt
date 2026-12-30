@@ -30,6 +30,8 @@ data class InboxState(
     /** There are more conversations than these. */
     val more: Boolean = false,
     val error: String? = null,
+    /** In Snoozed: what holds each conversation back, by account/id. */
+    val snoozes: Map<String, SnoozeInfo> = emptyMap(),
 )
 
 /** Where the inboxes are in their sync with Gmail. */
@@ -46,6 +48,7 @@ class Mailboxes(
     private val tokens: Tokens,
     private val outbox: Outbox,
     private val bodies: Bodies,
+    private val snoozes: Snoozes,
     /** Runs first in each sync: what is queued or being written goes to Gmail before the inboxes are read. */
     private val beforeSync: suspend () -> Unit,
 ) {
@@ -71,6 +74,7 @@ class Mailboxes(
                     synced = list.loaded,
                     more = list.more,
                     error = list.error,
+                    snoozes = list.snoozes,
                 )
             } else {
                 val account = place.mailbox.account
@@ -135,6 +139,7 @@ class Mailboxes(
         val only = if (at.search != null) at.search.account else at.mailbox.account
         val max = if (at.search != null || only == null) WIDE_PAGE else MAILBOX_PAGE
         val old = live.value[at]?.rows.orEmpty()
+        val oldSnoozes = live.value[at]?.snoozes.orEmpty()
         // Conversations that haven't changed since loft last saw them cost nothing more.
         val seen = (dao.threadList() + live.value.values.flatMap { it.rows }).associateBy { it.key }
         val group = if (at.search == null) at.mailbox.group else null
@@ -148,22 +153,31 @@ class Mailboxes(
                     val rows = known + gmail.threads(token, a.email, missing)
                     // The search for archived mail matches single messages, so one that came back with a new message is left out.
                     val archive = at.search == null && at.mailbox.label == ARCHIVE
-                    Live(if (archive) rows.filter { !it.inbox } else rows, more = page.more)
+                    val held = page.stubs.mapNotNull { s -> s.snooze?.let { a.email + "/" + s.id to it } }.toMap()
+                    Live(if (archive) rows.filter { !it.inbox } else rows, more = page.more, snoozes = held)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     // An account that failed keeps the rows it had.
-                    Live(old.filter { it.account == a.email }, error = "${a.name}: ${e.message}")
+                    Live(old.filter { it.account == a.email }, error = "${a.name}: ${e.message}", snoozes = oldSnoozes.filterKeys { it.startsWith(a.email + "/") })
                 }
             }
         }.awaitAll()
+        val held = parts.flatMap { it.snoozes.entries }.associate { it.key to it.value }
+        val rows = parts.flatMap { it.rows }
         Live(
-            rows = parts.flatMap { it.rows }.sortedByDescending { it.dateMs },
+            // Snoozed comes in the order it comes back; the rest newest first.
+            rows = if (at.search == null && at.mailbox.label == SNOOZED) rows.sortedWith(compareBy<ThreadRow> { held[it.key]?.until }.thenByDescending { it.dateMs })
+            else rows.sortedByDescending { it.dateMs },
             loaded = true,
             more = parts.any { it.more },
             error = parts.firstNotNullOfOrNull { it.error },
+            snoozes = held,
         )
     }
+
+    /** What holds [key] back, in the Snoozed list on screen. */
+    fun snoozeOf(key: String): SnoozeInfo? = live.value[place.value]?.snoozes?.get(key)
 
     /** What the lists read from Gmail hold now, to put back on Undo. */
     fun snapshot(): Map<Place, List<ThreadRow>> = live.value.mapValues { it.value.rows }
@@ -211,6 +225,14 @@ class Mailboxes(
 
     private suspend fun syncAccount(a: AccountRow) {
         val token = tokens.get(a.email)
+        // What is snoozed and due comes back first, so that it is in what is read next.
+        try {
+            snoozes.wake(a.email, token)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The inbox is read all the same; the next check tries again.
+        }
         val stubs = gmail.inbox(token)
         val known = dao.known(a.email).associate { it.id to it.historyId }
         // Conversations with actions on their way stay as the phone has them.

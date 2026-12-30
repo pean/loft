@@ -7,15 +7,17 @@ import { useStatus } from "./useStatus";
 import { useComposer } from "./useComposer";
 import { SCROLL_STEP, useConversation } from "./useConversation";
 import { groupColors } from "./format";
-import { ARCHIVE, findLabel, groupByOp, INBOX_LABEL, inverse, key, moveOp, inScope, selectAfterRemove, visible, type Op } from "./inbox";
+import { ARCHIVE, findLabel, groupByOp, INBOX_LABEL, inverse, key, moveOp, inScope, selectAfterRemove, SNOOZED, visible, type Op } from "./inbox";
+import { choices, describe as untilText, stamp, type When } from "./snooze";
 import { bindKeys } from "./keymap";
-import { ALL_STARRED, groupInbox, groupStarred, isStarredBox, Sidebar, type Mailbox, type SidebarKeys } from "./components/Sidebar";
+import { ALL_SNOOZED, ALL_STARRED, groupInbox, groupSnoozed, groupStarred, isSnoozedBox, isStarredBox, Sidebar, type Mailbox, type SidebarKeys } from "./components/Sidebar";
 import { ThreadList } from "./components/ThreadList";
 import { Status, type ErrorLine } from "./components/Status";
 import { Reader } from "./components/Reader";
 import { Tooltip } from "./components/Tooltip";
 import { Picker, type Pick as PickResult } from "./components/Picker";
 import { CheatSheet } from "./components/CheatSheet";
+import { SnoozePicker } from "./components/SnoozePicker";
 import { Composer } from "./components/Composer";
 import { TitleBar } from "./components/TitleBar";
 import { Toolbar } from "./components/Toolbar";
@@ -31,11 +33,13 @@ type Action =
   | { kind: "trash" }
   | { kind: "move"; label: string }
   | { kind: "star"; on: boolean }
+  | { kind: "snooze"; when: When; /** For a picked date: where it comes back, `YYYY-MM-DDTHH:MM`. */ at?: string }
   | { kind: "unread"; on: boolean };
 
 type PickerState =
   | { mode: "move"; account: string; targets: Thread[] }
-  | { mode: "go"; account: string };
+  | { mode: "go"; account: string }
+  | { mode: "snooze"; targets: Thread[] };
 
 /** Rows moved by Ctrl-d / Ctrl-u. */
 const HALF_PAGE = 8;
@@ -121,10 +125,12 @@ export function App() {
   const accounts = useMemo(() => new Map((view?.accounts ?? []).map((a) => [a.email, a] as [string, Account])), [view]);
   const colors = useMemo(() => groupColors((view?.accounts ?? []).map((a) => a.group)), [view]);
   const all = inbox.data?.threads ?? [];
+  // Snoozed has no Gmail label to list: its own query, for all accounts, narrowed here.
+  const snoozedBox = isSnoozedBox(mailbox);
   const labelView = useQuery({
     queryKey: ["label", mailbox?.account, mailbox?.label?.id],
     queryFn: () => api.labelThreads(mailbox!.account!, mailbox!.label!.id),
-    enabled: !!mailbox?.account && !!mailbox.label,
+    enabled: !!mailbox?.account && !!mailbox.label && !snoozedBox,
     retry: false,
     refetchInterval: pollMs,
   });
@@ -142,7 +148,14 @@ export function App() {
     retry: false,
     refetchInterval: pollMs,
   });
-  const mailboxView = allStarred ? starredView : labelView;
+  const snoozedView = useQuery({
+    queryKey: ["snoozed"],
+    queryFn: api.snoozed,
+    enabled: snoozedBox,
+    retry: false,
+    refetchInterval: pollMs,
+  });
+  const mailboxView = allStarred ? starredView : snoozedBox ? snoozedView : labelView;
   const searchKey: QueryKey = ["search", search?.account ?? "", search?.query ?? ""];
   const searchView = useQuery({
     queryKey: searchKey,
@@ -151,10 +164,11 @@ export function App() {
     retry: false,
     staleTime: 60 * 1000,
   });
-  const viewKey: QueryKey = search ? searchKey : allStarred ? ["starred"] : mailbox?.label ? ["label", mailbox.account, mailbox.label.id] : ["inbox"];
+  const viewKey: QueryKey = search ? searchKey : allStarred ? ["starred"] : snoozedBox ? ["snoozed"] : mailbox?.label ? ["label", mailbox.account, mailbox.label.id] : ["inbox"];
   const threads = search
     ? (searchView.data?.threads ?? [])
     : allStarred ? inScope(starredView.data?.threads ?? [], scope)
+    : snoozedBox ? visible(inScope(snoozedView.data?.threads ?? [], scope), mailbox?.account ?? null)
     : mailbox?.label ? (labelView.data ?? []) : inScope(visible(all, mailbox?.account ?? null), scope);
 
   // Each signed-in account's own labels, for the sidebar, m and M.
@@ -209,6 +223,7 @@ export function App() {
     if (targets.length === 0) return;
     await qc.cancelQueries({ queryKey: ["inbox"] });
     await qc.cancelQueries({ queryKey: ["starred"] });
+    await qc.cancelQueries({ queryKey: ["snoozed"] });
     await qc.cancelQueries({ queryKey: ["label"] });
     await qc.cancelQueries({ queryKey: ["search"] });
     const { threads, selected, viewKey } = latest.current;
@@ -233,6 +248,8 @@ export function App() {
     }
     try {
       await sendParts(parts, false);
+      // a conversation just snoozed or woken changes what Snoozed shows
+      void qc.invalidateQueries({ queryKey: ["snoozed"] });
     } catch (e) {
       for (const p of parts) revertLocal(qc, p.targets, p.op, p.removed);
       undoStack.current = undoStack.current.filter((u) => u !== entry);
@@ -270,6 +287,8 @@ export function App() {
 
   /** The label the list on screen shows; none for a search. */
   const viewLabel = () => (latest.current.search ? "" : latest.current.mailbox?.label?.id ?? "INBOX");
+  /** Archiving from Snoozed ends the snooze too. */
+  const archiveOp = (): Op => ({ kind: "labels", add: [], remove: viewLabel() === SNOOZED ? ["INBOX", SNOOZED] : ["INBOX"] });
   /** Archiving in Archive or the trash, or deleting in the trash, does nothing: say so. */
   function already(where: string): boolean {
     const at = viewLabel();
@@ -278,7 +297,6 @@ export function App() {
     notify(`Already in ${place}. Move it out with m`);
     return true;
   }
-  const archiveOp: Op = { kind: "labels", add: [], remove: ["INBOX"] };
 
   /** Does a triage action on the targets, and remembers it for `.`. */
   function triage(a: Action, ts = targets()) {
@@ -286,7 +304,7 @@ export function App() {
     switch (a.kind) {
       case "archive":
         if (already(ARCHIVE)) return;
-        perform(ts, archiveOp, "Archived");
+        perform(ts, archiveOp(), "Archived");
         break;
       case "trash":
         if (already("TRASH")) return;
@@ -305,6 +323,9 @@ export function App() {
         perform(ts, moveOp(label.id, viewLabel()), `Moved to ${label.name}:`);
         break;
       }
+      case "snooze":
+        void snooze(ts, a);
+        break;
       case "star":
         perform(ts, { kind: "labels", add: a.on ? ["STARRED"] : [], remove: a.on ? [] : ["STARRED"] }, a.on ? "Starred" : "Unstarred");
         break;
@@ -316,6 +337,30 @@ export function App() {
       }
     }
     lastAction.current = a;
+  }
+  /** Snoozes the targets: each account's label for the time, then the change like any other. */
+  async function snooze(ts: Thread[], a: Extract<Action, { kind: "snooze" }>) {
+    const at = a.at ?? stamp(choices().find((c) => c.id === a.when)?.at ?? new Date(NaN));
+    if (at.includes("NaN")) {
+      notify("That snooze time is not available today");
+      return;
+    }
+    lastAction.current = { ...a, at: a.when === "date" ? at : undefined };
+    for (const account of new Set(ts.map((t) => t.account))) {
+      let label: Label;
+      try {
+        label = await api.snoozeLabel(account, at);
+      } catch (e) {
+        fail(`snooze:${account}`, `Couldn't snooze in ${accounts.get(account)?.name ?? account}: ${e}`);
+        continue;
+      }
+      const mine = ts.filter((t) => t.account === account);
+      void perform(mine, { kind: "labels", add: [label.id], remove: ["INBOX", SNOOZED] }, `Snoozed until ${untilText(at)}:`);
+    }
+  }
+  function openSnoozePicker() {
+    const ts = targets();
+    if (ts.length) setPicker({ mode: "snooze", targets: ts });
   }
   /** `*`: marks every conversation in view from the selected one's sender, or unmarks them. */
   function markSender() {
@@ -336,6 +381,10 @@ export function App() {
   }
   function repeat() {
     if (lastAction.current) triage(lastAction.current);
+  }
+  function onSnoozePick(pk: Extract<PickerState, { mode: "snooze" }>, when: When, at: Date) {
+    setPicker(null);
+    void snooze(pk.targets, { kind: "snooze", when, at: when === "date" ? stamp(at) : undefined });
   }
   function toggleStar() {
     const ts = targets();
@@ -382,7 +431,7 @@ export function App() {
   async function onPick(p: PickResult<Label>) {
     const pk = picker;
     setPicker(null);
-    if (!pk) return;
+    if (!pk || pk.mode === "snooze") return;
     let label: Label;
     if ("create" in p) {
       try {
@@ -464,6 +513,7 @@ export function App() {
     const { search, mailbox } = latest.current;
     if (search) void searchView.refetch();
     else if (isStarredBox(mailbox)) void starredView.refetch();
+    else if (isSnoozedBox(mailbox)) void snoozedView.refetch();
     else if (mailbox?.label) void labelView.refetch();
     else void inbox.refetch();
     void qc.invalidateQueries({ queryKey: ["labels"] });
@@ -584,10 +634,8 @@ export function App() {
             // in Drafts, l goes straight to writing
             if (current.draft && mailbox?.label?.id === "DRAFT") void continueDraft();
             else setReading(true);
-          }
+          } else if (pane === "reader") reader.foldFocused();
         },
-        fold: (how) => (inSidebar() ? sidebarKeys.current?.fold(how) : reader.fold(how)),
-        foldAll: (open) => (inSidebar() ? sidebarKeys.current?.foldAll(open) : reader.foldAll(open)),
         search: () => {
           setReading(false);
           searchRef.current?.focus();
@@ -595,8 +643,10 @@ export function App() {
         },
         allInboxes: () => setMailbox(null),
         allStarred: () => setMailbox(ALL_STARRED),
+        allSnoozed: () => setMailbox(ALL_SNOOZED),
         groupInbox: () => goToGroup(groupInbox),
         groupStarred: () => goToGroup(groupStarred),
+        groupSnoozed: () => goToGroup(groupSnoozed),
         accountInbox: (n) => {
           const a = latest.current.view?.accounts[n];
           if (a) setMailbox({ account: a.email });
@@ -623,6 +673,7 @@ export function App() {
         moveByKey: (k) => moveByKey(k),
         repeat: () => repeat(),
         star: () => toggleStar(),
+        snooze: () => openSnoozePicker(),
         unread: () => toggleUnread(),
         mark: () => {
           const { current } = latest.current;
@@ -692,6 +743,9 @@ export function App() {
   for (const p of search ? (searchView.data?.problems ?? []) : []) {
     errors.push({ id: `search:${p.account}`, text: `Search in ${accounts.get(p.account)?.name ?? p.account}: ${p.message}` });
   }
+  for (const p of snoozedBox && !search ? (snoozedView.data?.problems ?? []).filter((p) => !scope || scope.has(p.account)) : []) {
+    errors.push({ id: `snoozed:${p.account}`, text: `Snoozed in ${accounts.get(p.account)?.name ?? p.account}: ${p.message}` });
+  }
   for (const p of allStarred && !search ? (starredView.data?.problems ?? []).filter((p) => !scope || scope.has(p.account)) : []) {
     errors.push({ id: `starred:${p.account}`, text: `Starred in ${accounts.get(p.account)?.name ?? p.account}: ${p.message}` });
   }
@@ -756,7 +810,7 @@ export function App() {
             ) : (<>
             <Toolbar current={current} conversation={conversation} which={which} sender={focusedSender} imagesAllowed={imagesAllowed}
               onArchive={() => triage({ kind: "archive" })} onTrash={() => triage({ kind: "trash" })} onMove={openMovePicker}
-              onStar={toggleStar} onUnread={toggleUnread} onUndo={undo}
+              onStar={toggleStar} onSnooze={openSnoozePicker} onUnread={toggleUnread} onUndo={undo}
               onReply={() => composeReply()} onForward={() => composeReply(undefined, true)}
               onImages={toggleImages} onDownloadAll={() => conversation && downloadAll(conversation)} onOpenInGmail={openInGmail} />
             {current ? (
@@ -787,7 +841,10 @@ export function App() {
           </div>
         </div>
       )}
-      {picker && (
+      {picker?.mode === "snooze" && (
+        <SnoozePicker title={`Snooze ${describe(picker.targets)} until`} onPick={(w, at) => onSnoozePick(picker, w, at)} onClose={() => setPicker(null)} />
+      )}
+      {picker && picker.mode !== "snooze" && (
         <Picker<Label> title={picker.mode === "move" ? `Move to label in ${accounts.get(picker.account)?.name ?? picker.account}` : `Go to a label in ${accounts.get(picker.account)?.name ?? picker.account}`}
           items={picker.mode === "move" ? [INBOX_LABEL, ...(labels.get(picker.account) ?? [])] : labels.get(picker.account) ?? []} allowCreate={picker.mode === "move"} onPick={onPick} onClose={() => setPicker(null)} />
       )}

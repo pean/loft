@@ -1,12 +1,13 @@
 import { useImperativeHandle, useState, type Ref } from "react";
 import { api, type Account, type Label } from "../api";
 import { grouped } from "../format";
-import { ARCHIVE } from "../inbox";
+import { ARCHIVE, SNOOZED } from "../inbox";
 import { Icon } from "./Icon";
 
 /** Gmail's own mailboxes, per account, under its inbox. */
 const SPECIAL = [
   { id: "STARRED", name: "Starred", icon: "star", color: "var(--yellow)" },
+  { id: SNOOZED, name: "Snoozed", icon: "clock", color: "var(--sky)" },
   { id: "DRAFT", name: "Drafts", icon: "pen", color: "var(--peach)" },
   { id: "SENT", name: "Sent", icon: "send", color: "var(--green)" },
   { id: ARCHIVE, name: "Archive", icon: "archive", color: "var(--teal)" },
@@ -29,28 +30,28 @@ export const groupInbox = (group: string): Mailbox => ({ account: null, group })
 export const groupStarred = (group: string): Mailbox => ({ account: null, group, label: { id: "STARRED", name: `${group} starred` } });
 /** The mailbox lists starred conversations from several accounts. */
 export const isStarredBox = (m: Mailbox) => m !== null && m.account === null && m.label?.id === "STARRED";
+export const ALL_SNOOZED: Mailbox = { account: null, label: { id: SNOOZED, name: "All snoozed" } };
+export const groupSnoozed = (group: string): Mailbox => ({ account: null, group, label: { id: SNOOZED, name: `${group} snoozed` } });
+/** Any snoozed mailbox: all of them, a group's or one account's. Gmail has no label for them, so they list differently. */
+export const isSnoozedBox = (m: Mailbox) => m !== null && m.label?.id === SNOOZED;
 /** A group's mailboxes need two accounts to be worth a line of their own. */
 const hasGroupBoxes = (as: Account[]) => as.filter((a) => a.signedIn).length > 1;
 
 /** One line of the sidebar as the keys see it, in screen order. */
 interface Row {
   id: string;
-  /** Opens a mailbox; or folds the section `fold`; or signs in `signIn`. */
+  /** Opens a mailbox; or folds or unfolds the section `fold`; or signs in `signIn`. */
   mailbox?: Mailbox;
   fold?: string;
   signIn?: string;
-  /** The sections it sits in, outermost first. */
-  parents: string[];
 }
 
 /** What the keys do in the sidebar while it's the active pane. */
 export interface SidebarKeys {
   move: (d: number) => void;
   jump: (i: number) => void;
-  /** Opens the mailbox under the cursor (or signs in); true when it chose one. */
+  /** Opens the mailbox under the cursor (or folds the section, or signs in); true when it chose a mailbox. */
   open: () => boolean;
-  fold: (how: "toggle" | "open" | "close") => void;
-  foldAll: (open: boolean) => void;
   /** Puts the cursor on the open mailbox. */
   reset: () => void;
 }
@@ -75,53 +76,46 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
 }) {
   // Folded sections, by "g:<group>", "a:<email>" and "l:<email>". Kept across launches.
   const [folded, setFolded] = useState<Set<string>>(() => new Set(initialFolded));
-  const setFolds = (change: (n: Set<string>) => void) =>
+  const toggle = (k: string) =>
     setFolded((f) => {
       const n = new Set(f);
-      change(n);
+      if (!n.delete(k)) n.add(k);
       api.setFolded([...n]).catch(() => {}); // only costs the folds next launch
       return n;
-    });
-  const toggle = (k: string) =>
-    setFolds((n) => {
-      if (!n.delete(k)) n.add(k);
     });
 
   // Every row in screen order, folded sections left out, like the render below.
   const rows: Row[] = [
-    { id: "all", mailbox: null, parents: [] },
-    { id: mailboxId(ALL_STARRED), mailbox: ALL_STARRED, parents: [] },
+    { id: "all", mailbox: null },
+    { id: mailboxId(ALL_STARRED), mailbox: ALL_STARRED },
+    { id: mailboxId(ALL_SNOOZED), mailbox: ALL_SNOOZED },
   ];
-  const sections: string[] = [];
   for (const { group, accounts: as } of grouped(accounts)) {
     const g = `g:${group}`;
-    sections.push(g);
-    rows.push({ id: g, fold: g, parents: [] });
+    rows.push({ id: g, fold: g });
     if (folded.has(g)) continue;
     if (hasGroupBoxes(as)) {
-      for (const m of [groupInbox(group), groupStarred(group)]) rows.push({ id: mailboxId(m), mailbox: m, parents: [g] });
+      for (const m of [groupInbox(group), groupStarred(group), groupSnoozed(group)]) rows.push({ id: mailboxId(m), mailbox: m });
     }
     for (const a of as) {
       const ak = `a:${a.email}`;
-      sections.push(ak);
-      rows.push({ id: ak, fold: ak, parents: [g] });
+      rows.push({ id: ak, fold: ak });
       if (folded.has(ak)) continue;
       if (!a.signedIn) {
-        rows.push({ id: `s:${a.email}`, signIn: a.email, parents: [g, ak] });
+        rows.push({ id: `s:${a.email}`, signIn: a.email });
         continue;
       }
       for (const m of [{ account: a.email }, ...SPECIAL.map((l) => ({ account: a.email, label: l as Label }))]) {
-        rows.push({ id: mailboxId(m), mailbox: m, parents: [g, ak] });
+        rows.push({ id: mailboxId(m), mailbox: m });
       }
       const ls = labels.get(a.email) ?? [];
       if (ls.length === 0) continue;
       const lk = `l:${a.email}`;
-      sections.push(lk);
-      rows.push({ id: lk, fold: lk, parents: [g, ak] });
+      rows.push({ id: lk, fold: lk });
       if (folded.has(lk)) continue;
       for (const l of ls) {
         const m = { account: a.email, label: l };
-        rows.push({ id: mailboxId(m), mailbox: m, parents: [g, ak, lk] });
+        rows.push({ id: mailboxId(m), mailbox: m });
       }
     }
   }
@@ -138,27 +132,10 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
     jump: (i) => cursorAt(i < 0 ? rows.length - 1 : i),
     open: () => {
       if (row.signIn) onSignIn(row.signIn);
+      if (row.fold) toggle(row.fold);
       if (row.fold || row.signIn) return false;
       onSelect(row.mailbox ?? null);
       return true;
-    },
-    fold: (how) => {
-      // on a section's own line it folds that; elsewhere the section it's in
-      const k = row.fold ?? row.parents.at(-1);
-      if (!k) return;
-      const isOpen = !folded.has(k);
-      if (how === "open" ? isOpen : how === "close" ? !isOpen : false) return;
-      toggle(k);
-      if (isOpen) setCursorId(k);
-    },
-    foldAll: (open) => {
-      setFolds((n) => {
-        for (const k of sections) {
-          if (open) n.delete(k);
-          else n.add(k);
-        }
-      });
-      if (!open) setCursorId(row.parents[0] ?? row.id);
     },
     reset: () => setCursorId(mailboxId(mailbox)),
   }));
@@ -199,6 +176,11 @@ export function Sidebar({ accounts, colors, counts, total, labels, mailbox, onSe
                   onClick={() => onSelect(groupStarred(group))} data-tip={`Every ${group} account's starred conversations in one list (gS)`}>
                   <Icon name="star" size={13} color="var(--yellow)" />
                   <span style={{ flex: 1 }}>Starred</span>
+                </button>
+                <button className={`side-item${mailboxId(mailbox) === mailboxId(groupSnoozed(group)) ? " active" : ""}${cur(mailboxId(groupSnoozed(group)))}`}
+                  onClick={() => onSelect(groupSnoozed(group))} data-tip={`Everything snoozed in ${group}'s accounts (gZ)`}>
+                  <Icon name="clock" size={13} color="var(--sky)" />
+                  <span style={{ flex: 1 }}>Snoozed</span>
                 </button>
               </div>
             )}

@@ -54,7 +54,7 @@ export function Reader({ conversation, subject, chip, open, focused, imagesAllow
               <article key={m.id} ref={isFocused ? focusedRef : undefined}
                 className={`message${isFocused && reading ? " focused" : ""}`} onMouseDown={() => onFocus(i)}>
                 <button className="message-head" aria-expanded={isOpen} onClick={() => onToggle(m.id)}
-                  data-tip={isOpen ? "Collapse (za)" : "Expand (za)"}>
+                  data-tip={isOpen ? "Collapse (Enter)" : "Expand (Enter)"}>
                   <span className="avatar" aria-hidden="true">{m.from[0]?.toUpperCase()}</span>
                   <span className="who">
                     <span className={`name${m.unread ? " unread" : ""}`}>{m.from}</span>

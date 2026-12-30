@@ -3,10 +3,10 @@ package io.github.pean.loft
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** What happened to a conversation in a Flyover. */
-enum class Outcome { ARCHIVED, DELETED, MOVED, SKIPPED, OTHER }
+enum class Outcome { ARCHIVED, DELETED, MOVED, SNOOZED, SKIPPED, OTHER }
 
 /** The outcomes that take a conversation out of the inbox. */
-private val GONE = setOf(Outcome.ARCHIVED, Outcome.DELETED, Outcome.MOVED)
+private val GONE = setOf(Outcome.ARCHIVED, Outcome.DELETED, Outcome.MOVED, Outcome.SNOOZED)
 
 /**
  * A Flyover: the conversations that were in the inbox when it started, top to bottom, and how far it has come.
@@ -56,7 +56,7 @@ data class FlyoverRun(
 
     /** What the end screen says, like "Archived 5, deleted 2, skipped 1". */
     fun summary(): String {
-        val parts = listOf(Outcome.ARCHIVED to "archived", Outcome.DELETED to "deleted", Outcome.MOVED to "moved", Outcome.SKIPPED to "skipped")
+        val parts = listOf(Outcome.ARCHIVED to "archived", Outcome.DELETED to "deleted", Outcome.MOVED to "moved", Outcome.SNOOZED to "snoozed", Outcome.SKIPPED to "skipped")
             .mapNotNull { (o, word) -> count(o).takeIf { it > 0 }?.let { "$word $it" } }
         return if (parts.isEmpty()) "Nothing to go through" else parts.joinToString(", ").replaceFirstChar { it.uppercase() }
     }

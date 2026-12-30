@@ -45,15 +45,20 @@ export function inverse(op: Op): Op {
 /** loft's name for archived mail, which has no label in Gmail. */
 export const ARCHIVE = "ARCHIVE";
 
-/** Whether the op takes a conversation out of a list showing `label`. */
-export function removesFrom(op: Op, label: string): boolean {
+/** In an op's `remove`: the snooze label the conversation has, whichever it is. */
+export const SNOOZED = "SNOOZED";
+
+/** Whether the op takes the conversation `t` out of a list showing `label`. */
+export function removesFrom(op: Op, label: string, t?: Thread): boolean {
   if (op.kind === "trash") return label === "TRASH" ? op.back : !op.back;
+  if (label === SNOOZED) return !!t?.snoozed && op.remove.includes(t.snoozed.label);
   if (label === ARCHIVE) return op.add.includes("INBOX");
   return op.remove.includes(label);
 }
 
 /** Moving to a label from a list showing `view` ("" for a search): out of your own label or the trash, otherwise out of the inbox. */
 export function moveOp(to: string, view: string): Op {
+  if (view === SNOOZED) return { kind: "labels", add: [to], remove: [SNOOZED] };
   const from = ["", "STARRED", "DRAFT", "SENT", ARCHIVE].includes(view) ? "INBOX" : view;
   return { kind: "labels", add: [to], remove: from === to ? [] : [from] };
 }
@@ -67,8 +72,12 @@ export function applyFlags(t: Thread, op: Op): Thread {
 
 /** The op as it applies to one conversation: leaving the inbox means nothing for one that isn't in it, and undoing it must not put it there. */
 export function forThread(op: Op, t: Thread): Op {
-  if (op.kind !== "labels" || t.inbox || !op.remove.includes("INBOX")) return op;
-  return { ...op, remove: op.remove.filter((l) => l !== "INBOX") };
+  if (op.kind !== "labels") return op;
+  // SNOOZED stands for the snooze label this conversation has, if any
+  const own = t.snoozed?.label;
+  const drop = (l: string) => (l === "INBOX" && !t.inbox) || (l === SNOOZED && !own);
+  if (!op.remove.some((l) => drop(l) || l === SNOOZED)) return op;
+  return { ...op, remove: op.remove.filter((l) => !drop(l)).map((l) => (l === SNOOZED ? own! : l)) };
 }
 
 /** The targets in groups that the same op applies to. */

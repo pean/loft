@@ -5,6 +5,42 @@ releases or version numbers yet, so changes are grouped by the day they
 landed. The headings under a day follow
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2026-12-30
+
+### macOS
+
+#### Added
+
+- Snooze (`z`): hide a conversation until later today (in three hours),
+  tomorrow, this weekend, next week (all at 08:00), or a date you pick. It
+  comes back to the inbox, unread, with a notification, even with the window
+  closed. This weekend is left out from Friday and next week on Sunday, when
+  tomorrow is the same day. `.` repeats the last snooze and `U` undoes it.
+- Snoozed, under All starred and in each group and account (`gz` for all,
+  `gZ` for a group's): what is snoozed, soonest first, with when each comes
+  back. `z` there changes the time and moving to Inbox brings it back at once.
+  Snoozing is kept in Gmail as a label (`loft/snoozed/…`), so it works the
+  same on every device.
+
+#### Changed
+
+- Enter on a section in the sidebar, or on a message in a conversation, folds
+  or unfolds it. The vim fold keys (`za`, `zo`, `zc`, `zR`, `zM`) are gone, to
+  make room for `z`.
+
+### Android
+
+#### Added
+
+- Snooze, with the same choices as on the Mac: a button in the conversation and
+  the selection bar, and a swipe past three quarters of the row to the left.
+  It asks when in a sheet, like moving to a label. In a Flyover it goes on to the
+  next conversation. Snoozed mail comes back to the inbox, unread, with a
+  notification, at the next check: up to about 15 minutes late when loft is
+  closed.
+- Snoozed, under All starred and in each group and account: what is snoozed,
+  soonest first, with when each comes back. Moving to Inbox brings it back at once.
+
 ## 2026-12-26
 
 ### macOS
