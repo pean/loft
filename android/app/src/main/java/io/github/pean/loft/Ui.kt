@@ -92,6 +92,9 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
     }
     // The conversations the label sheet is for, when it is open.
     var moving by remember { mutableStateOf<List<ThreadRow>?>(null) }
+    // The ones the snooze sheet is for, when it is open.
+    var snoozing by remember { mutableStateOf<List<ThreadRow>?>(null) }
+    val busy by vm.triage.busy.collectAsStateWithLifecycle()
     // The marked conversations, as account/id keys, and the last one marked.
     var marked by rememberSaveable { mutableStateOf(setOf<String>()) }
     var lastMarked by remember { mutableStateOf<ThreadRow?>(null) }
@@ -132,10 +135,6 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
     val mailboxList = rememberSaveable(place.mailbox.account, place.mailbox.label, place.mailbox.group, saver = LazyListState.Saver) { LazyListState() }
     val foundList = rememberSaveable(place.search?.query, place.search?.account, saver = LazyListState.Saver) { LazyListState() }
     val list = if (place.search == null) mailboxList else foundList
-    fun toInbox(rows: List<ThreadRow>) {
-        val (kind, arg) = place.toInbox()
-        vm.triage.act(rows, kind, arg, "Moved to the inbox:")
-    }
     fun toggleStar(row: ThreadRow) {
         val on = !row.starred
         vm.triage.act(listOf(row), if (on) Kind.STAR else Kind.UNSTAR, verb = if (on) "Starred" else "Unstarred")
@@ -176,6 +175,7 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
         val account = state.accounts.firstOrNull { it.email == row.account }
         if (account != null) {
             MoveSheet(vm, state, moving, onClose = { moving = null }, onMoved = { if (run != null) vm.flyover.done(Outcome.MOVED, was.key) else vm.conversations.close() })
+            SnoozeSheetFor(vm, snoozing, onClose = { snoozing = null }, onSnoozed = { if (run != null) vm.flyover.done(Outcome.SNOOZED, was.key) else vm.conversations.close() })
             ConversationRoute(
                 vm, state, row, account,
                 // "3 of 87" only says something in a Flyover, where the list is a fixed run.
@@ -185,7 +185,8 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
                 snackbar = snackbar,
                 onMove = { moving = listOf(row) },
                 onStar = { toggleStar(row) },
-                onInbox = if (place.isFolder) ({ toInbox(listOf(row)) }) else null,
+                onSnooze = { snoozing = listOf(row) },
+                onInbox = if (place.isFolder) ({ vm.triage.toInbox(listOf(row)) }) else null,
             )
             return
         }
@@ -244,6 +245,7 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
         BackHandler(enabled = selecting) { marked = emptySet() }
         BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
         MoveSheet(vm, state, moving, onClose = { moving = null }, onMoved = { marked = emptySet() })
+        SnoozeSheetFor(vm, snoozing, onClose = { snoozing = null }, onSnoozed = { marked = emptySet() })
         fun mark(rows: List<ThreadRow>, on: Boolean) {
             val ks = rows.map { it.key }
             marked = if (on) (marked intersect keys) + ks else marked - ks.toSet()
@@ -275,10 +277,12 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
                                     Swipe.ARCHIVE -> vm.triage.act(listOf(row), Kind.ARCHIVE, verb = "Archived")
                                     Swipe.DELETE -> vm.triage.act(listOf(row), Kind.TRASH, verb = "Deleted")
                                     Swipe.MOVE -> moving = listOf(row)
-                                    Swipe.INBOX -> toInbox(listOf(row))
+                                    Swipe.INBOX -> vm.triage.toInbox(listOf(row))
                                     Swipe.STAR -> toggleStar(row)
+                                    Swipe.SNOOZE -> snoozing = listOf(row)
                                 }
                             },
+                            waits = { row -> row.key in busy || listOfNotNull(moving, snoozing).any { rows -> rows.any { it.key == row.key } } },
                             onClick = { row ->
                                 when {
                                     selecting -> mark(listOf(row), row.key !in marked)
@@ -311,9 +315,10 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
                             else moving = picked
                         },
                         onStar = { if (picked.all { it.starred }) triage(Kind.UNSTAR, "Unstarred") else triage(Kind.STAR, "Starred") },
+                        onSnooze = { snoozing = picked },
                         onUnread = { if (picked.all { it.unread }) triage(Kind.READ, "Marked read") else triage(Kind.UNREAD, "Marked unread") },
                         modifier = Modifier.align(Alignment.BottomCenter),
-                        onInbox = if (place.isFolder) ({ toInbox(picked); marked = emptySet() }) else null,
+                        onInbox = if (place.isFolder) ({ vm.triage.toInbox(picked); marked = emptySet() }) else null,
                     )
                 } else if (searching) {
                     SearchSheet(
@@ -373,6 +378,7 @@ private fun ConversationRoute(
     snackbar: SnackbarHostState,
     onMove: () -> Unit,
     onStar: () -> Unit,
+    onSnooze: () -> Unit,
     onInbox: (() -> Unit)?,
 ) {
     val conversation by vm.conversations.conversation.collectAsStateWithLifecycle()
@@ -402,6 +408,7 @@ private fun ConversationRoute(
         onDelete = if (state.place.canDelete) ({ closeAfter(Kind.TRASH, "Deleted", Outcome.DELETED) }) else null,
         onMove = onMove,
         onStar = onStar,
+        onSnooze = onSnooze,
         onUnread = { closeAfter(Kind.UNREAD, "Marked unread", Outcome.OTHER) },
         onInbox = onInbox?.let { toInbox -> { toInbox(); vm.conversations.close() } },
         onReply = { m -> vm.composer.start(replyDraft(row.account, row.id, row.subject, m, state.accounts.map { it.email })) },
@@ -428,6 +435,14 @@ private fun MoveSheet(vm: MainViewModel, state: InboxState, rows: List<ThreadRow
         onCreate = { vm.triage.createLabelAndMove(rows, it, onMoved); onClose() },
         onDismiss = onClose,
     )
+}
+
+/** The snooze sheet for [rows], on top of whichever screen is showing. */
+@Composable
+private fun SnoozeSheetFor(vm: MainViewModel, rows: List<ThreadRow>?, onClose: () -> Unit, onSnoozed: () -> Unit) {
+    if (rows.isNullOrEmpty()) return
+    val subtitle = if (rows.size == 1) "${rows[0].sender} · ${rows[0].subject}" else "${rows.size} conversations"
+    SnoozeSheet(subtitle, onPick = { until -> vm.triage.snooze(rows, until); onClose(); onSnoozed() }, onDismiss = onClose)
 }
 
 /** Mailboxes, search and compose, within reach of the thumb. */

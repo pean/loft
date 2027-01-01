@@ -59,6 +59,8 @@ internal fun ThreadList(
     selecting: Boolean,
     marked: Set<String>,
     onSwipe: (ThreadRow, Swipe) -> Unit,
+    /** Whether a swiped row is still waiting for its sheet, or for what was picked there. */
+    waits: (ThreadRow) -> Boolean,
     onClick: (ThreadRow) -> Unit,
     onLongClick: (ThreadRow) -> Unit,
 ) {
@@ -85,15 +87,17 @@ internal fun ThreadList(
                                 Swipe.ARCHIVE -> place.loses(Kind.ARCHIVE)
                                 Swipe.DELETE, Swipe.INBOX -> true
                                 Swipe.STAR -> row.starred && place.loses(Kind.UNSTAR)
-                                Swipe.MOVE -> false // it opens the label sheet first
+                                Swipe.MOVE, Swipe.SNOOZE -> false // they open their sheets first
                             }
                         },
                         onSwipe = { onSwipe(row, it) },
+                        waits = { waits(row) },
                         modifier = Modifier.animateItem(),
                     ) {
                         ThreadItem(
                             row,
                             account,
+                            snooze = state.snoozes[row.key],
                             marked = row.key in marked,
                             onClick = { onClick(row) },
                             onLongClick = { onLongClick(row) },
@@ -198,7 +202,7 @@ internal fun NothingInFlight(summary: String? = null) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ThreadItem(row: ThreadRow, account: AccountRow, marked: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun ThreadItem(row: ThreadRow, account: AccountRow, snooze: SnoozeInfo?, marked: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val weight = if (row.unread) FontWeight.Bold else FontWeight.Normal
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     // Tighter than Material's body text, so more conversations fit.
@@ -230,11 +234,12 @@ private fun ThreadItem(row: ThreadRow, account: AccountRow, marked: Boolean, onC
                     maxLines = 1,
                     style = text,
                 )
+                // In Snoozed, when it comes back is what matters, not when it came.
                 Text(
-                    listDate(row.dateMs),
+                    if (snooze != null) snoozeText(snooze.until) else listDate(row.dateMs),
                     fontSize = 12.sp,
                     fontWeight = weight,
-                    color = if (row.unread) MaterialTheme.colorScheme.primary else muted,
+                    color = if (snooze != null) SnoozeSky else if (row.unread) MaterialTheme.colorScheme.primary else muted,
                     style = text,
                 )
             }

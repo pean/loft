@@ -24,11 +24,14 @@ private val NOT_FOLDERS = setOf(INBOX, STARRED, "DRAFT", "SENT")
 
 val AllInboxes = Mailbox(null, INBOX, "All inboxes")
 val AllStarred = Mailbox(null, STARRED, "All starred")
+val AllSnoozed = Mailbox(null, SNOOZED, "All snoozed")
 
 /** A group's inbox and starred, over the accounts in it. */
 fun groupInbox(group: String) = Mailbox(null, INBOX, "$group inbox", group)
 
 fun groupStarred(group: String) = Mailbox(null, STARRED, "$group starred", group)
+
+fun groupSnoozed(group: String) = Mailbox(null, SNOOZED, "$group snoozed", group)
 
 /** The conversations of the accounts in this mailbox's group; all of them when it has none. */
 fun List<ThreadRow>.inGroup(mailbox: Mailbox, accounts: List<AccountRow>): List<ThreadRow> {
@@ -39,7 +42,7 @@ fun List<ThreadRow>.inGroup(mailbox: Mailbox, accounts: List<AccountRow>): List<
 
 /** The mailboxes under each account, above its labels. */
 fun mailboxesOf(account: String): List<Mailbox> =
-    listOf(INBOX to "Inbox", "DRAFT" to "Drafts", "SENT" to "Sent", STARRED to "Starred", ARCHIVE to "Archive", TRASH to "Trash")
+    listOf(INBOX to "Inbox", "DRAFT" to "Drafts", "SENT" to "Sent", STARRED to "Starred", SNOOZED to "Snoozed", ARCHIVE to "Archive", TRASH to "Trash")
         .map { (label, name) -> Mailbox(account, label, name) }
 
 /** A Gmail search, in one account or in all of them when [account] is null. */
@@ -63,6 +66,8 @@ data class Place(val mailbox: Mailbox, val search: Search? = null) {
             TRASH -> kind == Kind.UNTRASH || kind == Kind.RESTORE || kind == Kind.RELABEL
             ARCHIVE -> trashed || kind == Kind.UNARCHIVE || kind == Kind.UNMOVE
             STARRED -> trashed || kind == Kind.UNSTAR
+            // Out of Snoozed: deleted, brought back to the inbox, moved to a label, or snoozed to another time.
+            SNOOZED -> trashed || kind == Kind.RELABEL || kind == Kind.UNMOVE || kind == Kind.UNLABEL
             else -> trashed || kind == Kind.RELABEL || (arg == mailbox.label && (kind == Kind.UNMOVE || kind == Kind.UNLABEL))
         }
     }
@@ -106,6 +111,8 @@ data class Live(
     /** Gmail has more than loft asked for. */
     val more: Boolean = false,
     val error: String? = null,
+    /** In Snoozed: what holds each conversation back, by account/id. */
+    val snoozes: Map<String, SnoozeInfo> = emptyMap(),
 )
 
 val ThreadRow.key: String

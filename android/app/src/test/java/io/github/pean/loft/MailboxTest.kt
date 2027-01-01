@@ -33,7 +33,7 @@ class MailboxTest {
 
     @Test
     fun foldersAreArchiveTrashAndLabels() {
-        assertEquals(listOf("Archive", "Trash"), mailboxesOf("me@x.se").filter { it.isFolder }.map { it.name })
+        assertEquals(listOf("Snoozed", "Archive", "Trash"), mailboxesOf("me@x.se").filter { it.isFolder }.map { it.name })
         assertTrue(place("Label_7").isFolder)
         assertFalse(Place(Mailbox("me@x.se", TRASH, "Trash"), Search("x", null)).isFolder)
     }
@@ -95,12 +95,44 @@ class MailboxTest {
 
     @Test
     fun swipes() {
-        fun swipes(at: Place) = listOf(0.3f, 0.6f, -0.3f, -0.6f, 0.1f).map { swipeFor(it, at.shortRight, at.shortLeft) }
-        assertEquals(listOf(Swipe.ARCHIVE, Swipe.MOVE, Swipe.DELETE, Swipe.STAR, null), swipes(Place(AllInboxes)))
-        listOf(ARCHIVE, "Label_7").forEach {
-            assertEquals(it, listOf(Swipe.INBOX, Swipe.MOVE, Swipe.DELETE, Swipe.STAR, null), swipes(place(it)))
+        fun swipes(at: Place) = listOf(0.1f, 0.2f, 0.35f, 0.5f, -0.1f, -0.2f, -0.35f, -0.5f).map { swipeFor(it, at.shortRight, at.shortLeft) }
+        assertEquals(listOf(null, Swipe.ARCHIVE, Swipe.MOVE, Swipe.SNOOZE, null, Swipe.DELETE, Swipe.STAR, Swipe.STAR), swipes(Place(AllInboxes)))
+        listOf(ARCHIVE, "Label_7", SNOOZED).forEach {
+            assertEquals(it, listOf(null, Swipe.INBOX, Swipe.MOVE, Swipe.SNOOZE, null, Swipe.DELETE, Swipe.STAR, Swipe.STAR), swipes(place(it)))
         }
-        assertEquals(listOf(Swipe.INBOX, Swipe.MOVE, null, Swipe.STAR, null), swipes(place(TRASH)))
+        assertEquals(listOf(null, Swipe.INBOX, Swipe.MOVE, Swipe.SNOOZE, null, null, Swipe.STAR, Swipe.STAR), swipes(place(TRASH)))
+    }
+
+    @Test
+    fun aSwipeStartsSidewaysAndAScrollDoesNot() {
+        assertTrue(startsSwipe(16f, 0f, 16f))
+        assertTrue(startsSwipe(-20f, 10f, 16f))
+        // not far enough yet, or too much up or down
+        assertFalse(startsSwipe(12f, 0f, 16f))
+        assertFalse(startsSwipe(20f, 12f, 16f))
+        assertFalse(startsSwipe(-20f, -40f, 16f))
+    }
+
+    @Test
+    fun snoozedIsReadFromGmailAndLetsGoOfWhatWakesOrMoves() {
+        assertTrue(Place(AllSnoozed).isLive)
+        assertTrue(Place(groupSnoozed("Work")).isLive)
+        val at = place(SNOOZED)
+        // brought back to the inbox, moved to a label, swapped for another snooze, deleted
+        assertTrue(at.loses(Kind.UNMOVE, "Label_9"))
+        assertTrue(at.loses(Kind.RELABEL, "Label_10 Label_9"))
+        assertTrue(at.loses(Kind.LABEL.inverse(), "Label_9"))
+        assertTrue(at.loses(Kind.DISCARD))
+        // starring and reading leave it where it is
+        assertFalse(at.loses(Kind.STAR))
+        assertFalse(at.loses(Kind.READ))
+    }
+
+    @Test
+    fun snoozingPutsTheConversationUnderTheLabelAndOutOfTheInbox() {
+        assertEquals(LabelChange(add = listOf("Label_9"), remove = listOf("INBOX")), Kind.MOVE.change("Label_9"))
+        assertEquals(LabelChange(add = listOf("INBOX"), remove = listOf("Label_9")), Kind.MOVE.inverse().change("Label_9"))
+        assertEquals(LabelChange(add = listOf("Label_10"), remove = listOf("Label_9")), Kind.RELABEL.change("Label_10 Label_9"))
     }
 
     @Test

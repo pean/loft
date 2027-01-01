@@ -2,7 +2,7 @@
 // and can be taken back if Gmail refuses it or the user undoes it.
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { Inbox, Thread } from "./api";
-import { applyFlags, inverse, key, remove, removesFrom, restore, type Op } from "./inbox";
+import { applyFlags, inverse, key, remove, removesFrom, restore, SNOOZED, type Op } from "./inbox";
 
 /** A row that left a list, and where it was, so undo can put it back. */
 export interface Removed {
@@ -31,6 +31,7 @@ function lists(qc: QueryClient): { qkey: QueryKey; label: string; account?: stri
   const out: { qkey: QueryKey; label: string; account?: string }[] = [
     { qkey: ["inbox"], label: "INBOX" },
     { qkey: ["starred"], label: "STARRED" },
+    { qkey: ["snoozed"], label: SNOOZED },
   ];
   for (const [qkey] of qc.getQueriesData<Thread[]>({ queryKey: ["label"] })) {
     out.push({ qkey, account: qkey[1] as string, label: qkey[2] as string });
@@ -40,7 +41,7 @@ function lists(qc: QueryClient): { qkey: QueryKey; label: string; account?: stri
   return out;
 }
 
-const inboxShaped = (qkey: QueryKey) => ["inbox", "starred", "search"].includes(qkey[0] as string);
+const inboxShaped = (qkey: QueryKey) => ["inbox", "starred", "snoozed", "search"].includes(qkey[0] as string);
 const getList = (qc: QueryClient, qkey: QueryKey): Thread[] | undefined =>
   inboxShaped(qkey) ? qc.getQueryData<Inbox>(qkey)?.threads : qc.getQueryData<Thread[]>(qkey);
 const setList = (qc: QueryClient, qkey: QueryKey, list: Thread[]) =>
@@ -55,7 +56,7 @@ export function applyLocal(qc: QueryClient, targets: Thread[], op: Op): Removed[
     let list = getList(qc, l.qkey);
     if (!list) continue;
     for (const t of targets) {
-      if (removesFrom(op, l.label) && (!l.account || l.account === t.account)) {
+      if (removesFrom(op, l.label, t) && (!l.account || l.account === t.account)) {
         const r = remove(list, t);
         if (r.index >= 0) {
           removed.push({ qkey: l.qkey, thread: list[r.index], index: r.index });

@@ -102,6 +102,7 @@ fun ConversationScreen(
     onDelete: (() -> Unit)?,
     onMove: () -> Unit,
     onStar: () -> Unit,
+    onSnooze: () -> Unit,
     onUnread: () -> Unit,
     /** Set for a conversation in a folder, where it takes archive's place. */
     onInbox: (() -> Unit)? = null,
@@ -123,7 +124,7 @@ fun ConversationScreen(
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
-                ConversationBar(place, row.starred, onBack, onArchive, onDelete, onMove, onStar, onUnread, onInbox, onSkip, onPrevious)
+                ConversationBar(place, row.starred, onBack, onArchive, onDelete, onMove, onStar, onSnooze, onUnread, onInbox, onSkip, onPrevious)
             },
         ) { padding ->
             Column(
@@ -189,6 +190,7 @@ private fun ConversationBar(
     onDelete: (() -> Unit)?,
     onMove: () -> Unit,
     onStar: () -> Unit,
+    onSnooze: () -> Unit,
     onUnread: () -> Unit,
     onInbox: (() -> Unit)?,
     onSkip: (() -> Unit)?,
@@ -214,7 +216,7 @@ private fun ConversationBar(
                     }
                 }
             }
-            ConversationActions(starred, onArchive, onDelete, onMove, onStar, onUnread, onInbox)
+            ConversationActions(starred, onArchive, onDelete, onMove, onStar, onSnooze, onUnread, onInbox)
         }
     }
 }

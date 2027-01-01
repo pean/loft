@@ -36,6 +36,8 @@ let inboxResult: () => Inbox | Promise<Inbox>;
 let cached: Inbox;
 let savedFolds: string[];
 let spoofed: boolean;
+/** The mock Snoozed list loses its row once the snooze is taken off. */
+let wokenOrEnded: boolean;
 
 const message = (id: string, from: string, fromEmail: string, text: string, unread: boolean) => ({
   id, from, fromEmail, to: "me", cc: "", date: 1000, snippet: text, unread, text, html: null, attachments: [],
@@ -74,6 +76,7 @@ function setup() {
       case "modify_labels": {
         const a = args as { remove: string[] };
         if (archiveFails && a.remove.includes("INBOX")) throw "network down";
+        if (a.remove.includes("Label_9")) wokenOrEnded = true;
         return null;
       }
       case "trash": return null;
@@ -89,6 +92,11 @@ function setup() {
           { ...thread("t4", "Holiday", 700), account: "me@gmail.com", starred: true },
         ],
         problems: [{ account: "me@gmail.com", message: "offline", signIn: false }],
+      };
+      case "snooze_label": return { id: "Label_9", name: `loft/snoozed/${(args as { moment: string }).moment}` };
+      case "snoozed": return {
+        threads: wokenOrEnded ? [] : [{ ...thread("t3", "Dentist", 600), inbox: false, unread: false, snoozed: { label: "Label_9", until: "2099-01-02T08:00" } }],
+        problems: [],
       };
       case "create_label": return { id: "Label_3", name: (args as { name: string }).name };
       case "thread": {
@@ -128,6 +136,7 @@ describe("App", () => {
     inboxResult = undefined as unknown as typeof inboxResult;
     cached = { threads: [], problems: [] };
     savedFolds = [];
+    wokenOrEnded = false;
     spoofed = false;
   });
   afterEach(() => {
@@ -179,20 +188,74 @@ describe("App", () => {
     expect(calls).toContainEqual(["thread", { account: "me@acme.example", thread: "t1" }]);
   });
 
-  it("l marks read and lets j/k and za work on messages", async () => {
+  it("l marks read and lets j/k and Enter work on messages", async () => {
     setup();
     await screen.findByText("One note on hiring.");
     await press("l");
     await waitFor(() => expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t1", add: [], remove: ["UNREAD"] }]));
     await press("k");
-    await press("z");
-    await press("a");
+    await key("Enter", "Enter");
     expect(await screen.findByText("https://example.com/agenda")).toBeTruthy();
     // j/k moved within the conversation, not the list
     expect(row(/Q1 planning/)?.getAttribute("aria-selected")).toBe("true");
     await key("Escape", "Escape");
     await press("j");
     await waitFor(() => expect(row(/Offsite venue/)?.getAttribute("aria-selected")).toBe("true"));
+  });
+
+  describe("snooze", () => {
+    it("z asks when, then archives the conversation under that time's label", async () => {
+      setup();
+      await screen.findByRole("option", { name: /Q1 planning/ });
+      await press("z");
+      const choices = within(screen.getByRole("dialog", { name: /Snooze/ })).getAllByRole("option");
+      expect(choices[0].textContent).toMatch(/Later today/);
+      expect(choices.some((c) => /^Tomorrow/.test(c.textContent ?? ""))).toBe(true);
+      fireEvent.click(choices.find((c) => /^Tomorrow/.test(c.textContent ?? ""))!);
+      await waitFor(() => expect(calls.find(([c]) => c === "snooze_label")).toBeTruthy());
+      const asked = calls.find(([c]) => c === "snooze_label")![1] as { account: string; moment: string };
+      expect(asked.account).toBe("me@acme.example");
+      expect(asked.moment).toMatch(/^\d{4}-\d{2}-\d{2}T08:00$/);
+      await waitFor(() => expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t1", add: ["Label_9"], remove: ["INBOX"] }]));
+      await waitFor(() => expect(row(/Q1 planning/)).toBeNull());
+      expect(row(/Offsite venue/)?.getAttribute("aria-selected")).toBe("true");
+      expect(await screen.findByText(/Snoozed until Tomorrow 08:00/)).toBeTruthy();
+    });
+
+    it("Escape closes the picker without snoozing", async () => {
+      setup();
+      await screen.findByRole("option", { name: /Q1 planning/ });
+      await press("z");
+      await key("Escape", "Escape");
+      expect(screen.queryByRole("dialog", { name: /Snooze/ })).toBeNull();
+      expect(calls.find(([c]) => c === "snooze_label")).toBeUndefined();
+    });
+
+    it("gz lists what is snoozed with the time it comes back; archiving ends the snooze", async () => {
+      setup();
+      await screen.findByRole("option", { name: /Q1 planning/ });
+      await press("g");
+      await press("z");
+      expect(await screen.findByText(/Dentist/)).toBeTruthy();
+      expect(screen.getByText(/Jan 08:00|Today|Tomorrow|Sat|Sun|Mon|Tue|Wed|Thu|Fri/, { selector: ".date" })).toBeTruthy();
+      expect(calls).toContainEqual(["snoozed", {}]);
+      await press("a");
+      await waitFor(() => expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t3", add: [], remove: ["Label_9"] }]));
+      await waitFor(() => expect(row(/Dentist/)).toBeNull());
+    });
+
+    it("m to the inbox from Snoozed brings it back now", async () => {
+      setup();
+      await screen.findByRole("option", { name: /Q1 planning/ });
+      await press("g");
+      await press("z");
+      await screen.findByText(/Dentist/);
+      await press("m");
+      const box = await screen.findByRole("textbox", { name: /Move to label/ });
+      fireEvent.change(box, { target: { value: "Inbox" } });
+      fireEvent.keyDown(box, { key: "Enter", code: "Enter" });
+      await waitFor(() => expect(calls).toContainEqual(["modify_labels", { account: "me@acme.example", thread: "t3", add: ["INBOX"], remove: ["Label_9"] }]));
+    });
   });
 
   it("i allows remote images for the selected message's sender, and B opens Gmail", async () => {
@@ -537,7 +600,7 @@ describe("App", () => {
     });
   });
 
-  it("h and l move between panes; j/k, l and z keys drive the mailboxes", async () => {
+  it("h and l move between panes; j/k, l and Enter drive the mailboxes", async () => {
     setup();
     await screen.findByRole("option", { name: /Q1 planning/ });
     const nav = screen.getByRole("navigation", { name: "Mailboxes" });
@@ -548,28 +611,23 @@ describe("App", () => {
     expect(nav.className).toContain("is-active");
     expect(list.className).not.toContain("is-active");
     expect(cursor()).toMatch(/All inboxes/);
-    for (let i = 0; i < 5; i++) await press("j");
+    for (let i = 0; i < 6; i++) await press("j");
     expect(cursor()).toBe("Starred");
     await press("l");
     await waitFor(() => expect(calls).toContainEqual(["label_threads", { account: "me@acme.example", label: "STARRED" }]));
     expect(list.className).toContain("is-active");
     await press("h");
     expect(cursor()).toBe("Starred");
-    // zc folds the account the cursor is in, and the cursor lands on it
-    await press("z");
-    await press("c");
+    // Enter on an account's line folds it, and again unfolds it
+    await press("k");
+    await press("k");
+    expect(cursor()).toMatch(/Acme/);
+    await key("Enter", "Enter");
     const acme = screen.getByRole("button", { name: /^A\s*Acme/ });
     expect(acme.getAttribute("aria-expanded")).toBe("false");
     expect(cursor()).toMatch(/Acme/);
-    await press("z");
-    await press("o");
+    await key("Enter", "Enter");
     expect(acme.getAttribute("aria-expanded")).toBe("true");
-    await press("z");
-    await press("M", true);
-    expect(screen.getByRole("button", { name: /^Work/ }).getAttribute("aria-expanded")).toBe("false");
-    await press("z");
-    await press("R", true);
-    expect(screen.getByRole("button", { name: /^Work/ }).getAttribute("aria-expanded")).toBe("true");
     await key("Escape", "Escape");
     expect(list.className).toContain("is-active");
     await press("l");

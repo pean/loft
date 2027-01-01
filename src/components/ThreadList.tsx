@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { Account, Thread } from "../api";
 import { listDate } from "../format";
+import { describe } from "../snooze";
 import { key } from "../inbox";
 import { Icon } from "./Icon";
 
@@ -55,7 +56,9 @@ export function ThreadList({ active, title, threads, selected, marked, empty, on
                   <span className="line">
                     <span className="from">{t.from}</span>
                     {acc && <span className="chip" style={{ color: colors.get(acc.group) }}>{acc.name}</span>}
-                    <span className="date">{listDate(t.date)}</span>
+                    {t.snoozed
+                      ? <span className="date snoozed" data-tip="When it comes back">{describe(t.snoozed.until)}</span>
+                      : <span className="date">{listDate(t.date)}</span>}
                   </span>
                   <span className="line">
                     {t.draft && <span className="draft">Draft</span>}

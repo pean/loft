@@ -26,8 +26,8 @@ private val JSON = "application/json".toMediaType()
 
 class GmailException(val code: Int, message: String) : IOException(message)
 
-/** An inbox thread as the list call reports it: enough to know if the cached copy is stale. */
-data class ThreadStub(val id: String, val historyId: String)
+/** An inbox thread as the list call reports it: enough to know if the cached copy is stale. [snooze] is set in the Snoozed list. */
+data class ThreadStub(val id: String, val historyId: String, val snooze: SnoozeInfo? = null)
 
 fun parseThreadList(json: String): List<ThreadStub> {
     val threads = JSONObject(json).optJSONArray("threads") ?: return emptyList()
@@ -161,13 +161,34 @@ class GmailClient(private val http: OkHttpClient = OkHttpClient()) {
         post(token, "$thread/modify", json.toString())
     }
 
-    /** The account's own labels, by name. */
-    suspend fun labels(token: String): List<Label> {
+    /** The account's own labels, by name, without loft's snooze labels: they are not places to move to. */
+    suspend fun labels(token: String): List<Label> = allLabels(token).filter { !isSnoozeLabel(it.name) }
+
+    /** All of the account's own labels, the snooze labels too. */
+    suspend fun allLabels(token: String): List<Label> {
         val all = JSONObject(get(token, "$base/labels")).optJSONArray("labels") ?: return emptyList()
         return (0 until all.length()).map { all.getJSONObject(it) }
             .filter { it.optString("type") == "user" }
             .map { Label(it.getString("id"), it.getString("name")) }
             .sortedBy { it.name.lowercase() }
+    }
+
+    /** The newest conversations with the label [id], not counting the trash. */
+    suspend fun stubsWith(token: String, id: String): List<ThreadStub> =
+        parseThreadList(get(token, "$base/threads?labelIds=$id&maxResults=50"))
+
+    /** Changes a conversation's labels. */
+    suspend fun relabel(token: String, threadId: String, change: LabelChange) = modify(token, "$base/threads/$threadId", change)
+
+    suspend fun deleteLabel(token: String, id: String) {
+        call(authorised(token, "$base/labels/$id").delete().build())
+    }
+
+    /** Everything snoozed in the account, soonest first, each with the label that holds it and when it comes back. */
+    private suspend fun snoozedPage(token: String): ThreadPage {
+        val labels = allLabels(token).mapNotNull { l -> snoozeUntil(l.name)?.let { l to it } }.sortedBy { it.second }
+        val stubs = labels.flatMap { (label, until) -> stubsWith(token, label.id).map { it.copy(snooze = SnoozeInfo(label.id, until)) } }
+        return ThreadPage(stubs.distinctBy { it.id }, more = false)
     }
 
     suspend fun createLabel(token: String, name: String): Label {
@@ -185,6 +206,7 @@ class GmailClient(private val http: OkHttpClient = OkHttpClient()) {
     suspend fun list(token: String, place: Place, max: Int): ThreadPage {
         val url = "$base/threads".toHttpUrl().newBuilder().addQueryParameter("maxResults", "$max")
         val label = place.mailbox.label
+        if (place.search == null && label == SNOOZED) return snoozedPage(token)
         when {
             place.search != null -> url.addQueryParameter("q", place.search.query)
             label == ARCHIVE -> url.addQueryParameter("q", ARCHIVE_QUERY)

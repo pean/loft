@@ -17,6 +17,9 @@ internal val StarYellow = Color(0xFFF9E2AF)
 /** Mocha's blue, for what is unread. */
 internal val UnreadBlue = Color(0xFF89B4FA)
 
+/** Snooze: Mocha's sky, as on desktop. */
+internal val SnoozeSky = Color(0xFF89DCEB)
+
 /** Mocha's mauve, for moving and for what is marked. */
 internal val Mauve = Color(0xFFCBA6F7)
 
