@@ -24,12 +24,13 @@ suite("choices", () => {
     expect(at(day(6, 5, 15), "later")).toBe("2027-01-06T08:15");
   });
 
-  it("leaves out what would be the same as tomorrow", () => {
-    expect(ids(day(1))).toEqual(["later", "tomorrow", "week", "date"]); // Friday
-    expect(ids(day(2))).toEqual(["later", "tomorrow", "week", "date"]); // Saturday
-    expect(ids(day(3))).toEqual(["later", "tomorrow", "date"]); // Sunday
-    expect(at(day(2), "week")).toBe("2027-01-04T08:00");
-    expect(at(day(1), "week")).toBe("2027-01-04T08:00");
+  it("are the same every day, also when two of them are the same day", () => {
+    for (let d = 1; d <= 7; d++) expect(ids(day(d))).toEqual(["later", "tomorrow", "weekend", "week", "date"]);
+    expect(at(day(1), "weekend")).toBe("2027-01-02T08:00"); // Friday: Saturday
+    expect(at(day(2), "weekend")).toBe("2027-01-03T08:00"); // Saturday: Sunday
+    expect(at(day(3), "weekend")).toBe("2027-01-09T08:00"); // Sunday: the next Saturday
+    expect([1, 2, 3].map((d) => choices(day(d))[2].name)).toEqual(["This weekend", "This weekend", "Next weekend"]);
+    for (const d of [1, 2, 3]) expect(at(day(d), "week")).toBe("2027-01-04T08:00");
   });
 
   it("on a Monday, next week is the Monday after", () => {

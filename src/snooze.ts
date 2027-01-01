@@ -34,19 +34,19 @@ export function onDate(day: string): Date | null {
 }
 
 /**
- * What can be chosen now. This weekend is left out from Friday, when
- * Tomorrow is Saturday already, and Next week on Sunday, when Tomorrow is Monday.
+ * What can be chosen now: always the same five, also when two of them are the
+ * same day. The weekend is the coming Saturday, on a Saturday the Sunday, and
+ * on a Sunday the next one.
  */
 export function choices(now: Date = new Date()): Choice[] {
   const dow = now.getDay(); // 0 = Sunday
-  const out: Choice[] = [
+  return [
     { id: "later", name: "Later today", at: new Date(now.getTime() + LATER_HOURS * 3600 * 1000) },
     { id: "tomorrow", name: "Tomorrow", at: morning(now, 1) },
+    { id: "weekend", name: dow === 0 ? "Next weekend" : "This weekend", at: morning(now, dow === 6 ? 1 : 6 - dow) },
+    { id: "week", name: "Next week", at: morning(now, dow === 0 ? 1 : 8 - dow) },
+    { id: "date", name: "Pick a date…", at: null },
   ];
-  if (dow >= 1 && dow <= 4) out.push({ id: "weekend", name: "This weekend", at: morning(now, 6 - dow) });
-  if (dow !== 0) out.push({ id: "week", name: "Next week", at: morning(now, ((8 - dow) % 7) || 7) });
-  out.push({ id: "date", name: "Pick a date…", at: null });
-  return out;
 }
 
 /** "Tomorrow 08:00", "Thu 14:30", "Mon 4 Jan 08:00": when it comes back, for rows and notes. */

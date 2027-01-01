@@ -49,12 +49,13 @@ class SnoozeTest {
     }
 
     @Test
-    fun whatWouldBeTheSameAsTomorrowIsLeftOut() {
-        assertEquals(listOf(When.LATER, When.TOMORROW, When.WEEK, When.DATE), ids(day(1))) // Friday
-        assertEquals(listOf(When.LATER, When.TOMORROW, When.WEEK, When.DATE), ids(day(2))) // Saturday
-        assertEquals(listOf(When.LATER, When.TOMORROW, When.DATE), ids(day(3))) // Sunday
-        assertEquals("loft/snoozed/2027-01-04T08:00", at(day(2), When.WEEK))
-        assertEquals("loft/snoozed/2027-01-04T08:00", at(day(1), When.WEEK))
+    fun theChoicesAreTheSameEveryDay() {
+        (1..7).forEach { assertEquals(listOf(When.LATER, When.TOMORROW, When.WEEKEND, When.WEEK, When.DATE), ids(day(it))) }
+        assertEquals("loft/snoozed/2027-01-02T08:00", at(day(1), When.WEEKEND)) // Friday: Saturday
+        assertEquals("loft/snoozed/2027-01-03T08:00", at(day(2), When.WEEKEND)) // Saturday: Sunday
+        assertEquals("loft/snoozed/2027-01-09T08:00", at(day(3), When.WEEKEND)) // Sunday: the next Saturday
+        assertEquals(listOf("This weekend", "This weekend", "Next weekend"), (1..3).map { d -> snoozeChoices(day(d)).first { it.id == When.WEEKEND }.name })
+        (1..3).forEach { assertEquals("loft/snoozed/2027-01-04T08:00", at(day(it), When.WEEK)) }
     }
 
     @Test

@@ -5,6 +5,30 @@ releases or version numbers yet, so changes are grouped by the day they
 landed. The headings under a day follow
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2027-01-01
+
+### macOS
+
+#### Changed
+
+- Snooze always has the same choices. This weekend no longer goes missing from
+  Friday, nor next week on Sunday. On a Saturday this weekend is the Sunday,
+  and on a Sunday it says Next weekend.
+
+### Android
+
+#### Changed
+
+- Swipes need less of the row, with room for three actions each way: they
+  change at 15, 30 and 45% of its width. Right archives, moves, then snoozes;
+  left deletes, then stars.
+- Letting go of a swipe slides the row all the way out in that direction, so its
+  colour shows what you chose. After a star it slides back in, and for a move or
+  a snooze it stays out until you have picked where or when.
+- Snooze always has the same choices. This weekend no longer goes missing from
+  Friday, nor next week on Sunday. On a Saturday this weekend is the Sunday,
+  and on a Sunday it says Next weekend.
+
 ## 2026-12-30
 
 ### macOS

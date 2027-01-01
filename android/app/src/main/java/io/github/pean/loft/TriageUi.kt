@@ -2,6 +2,7 @@ package io.github.pean.loft
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -47,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,6 +72,8 @@ import java.time.LocalDateTime
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** A stroke icon from the design's path data, drawn like the design's 24px line icons. */
@@ -108,21 +112,29 @@ enum class Swipe(val label: String, val colour: Color, val icon: ImageVector) {
     INBOX("Inbox", Color(0xFFA6E3A1), TriageIcons.Inbox),
 }
 
-/** How far across the row a swipe has to go, as a share of its width. */
-private const val SHORT_SWIPE = 0.25f
-private const val LONG_SWIPE = 0.5f
-private const val SNOOZE_SWIPE = 0.75f
+/** How far across the row a swipe has to go for its first, second and third action, as a share of the row's width. */
+private const val FIRST_SWIPE = 0.15f
+private const val SECOND_SWIPE = 0.3f
+private const val THIRD_SWIPE = 0.45f
+
+/** How long a row that comes back stays away, so its colour can be read, or so the list can drop it first. */
+private const val AWAY_MS = 300L
+
+/** How long a chosen row takes to slide out. */
+private const val SLIDE_MS = 180
 
 /**
- * The action for a swipe [across] the row, as a share of its width: positive to the right. The long swipes are the
- * same everywhere; the short ones depend on the list. Past three quarters to the left snoozes: it asks when first.
+ * The action for a swipe [across] the row, as a share of its width: positive to the right. There is room for three
+ * each way. The first ones depend on the list; the others are the same everywhere. Left has two, so it stays on the
+ * second however far it goes.
  */
 fun swipeFor(across: Float, shortRight: Swipe, shortLeft: Swipe?): Swipe? {
     val right = across > 0
+    val far = abs(across)
     return when {
-        !right && abs(across) >= SNOOZE_SWIPE -> Swipe.SNOOZE
-        abs(across) >= LONG_SWIPE -> if (right) Swipe.MOVE else Swipe.STAR
-        abs(across) >= SHORT_SWIPE -> if (right) shortRight else shortLeft
+        far >= THIRD_SWIPE -> if (right) Swipe.SNOOZE else Swipe.STAR
+        far >= SECOND_SWIPE -> if (right) Swipe.MOVE else Swipe.STAR
+        far >= FIRST_SWIPE -> if (right) shortRight else shortLeft
         else -> null
     }
 }
@@ -131,11 +143,12 @@ fun swipeFor(across: Float, shortRight: Swipe, shortLeft: Swipe?): Swipe? {
 private fun labelOf(swipe: Swipe, starred: Boolean) = if (swipe == Swipe.STAR && starred) "Unstar" else swipe.label
 
 /**
- * A row with five swipe slots: a short and a long swipe each way, and a longest to the left. Past a quarter of the
- * width is short, past half is long, past three quarters is the longest; the colour, icon and a haptic tick change at
- * each threshold, before you let go.
+ * A row with up to three swipe actions each way (see [swipeFor]). The colour, icon and a haptic tick change at each
+ * threshold, before you let go. Letting go slides the row all the way out the way it was going, whatever the action,
+ * so its colour fills the row and says what was chosen.
  *
- * [leaves] says whether an action takes the row out of the list.
+ * [leaves] says whether an action takes the row out of the list. If it doesn't, the row slides back in, once [waits]
+ * is false: while the sheet that asks where or when is open, and until its answer has been carried out.
  */
 @Composable
 fun SwipeRow(
@@ -147,11 +160,14 @@ fun SwipeRow(
     /** Null where the short swipe left does nothing. */
     shortLeft: Swipe? = Swipe.DELETE,
     leaves: (Swipe) -> Boolean = { it == Swipe.ARCHIVE || it == Swipe.DELETE },
+    waits: () -> Boolean = { false },
     content: @Composable () -> Unit,
 ) {
     // The gesture outlives a recomposition, and must act on the row as it is now.
     val swiped by rememberUpdatedState(onSwipe)
     val goes by rememberUpdatedState(leaves)
+    val waiting by rememberUpdatedState(waits)
+    val star by rememberUpdatedState(starred)
     val offset = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -159,6 +175,8 @@ fun SwipeRow(
     var was by remember { mutableStateOf<Swipe?>(null) }
     // The action chosen on release, so the row keeps its colour while it slides away.
     var chosen by remember { mutableStateOf<Swipe?>(null) }
+    // Whether it was starred then: the label says what was done, also once the star has changed.
+    var wasStarred by remember { mutableStateOf(false) }
 
     fun pick(x: Float): Swipe? = swipeFor(x / width, shortRight, shortLeft)
 
@@ -168,6 +186,7 @@ fun SwipeRow(
             val shown = chosen ?: pick(x) ?: if (x > 0) shortRight else shortLeft ?: Swipe.STAR
             // Until the swipe counts it is a faint hint; past the threshold the colour fills in and the icon pops.
             val armed = chosen != null || pick(x) != null
+            val label = labelOf(shown, if (chosen != null) wasStarred else starred)
             val ink = if (armed) OnPastel else MaterialTheme.colorScheme.onSurfaceVariant
             val pop by animateFloatAsState(if (armed) 1.3f else 0.9f, label = "pop")
             Row(
@@ -177,9 +196,9 @@ fun SwipeRow(
             ) {
                 if (x > 0) {
                     Icon(shown.icon, contentDescription = null, tint = ink, modifier = Modifier.scale(pop))
-                    Text(labelOf(shown, starred), Modifier.padding(start = 12.dp), color = ink, fontSize = 16.sp)
+                    Text(label, Modifier.padding(start = 12.dp), color = ink, fontSize = 16.sp)
                 } else {
-                    Text(labelOf(shown, starred), Modifier.padding(end = 12.dp), color = ink, fontSize = 16.sp)
+                    Text(label, Modifier.padding(end = 12.dp), color = ink, fontSize = 16.sp)
                     Icon(shown.icon, contentDescription = null, tint = ink, modifier = Modifier.scale(pop))
                 }
             }
@@ -199,20 +218,23 @@ fun SwipeRow(
                             val swipe = pick(offset.value)
                             val x = offset.value
                             chosen = swipe
+                            wasStarred = star
                             scope.launch {
                                 if (swipe == null) {
                                     offset.animateTo(0f)
                                 } else {
-                                    // Archive and delete take the row out of the inbox; move and star leave it where it was.
                                     val away = goes(swipe)
-                                    if (away) {
-                                        offset.animateTo(if (x > 0) width.toFloat() else -width.toFloat())
-                                    } else {
-                                        offset.animateTo(0f)
-                                    }
+                                    offset.animateTo(if (x > 0) width.toFloat() else -width.toFloat(), tween(SLIDE_MS))
                                     swiped(swipe)
-                                    // A row that slid away keeps its colour until it is gone.
-                                    if (!away) chosen = null
+                                    // A row that leaves the list keeps its colour until it is gone.
+                                    if (!away) {
+                                        do {
+                                            snapshotFlow { waiting() }.first { !it }
+                                            delay(AWAY_MS)
+                                        } while (waiting())
+                                        offset.animateTo(0f)
+                                        chosen = null
+                                    }
                                 }
                             }
                         },
@@ -221,7 +243,7 @@ fun SwipeRow(
                             scope.launch {
                                 offset.snapTo(offset.value + dx)
                                 val now = pick(offset.value)
-                                // A tick when the swipe starts to count, and another when it becomes the long one.
+                                // A tick when the swipe starts to count, and another when it becomes the next one.
                                 if (now != was) {
                                     was = now
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

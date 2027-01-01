@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** How long an action waits before it goes to Gmail, which is how long Undo can still cancel it. */
@@ -34,6 +35,9 @@ class Triage(
     private val undone: (Set<String>) -> Unit = {},
 ) {
     val undo = MutableStateFlow<UndoState?>(null)
+
+    /** Conversations (account/id keys) on their way out, while Gmail is asked for the label they go to. */
+    val busy = MutableStateFlow<Set<String>>(emptySet())
 
     /**
      * Does [kind] to [rows]: the lists change at once, and the action goes to Gmail in order, after a pause when
@@ -92,7 +96,7 @@ class Triage(
      */
     fun snooze(rows: List<ThreadRow>, until: LocalDateTime) {
         val here = mailboxes.place.value
-        scope.launch {
+        whileBusy(rows) {
             for ((account, mine) in rows.groupBy { it.account }) {
                 val label = try {
                     snoozes.label(account, until)
@@ -151,7 +155,7 @@ class Triage(
     fun createLabelAndMove(rows: List<ThreadRow>, name: String, moved: () -> Unit = {}) {
         val account = rows.firstOrNull()?.account ?: return
         val from = mailboxes.place.value
-        scope.launch {
+        whileBusy(rows) {
             try {
                 move(rows, labels.create(account, name), from)
                 moved()
@@ -161,6 +165,12 @@ class Triage(
                 say("Could not create the label: ${e.message}")
             }
         }
+    }
+
+    private fun whileBusy(rows: List<ThreadRow>, work: suspend () -> Unit) {
+        val keys = rows.map { it.key }.toSet()
+        busy.update { it + keys }
+        scope.launch { work() }.invokeOnCompletion { busy.update { it - keys } }
     }
 
     /** Keeps the rows that are in the inbox on the phone, and drops the others. */

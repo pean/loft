@@ -95,12 +95,12 @@ class MailboxTest {
 
     @Test
     fun swipes() {
-        fun swipes(at: Place) = listOf(0.3f, 0.6f, -0.3f, -0.6f, 0.1f, -0.8f, 0.8f).map { swipeFor(it, at.shortRight, at.shortLeft) }
-        assertEquals(listOf(Swipe.ARCHIVE, Swipe.MOVE, Swipe.DELETE, Swipe.STAR, null, Swipe.SNOOZE, Swipe.MOVE), swipes(Place(AllInboxes)))
+        fun swipes(at: Place) = listOf(0.1f, 0.2f, 0.35f, 0.5f, -0.1f, -0.2f, -0.35f, -0.5f).map { swipeFor(it, at.shortRight, at.shortLeft) }
+        assertEquals(listOf(null, Swipe.ARCHIVE, Swipe.MOVE, Swipe.SNOOZE, null, Swipe.DELETE, Swipe.STAR, Swipe.STAR), swipes(Place(AllInboxes)))
         listOf(ARCHIVE, "Label_7", SNOOZED).forEach {
-            assertEquals(it, listOf(Swipe.INBOX, Swipe.MOVE, Swipe.DELETE, Swipe.STAR, null, Swipe.SNOOZE, Swipe.MOVE), swipes(place(it)))
+            assertEquals(it, listOf(null, Swipe.INBOX, Swipe.MOVE, Swipe.SNOOZE, null, Swipe.DELETE, Swipe.STAR, Swipe.STAR), swipes(place(it)))
         }
-        assertEquals(listOf(Swipe.INBOX, Swipe.MOVE, null, Swipe.STAR, null, Swipe.SNOOZE, Swipe.MOVE), swipes(place(TRASH)))
+        assertEquals(listOf(null, Swipe.INBOX, Swipe.MOVE, Swipe.SNOOZE, null, null, Swipe.STAR, Swipe.STAR), swipes(place(TRASH)))
     }
 
     @Test
