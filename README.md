@@ -35,8 +35,8 @@ The screenshots use made-up mail: `mise run screenshots` retakes them.
 
 | | | | | |
 | --- | --- | --- | --- | --- |
-| ![The unified inbox](docs/android-inbox.png) | ![An open conversation](docs/android-conversation.png) | ![Swiping a conversation to archive it](docs/android-swipes.png) | ![The mailboxes drawer](docs/android-mailboxes.png) | ![The empty inbox: loft's bird over a skyline](docs/android-empty-inbox.png) |
-| The unified inbox | Reading a conversation | Swipe to archive, move, delete or star | Mailboxes and labels | An empty inbox |
+| ![The unified inbox](docs/android-inbox.png) | ![An open conversation](docs/android-conversation.png) | ![Swiping a conversation to snooze it](docs/android-swipes.png) | ![The mailboxes drawer](docs/android-mailboxes.png) | ![The empty inbox: loft's bird over a skyline](docs/android-empty-inbox.png) |
+| The unified inbox | Reading a conversation | Swipe to archive, move, snooze, delete or star | Mailboxes and labels | An empty inbox |
 
 These are the app itself, taken from its tests with made-up mail. The empty
 inbox is a screenshot from a phone.

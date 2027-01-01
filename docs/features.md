@@ -56,7 +56,7 @@ On macOS an action is a key; on Android it is a gesture. The keys are in the
 | --- | --- | --- | --- |
 | Archive, delete, star, mark unread | yes | yes | |
 | Move to a label | yes | yes | |
-| Snooze: later today (+3 h), tomorrow, this weekend, next week (08:00), or a date | yes (`z`) | yes (button, or a swipe past 75% to the left) | The same labels in Gmail (`loft/snoozed/<time>`) on both, so a snooze made on one comes back on either. This weekend is left out from Friday, next week on Sunday. In Snoozed, snooze again changes the time, and Move to inbox brings it back now |
+| Snooze: later today (+3 h), tomorrow, this weekend, next week (08:00), or a date | yes (`z`) | yes (button, or the longest swipe right) | The same labels in Gmail (`loft/snoozed/<time>`) on both, so a snooze made on one comes back on either. The choices are the same every day; on a Saturday this weekend is the Sunday, and on a Sunday it is next weekend. In Snoozed, snooze again changes the time, and Move to inbox brings it back now |
 | Move to a label with one key | yes (`M` + key, from the config) | exception | The move sheet lists recent labels first; a fixed list would need settings |
 | Repeat the last action (archive, delete, move, snooze, star, unread) | yes (`.`) | exception | Swipes are already one gesture |
 | Undo | yes | yes | |

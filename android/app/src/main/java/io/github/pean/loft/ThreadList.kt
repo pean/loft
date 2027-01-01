@@ -59,6 +59,8 @@ internal fun ThreadList(
     selecting: Boolean,
     marked: Set<String>,
     onSwipe: (ThreadRow, Swipe) -> Unit,
+    /** Whether a swiped row is still waiting for its sheet, or for what was picked there. */
+    waits: (ThreadRow) -> Boolean,
     onClick: (ThreadRow) -> Unit,
     onLongClick: (ThreadRow) -> Unit,
 ) {
@@ -89,6 +91,7 @@ internal fun ThreadList(
                             }
                         },
                         onSwipe = { onSwipe(row, it) },
+                        waits = { waits(row) },
                         modifier = Modifier.animateItem(),
                     ) {
                         ThreadItem(

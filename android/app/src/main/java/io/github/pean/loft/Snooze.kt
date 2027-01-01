@@ -53,19 +53,18 @@ private fun morning(now: LocalDateTime, daysAhead: Long) = now.toLocalDate().plu
 fun morningOf(day: LocalDate): LocalDateTime = day.atTime(MORNING, 0)
 
 /**
- * What can be chosen now, like desktop's `choices`. This weekend is left out from Friday, when Tomorrow is Saturday
- * already, and Next week on Sunday, when Tomorrow is Monday.
+ * What can be chosen now, like desktop's `choices`: always the same five, also when two of them are the same day. The
+ * weekend is the coming Saturday, on a Saturday the Sunday, and on a Sunday the next one.
  */
 fun snoozeChoices(now: LocalDateTime): List<SnoozeChoice> {
     val dow = now.dayOfWeek.value % 7 // 0 = Sunday
-    val out = mutableListOf(
+    return listOf(
         SnoozeChoice(When.LATER, "Later today", now.plusHours(LATER_HOURS).truncatedTo(ChronoUnit.MINUTES)),
         SnoozeChoice(When.TOMORROW, "Tomorrow", morning(now, 1)),
+        SnoozeChoice(When.WEEKEND, if (dow == 0) "Next weekend" else "This weekend", morning(now, if (dow == 6) 1L else 6L - dow)),
+        SnoozeChoice(When.WEEK, "Next week", morning(now, if (dow == 0) 1L else 8L - dow)),
+        SnoozeChoice(When.DATE, "Pick a date…", null),
     )
-    if (dow in 1..4) out += SnoozeChoice(When.WEEKEND, "This weekend", morning(now, (6 - dow).toLong()))
-    if (dow != 0) out += SnoozeChoice(When.WEEK, "Next week", morning(now, ((8 - dow) % 7).takeIf { it != 0 }?.toLong() ?: 7L))
-    out += SnoozeChoice(When.DATE, "Pick a date…", null)
-    return out
 }
 
 /** "Tomorrow 08:00", "Thu 14:30", "Thu 14 Jan 08:00": when it comes back, for rows and notes. */

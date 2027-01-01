@@ -94,6 +94,7 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
     var moving by remember { mutableStateOf<List<ThreadRow>?>(null) }
     // The ones the snooze sheet is for, when it is open.
     var snoozing by remember { mutableStateOf<List<ThreadRow>?>(null) }
+    val busy by vm.triage.busy.collectAsStateWithLifecycle()
     // The marked conversations, as account/id keys, and the last one marked.
     var marked by rememberSaveable { mutableStateOf(setOf<String>()) }
     var lastMarked by remember { mutableStateOf<ThreadRow?>(null) }
@@ -281,6 +282,7 @@ private fun MailScreens(vm: MainViewModel, state: InboxState, snackbar: Snackbar
                                     Swipe.SNOOZE -> snoozing = listOf(row)
                                 }
                             },
+                            waits = { row -> row.key in busy || listOfNotNull(moving, snoozing).any { rows -> rows.any { it.key == row.key } } },
                             onClick = { row ->
                                 when {
                                     selecting -> mark(listOf(row), row.key !in marked)
