@@ -104,6 +104,16 @@ class MailboxTest {
     }
 
     @Test
+    fun aSwipeStartsSidewaysAndAScrollDoesNot() {
+        assertTrue(startsSwipe(16f, 0f, 16f))
+        assertTrue(startsSwipe(-20f, 10f, 16f))
+        // not far enough yet, or too much up or down
+        assertFalse(startsSwipe(12f, 0f, 16f))
+        assertFalse(startsSwipe(20f, 12f, 16f))
+        assertFalse(startsSwipe(-20f, -40f, 16f))
+    }
+
+    @Test
     fun snoozedIsReadFromGmailAndLetsGoOfWhatWakesOrMoves() {
         assertTrue(Place(AllSnoozed).isLive)
         assertTrue(Place(groupSnoozed("Work")).isLive)

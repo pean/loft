@@ -5,7 +5,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,7 +62,10 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
@@ -117,6 +122,9 @@ private const val FIRST_SWIPE = 0.15f
 private const val SECOND_SWIPE = 0.3f
 private const val THIRD_SWIPE = 0.45f
 
+/** How far sideways a finger goes before the row follows it, in touch slops: the list starts to scroll after one. */
+private const val SWIPE_START = 2f
+
 /** How long a row that comes back stays away, so its colour can be read, or so the list can drop it first. */
 private const val AWAY_MS = 300L
 
@@ -136,6 +144,44 @@ fun swipeFor(across: Float, shortRight: Swipe, shortLeft: Swipe?): Swipe? {
         far >= SECOND_SWIPE -> if (right) Swipe.MOVE else Swipe.STAR
         far >= FIRST_SWIPE -> if (right) shortRight else shortLeft
         else -> null
+    }
+}
+
+/** Whether a finger that has moved [dx], [dy] is swiping the row, and not scrolling the list: [start] sideways, and mostly that. */
+fun startsSwipe(dx: Float, dy: Float, start: Float): Boolean = abs(dx) >= start && abs(dx) >= 2 * abs(dy)
+
+/**
+ * Like `detectHorizontalDragGestures`, for rows in a list that scrolls. That one lets sideways and up or down race on
+ * equal terms, so a slanted scroll drags the row along. Here the row waits for [startsSwipe], the list wins if it
+ * starts to scroll first, and a touch that stops a moving list never swipes.
+ */
+private suspend fun PointerInputScope.detectRowSwipe(onStart: () -> Unit, onDrag: (Float) -> Unit, onEnd: () -> Unit, onCancel: () -> Unit) {
+    val start = SWIPE_START * viewConfiguration.touchSlop
+    awaitEachGesture {
+        // The list takes the touch that stops it in the first pass, before the row's own click does.
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        if (down.isConsumed) return@awaitEachGesture
+        awaitPointerEvent(PointerEventPass.Final) // the rest of the touch itself, which the row's click takes
+        while (true) {
+            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+            if (!change.pressed || change.isConsumed) return@awaitEachGesture
+            val moved = change.position - down.position
+            if (startsSwipe(moved.x, moved.y, start)) {
+                change.consume()
+                onStart()
+                // From where it started to count, so the row doesn't jump.
+                onDrag(moved.x - if (moved.x > 0) start else -start)
+                break
+            }
+            // The list has its say after the row: taken now, it is scrolling.
+            if (awaitPointerEvent(PointerEventPass.Final).changes.any { it.id == down.id && it.isConsumed }) return@awaitEachGesture
+        }
+        val done = horizontalDrag(down.id) {
+            val dx = it.positionChange().x
+            it.consume()
+            onDrag(dx)
+        }
+        if (done) onEnd() else onCancel()
     }
 }
 
@@ -208,13 +254,13 @@ fun SwipeRow(
                 .background(MaterialTheme.colorScheme.surface)
                 .pointerInput(enabled, shortRight, shortLeft) {
                     if (!enabled) return@pointerInput
-                    detectHorizontalDragGestures(
-                        onDragStart = {
+                    detectRowSwipe(
+                        onStart = {
                             was = null
                             chosen = null
                         },
-                        onDragCancel = { scope.launch { offset.animateTo(0f) } },
-                        onDragEnd = {
+                        onCancel = { scope.launch { offset.animateTo(0f) } },
+                        onEnd = {
                             val swipe = pick(offset.value)
                             val x = offset.value
                             chosen = swipe
@@ -238,8 +284,7 @@ fun SwipeRow(
                                 }
                             }
                         },
-                        onHorizontalDrag = { change, dx ->
-                            change.consume()
+                        onDrag = { dx ->
                             scope.launch {
                                 offset.snapTo(offset.value + dx)
                                 val now = pick(offset.value)

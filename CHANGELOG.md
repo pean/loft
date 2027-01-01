@@ -29,6 +29,12 @@ landed. The headings under a day follow
   Friday, nor next week on Sunday. On a Saturday this weekend is the Sunday,
   and on a Sunday it says Next weekend.
 
+#### Fixed
+
+- Scrolling the list no longer nudges conversations sideways: a swipe starts only
+  when the finger moves clearly sideways, and not with the touch that stops a
+  scrolling list.
+
 ## 2026-12-30
 
 ### macOS
